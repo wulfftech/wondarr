@@ -11,6 +11,9 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/DataState
 /** How many cards a page holds. */
 export const POSTERS_PAGE_SIZE = 24;
 
+/** Album covers and artist photos are square. */
+const SQUARE = { aspectRatio: '1' };
+
 /** "1 song", "3 songs". */
 function songs(count: number): string {
   return `${String(count)} ${count === 1 ? 'song' : 'songs'}`;
@@ -23,7 +26,12 @@ function PosterImage({ artist, preferLocal }: { artist: ArtistPosterResource; pr
 
   if (failed) {
     return (
-      <Center h={160} bg="var(--mantine-color-default-hover)" aria-hidden="true" data-testid="poster-placeholder">
+      <Center
+        style={SQUARE}
+        bg="var(--mantine-color-default-hover)"
+        aria-hidden="true"
+        data-testid="poster-placeholder"
+      >
         <UserRound size={48} opacity={0.5} />
       </Center>
     );
@@ -33,7 +41,7 @@ function PosterImage({ artist, preferLocal }: { artist: ArtistPosterResource; pr
     <Image
       src={artistImageUrl(config, artist.id, preferLocal)}
       alt=""
-      h={160}
+      style={SQUARE}
       fit="cover"
       loading="lazy"
       onError={() => setFailed(true)}

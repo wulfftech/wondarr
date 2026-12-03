@@ -715,6 +715,7 @@ export function LibraryPage() {
         {view === 'list' ? (
           <Switch
             label="Group by artist"
+            mb={8}
             checked={groupByArtist}
             onChange={(event) => {
               setGroupByArtist(event.currentTarget.checked);
@@ -724,6 +725,7 @@ export function LibraryPage() {
         ) : (
           <Checkbox
             label="Prefer local covers"
+            mb={8}
             checked={preferLocal}
             onChange={(event) => setPreferLocal(event.currentTarget.checked)}
           />
