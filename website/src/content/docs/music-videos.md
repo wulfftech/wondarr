@@ -88,7 +88,7 @@ Each file shows its thumbnail if there is one beside it, its path under the vide
 - **Search…** looks through your library's songs, for when the right one is not listed.
 - **Ignore** puts the file in the Ignored list, so the scan leaves it alone. **Unignore** brings it back.
 
-Tick several files to **Accept top match** or **Ignore selected** in one go. Accept top match is deliberately fussy: it only takes a file whose best candidate scores 95% or more, leads the next by over 5 points and has no video yet. The rest are skipped, and the notice says how many.
+Tick several files to **Accept top match** or **Ignore selected** in one go. Accept top match only takes a file whose best candidate scores 95% or more, leads the next by over 5 points and has no video yet. The rest are skipped, and the notice says how many.
 
 When nothing is left, the tab says "Every video in the folder is matched" and offers **Scan now**.
 
@@ -148,7 +148,7 @@ A setting the environment sets (`APP__MUSIC_VIDEOS__…`) shows locked.
 
 **Find missing music videos** is one of the scheduled tasks under **Tasks**. It is off until you turn on **Find missing videos on a schedule**.
 
-It acts only on confident matches. Anything less is left for you to pick. Each run searches at most **Songs per run** songs, and it is slow on purpose: MusicBrainz answers one request a second, and each song costs two lookups.
+It acts only on confident matches. Anything less is left for you to pick. Each run searches at most **Songs per run** songs, and it is slow, because MusicBrainz answers one request a second, and each song costs two lookups.
 
 ## When a download fails
 
