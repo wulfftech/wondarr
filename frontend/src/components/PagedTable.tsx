@@ -1,6 +1,6 @@
 import { Card, Center, Group, Pagination, Stack, Table, UnstyledButton } from '@mantine/core';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { toggleDirection, type Paging } from '../api/paging';
 import { EmptyState, ErrorState, LoadingState } from './DataState';
 
@@ -32,6 +32,11 @@ interface PagedTableProps<T> {
   rowKey: (row: T) => string | number;
   /** Tighter rows, for a table with nothing tall in it. */
   compact?: boolean;
+  /**
+   * Names the group a row belongs to. A heading row is drawn above the first row of the page and wherever the
+   * group changes from one row to the next, so the rows of a group have to arrive next to each other.
+   */
+  groupHeading?: (row: T) => { key: string | number; label: string };
 }
 
 function SortIcon({ direction }: { direction: 'ascending' | 'descending' }) {
@@ -85,6 +90,7 @@ export function PagedTable<T>({
   emptyMessage,
   rowKey,
   compact = false,
+  groupHeading,
 }: PagedTableProps<T>) {
   if (isLoading) {
     return <LoadingState />;
@@ -157,13 +163,28 @@ export function PagedTable<T>({
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((row) => (
-              <Table.Tr key={rowKey(row)}>
-                {columns.map((column) => (
-                  <Table.Td key={column.label}>{column.render(row)}</Table.Td>
-                ))}
-              </Table.Tr>
-            ))}
+            {rows.map((row, index) => {
+              const group = groupHeading?.(row);
+              const previous = index > 0 ? groupHeading?.(rows[index - 1]) : undefined;
+              const startsGroup = group !== undefined && (previous === undefined || previous.key !== group.key);
+
+              return (
+                <Fragment key={rowKey(row)}>
+                  {startsGroup && (
+                    <Table.Tr data-group-heading>
+                      <Table.Th colSpan={columns.length} scope="colgroup" bg="var(--mantine-color-default-hover)">
+                        {group.label}
+                      </Table.Th>
+                    </Table.Tr>
+                  )}
+                  <Table.Tr>
+                    {columns.map((column) => (
+                      <Table.Td key={column.label}>{column.render(row)}</Table.Td>
+                    ))}
+                  </Table.Tr>
+                </Fragment>
+              );
+            })}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>

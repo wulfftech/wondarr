@@ -15,8 +15,9 @@ import {
 } from '@mantine/core';
 import { CircleAlert, EllipsisVertical, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, NavigationType, useNavigate, useNavigationType, useSearchParams } from 'react-router';
 import { useSongAlbum, type AlbumRefResource } from '../api/albums';
+import { useArtistPosters } from '../api/artistPosters';
 import { filterEntries, useCustomFilters, type CustomFilterResource } from '../api/customFilters';
 import { useMusicVideosEnabled } from '../api/musicVideos';
 import { firstPage, type Paging } from '../api/paging';
@@ -33,6 +34,7 @@ import { DeleteSongModal } from '../components/song/DeleteSongModal';
 import { MoveSongModal } from '../components/song/MoveSongModal';
 import { SongLink } from '../components/song/SongLink';
 import { initCaps } from '../components/text';
+import { ArtistPosters, POSTERS_PAGE_SIZE } from './library/ArtistPosters';
 import { useColumnVisibility } from './library/columns';
 import { ColumnsMenu } from './library/ColumnsMenu';
 import {
@@ -47,6 +49,14 @@ import {
   type MonitoredFilter,
 } from './library/filters';
 import { MassEditorBar } from './library/MassEditorBar';
+import {
+  isLibraryView,
+  readRememberedView,
+  rememberView,
+  useGroupByArtist,
+  usePreferLocalCovers,
+  type LibraryView,
+} from './library/preferences';
 import { LIBRARY_VIEW_TYPE, SavedViewsMenu } from './library/SavedViewsMenu';
 
 /** Library: the songs Wondarr manages, with their album assignment and monitored flag. */
@@ -335,8 +345,24 @@ const CUTOFF_OPTIONS: { value: CutoffFilter; label: string }[] = [
   { value: 'unmet', label: 'Cutoff not met' },
 ];
 
+/** The query string a page state is written to: one entry per set filter, and the view when it is not the remembered one. */
+function urlParamsFor(filters: LibraryFilters, view: LibraryView): URLSearchParams {
+  const next = new URLSearchParams();
+
+  for (const { key, value } of toViewEntries(filters)) {
+    next.set(key, value);
+  }
+
+  if (view !== readRememberedView()) {
+    next.set('view', view);
+  }
+
+  return next;
+}
+
 export function LibraryPage() {
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const [params, setParams] = useSearchParams();
   // The filters live in the URL, so coming back from a song's page (or reloading) finds them again.
   const [filters, setFilters] = useState<LibraryFilters>(() =>
@@ -345,6 +371,15 @@ export function LibraryPage() {
   const [termInput, setTermInput] = useState(filters.term);
   const [activeViewId, setActiveViewId] = useState<number | null>(null);
   const [paging, setPaging] = useState<Paging>(() => firstPage());
+  const [posterPaging, setPosterPaging] = useState<Paging>(() => firstPage(POSTERS_PAGE_SIZE));
+  // The address says which view this is (so Back from a list returns to the posters); without it, the last choice.
+  const [view, setView] = useState<LibraryView>(() => {
+    const fromUrl = params.get('view');
+
+    return isLibraryView(fromUrl) ? fromUrl : readRememberedView();
+  });
+  const [groupByArtist, setGroupByArtist] = useGroupByArtist();
+  const [preferLocal, setPreferLocal] = usePreferLocalCovers();
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const [lastClicked, setLastClicked] = useState<number | null>(null);
   // Closing keeps the song, so a dialog fading out does not lose its title.
@@ -356,18 +391,43 @@ export function LibraryPage() {
   const closeDialog = () => setDialog((current) => (current === null ? null : { ...current, open: false }));
 
   useEffect(() => {
-    const next = new URLSearchParams();
-
-    for (const { key, value } of toViewEntries(filters)) {
-      next.set(key, value);
-    }
+    const next = urlParamsFor(filters, view);
 
     if (next.toString() !== params.toString()) {
       setParams(next, { replace: true });
     }
-    // Only a change of filters writes the URL; the URL itself is read once, on mount.
+    // Only a change of filters or view writes the URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters]);
+  }, [filters, view]);
+
+  // The other way round, for the address changing under the page: Back from the artist's list to the posters, or
+  // Forward again, or the card that pushed it. The page's own writes are replacements and are not read back.
+  // Adjusting state while rendering, as React documents, rather than in an effect: the page never shows the
+  // old state under the new address.
+  const paramsKey = params.toString();
+  const [seenParams, setSeenParams] = useState(paramsKey);
+
+  if (seenParams !== paramsKey) {
+    setSeenParams(paramsKey);
+
+    if (navigationType !== NavigationType.Replace) {
+      const fromUrl = fromViewEntries([...params.entries()].map(([key, value]) => ({ key, value })));
+      const urlView = params.get('view');
+      const wantedView = isLibraryView(urlView) ? urlView : readRememberedView();
+      const same = JSON.stringify(toViewEntries(fromUrl)) === JSON.stringify(toViewEntries(filters));
+
+      if (!same || wantedView !== view) {
+        setFilters(fromUrl);
+        setTermInput(fromUrl.term);
+        setActiveViewId(null);
+        setView(wantedView);
+        setPaging((current) => ({ ...current, page: 1 }));
+        setPosterPaging((current) => ({ ...current, page: 1 }));
+        setSelected(new Set());
+        setLastClicked(null);
+      }
+    }
+  }
 
   const artists = useArtists();
   const libraries = useLibraries();
@@ -377,7 +437,8 @@ export function LibraryPage() {
   const tags = useTags();
   const views = useCustomFilters(LIBRARY_VIEW_TYPE);
   const update = useUpdateSong();
-  const songs = useSongs(paging, toSongFilters(filters));
+  const songs = useSongs(paging, toSongFilters(filters), groupByArtist, view === 'list');
+  const posters = useArtistPosters(posterPaging, toSongFilters(filters), view === 'posters');
   const musicVideos = useMusicVideosEnabled();
 
   /** Any change of filters starts again from page 1 with nothing selected. */
@@ -385,8 +446,27 @@ export function LibraryPage() {
     setFilters(change);
     setActiveViewId(fromView);
     setPaging((current) => ({ ...current, page: 1 }));
+    setPosterPaging((current) => ({ ...current, page: 1 }));
     setSelected(new Set());
     setLastClicked(null);
+  };
+
+  /** The switch between the list and the posters: the choice is remembered for the next visit. */
+  const chooseView = (next: LibraryView) => {
+    rememberView(next);
+    setView(next);
+  };
+
+  /**
+   * A poster card was chosen: show that artist's songs. It is a navigation, not a state change, so Back returns to
+   * the posters; the address change is what the page then reads the filter and the view from. The remembered view
+   * stays the posters.
+   */
+  const openArtist = (artistId: number) => {
+    const next = urlParamsFor({ ...filters, artistId: String(artistId) }, 'list');
+
+    next.set('view', 'list');
+    setParams(next);
   };
 
   // The search box waits for a pause in typing before it asks the server.
@@ -504,7 +584,18 @@ export function LibraryPage() {
             onSaved={(view) => setActiveViewId(Number(view.id))}
             onDeleted={() => setActiveViewId(null)}
           />
-          <ColumnsMenu labels={columns.map((column) => column.label)} visibility={columnVisibility} />
+          <SegmentedControl
+            aria-label="Show the library as"
+            value={view}
+            data={[
+              { value: 'list', label: 'List' },
+              { value: 'posters', label: 'Posters' },
+            ]}
+            onChange={(value) => chooseView(isLibraryView(value) ? value : 'list')}
+          />
+          {view === 'list' && (
+            <ColumnsMenu labels={columns.map((column) => column.label)} visibility={columnVisibility} />
+          )}
           <Button leftSection={<Plus size={16} />} onClick={() => void navigate('/add')}>
             Add songs
           </Button>
@@ -605,6 +696,23 @@ export function LibraryPage() {
         <Button variant="subtle" leftSection={<X size={14} />} disabled={isUnfiltered(filters)} onClick={clearFilters}>
           Clear
         </Button>
+
+        {view === 'list' ? (
+          <Switch
+            label="Group by artist"
+            checked={groupByArtist}
+            onChange={(event) => {
+              setGroupByArtist(event.currentTarget.checked);
+              setPaging((current) => ({ ...current, page: 1 }));
+            }}
+          />
+        ) : (
+          <Checkbox
+            label="Prefer local covers"
+            checked={preferLocal}
+            onChange={(event) => setPreferLocal(event.currentTarget.checked)}
+          />
+        )}
       </Group>
 
       {update.error !== null && (
@@ -613,29 +721,49 @@ export function LibraryPage() {
         </Alert>
       )}
 
-      <PagedTable
-        columns={columns.filter((column) => columnVisibility.isShown(column.label))}
-        rows={rows}
-        totalRecords={Number(songs.data?.totalRecords ?? 0)}
-        paging={paging}
-        onPaging={setPaging}
-        isLoading={songs.isPending}
-        error={songs.error}
-        emptyMessage="Nothing in the library matches these filters."
-        rowKey={(song) => song.id}
-      />
+      {view === 'posters' ? (
+        <ArtistPosters
+          artists={posters.data?.records ?? []}
+          totalRecords={Number(posters.data?.totalRecords ?? 0)}
+          paging={posterPaging}
+          onPaging={setPosterPaging}
+          isLoading={posters.isPending}
+          error={posters.error}
+          preferLocal={preferLocal}
+          onOpen={openArtist}
+        />
+      ) : (
+        <>
+          <PagedTable
+            columns={columns.filter((column) => columnVisibility.isShown(column.label))}
+            rows={rows}
+            totalRecords={Number(songs.data?.totalRecords ?? 0)}
+            paging={paging}
+            onPaging={setPaging}
+            isLoading={songs.isPending}
+            error={songs.error}
+            emptyMessage="Nothing in the library matches these filters."
+            rowKey={(song) => song.id}
+            groupHeading={
+              groupByArtist
+                ? (song) => ({ key: song.primaryArtistId, label: song.primaryArtistName || song.artistCredit })
+                : undefined
+            }
+          />
 
-      <MassEditorBar
-        selectedIds={[...selected]}
-        profiles={profileList}
-        libraries={libraryList}
-        knownTags={tagList}
-        musicVideos={musicVideos}
-        onClear={() => {
-          setSelected(new Set());
-          setLastClicked(null);
-        }}
-      />
+          <MassEditorBar
+            selectedIds={[...selected]}
+            profiles={profileList}
+            libraries={libraryList}
+            knownTags={tagList}
+            musicVideos={musicVideos}
+            onClear={() => {
+              setSelected(new Set());
+              setLastClicked(null);
+            }}
+          />
+        </>
+      )}
 
       <ChangeAlbumModal
         song={dialog?.kind === 'album' ? dialog.song : null}

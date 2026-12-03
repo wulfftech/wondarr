@@ -97,7 +97,7 @@ export interface ImportListItemFilters {
  * request by hand, so the generated query type is narrower than what actually travels. The
  * assertion belongs here rather than at every call site.
  */
-function listQuery(values: Record<string, string | number>): never {
+export function listQuery(values: Record<string, string | number>): never {
   return values as never;
 }
 
@@ -123,50 +123,70 @@ export function invalidateLibrary(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: IMPORT_LIST_ITEMS_QUERY_KEY });
 }
 
-/** The songs the library holds, filtered and paged. */
-export function useSongs(paging: Paging, filters: SongFilters = {}): UseQueryResult<SongPage, Error> {
+/** The query values the song filters become; a filter that is not set is left out. */
+export function songFilterValues(filters: SongFilters): Record<string, string | number> {
+  const query: Record<string, string | number> = {};
+
+  if (filters.artistId !== undefined) {
+    query.artistId = filters.artistId;
+  }
+
+  if (filters.monitored !== undefined) {
+    query.monitored = String(filters.monitored);
+  }
+
+  if (filters.term !== undefined && filters.term !== '') {
+    query.term = filters.term;
+  }
+
+  if (filters.hasFile !== undefined) {
+    query.hasFile = String(filters.hasFile);
+  }
+
+  if (filters.cutoffMet !== undefined) {
+    query.cutoffMet = String(filters.cutoffMet);
+  }
+
+  if (filters.libraryId !== undefined) {
+    query.libraryId = filters.libraryId;
+  }
+
+  if (filters.qualityProfileId !== undefined) {
+    query.qualityProfileId = filters.qualityProfileId;
+  }
+
+  if (filters.qualityId !== undefined) {
+    query.qualityId = filters.qualityId;
+  }
+
+  if (filters.tag !== undefined && filters.tag !== '') {
+    query.tag = filters.tag;
+  }
+
+  return query;
+}
+
+/**
+ * The songs the library holds, filtered and paged. With `groupByArtist` the server orders by the primary
+ * artist's sort name first and by the asked sort within each artist.
+ */
+export function useSongs(
+  paging: Paging,
+  filters: SongFilters = {},
+  groupByArtist = false,
+  enabled = true,
+): UseQueryResult<SongPage, Error> {
   const client = useApiClient();
 
   return useQuery({
-    queryKey: [...SONGS_QUERY_KEY, paging, filters],
+    queryKey: [...SONGS_QUERY_KEY, paging, filters, groupByArtist],
+    enabled,
     refetchInterval: pollWhileVideosBusy,
     queryFn: async (): Promise<SongPage> => {
-      const query: Record<string, string | number> = pagingValues(paging);
+      const query: Record<string, string | number> = { ...pagingValues(paging), ...songFilterValues(filters) };
 
-      if (filters.artistId !== undefined) {
-        query.artistId = filters.artistId;
-      }
-
-      if (filters.monitored !== undefined) {
-        query.monitored = String(filters.monitored);
-      }
-
-      if (filters.term !== undefined && filters.term !== '') {
-        query.term = filters.term;
-      }
-
-      if (filters.hasFile !== undefined) {
-        query.hasFile = String(filters.hasFile);
-      }
-
-      if (filters.cutoffMet !== undefined) {
-        query.cutoffMet = String(filters.cutoffMet);
-      }
-
-      if (filters.libraryId !== undefined) {
-        query.libraryId = filters.libraryId;
-      }
-
-      if (filters.qualityProfileId !== undefined) {
-        query.qualityProfileId = filters.qualityProfileId;
-      }
-
-      if (filters.qualityId !== undefined) {
-        query.qualityId = filters.qualityId;
-      }
-
-      if (filters.tag !== undefined && filters.tag !== '') {
-        query.tag = filters.tag;
+      if (groupByArtist) {
+        query.groupByArtist = 'true';
       }
 
       const { data, response } = await client.GET('/api/v1/song', {
