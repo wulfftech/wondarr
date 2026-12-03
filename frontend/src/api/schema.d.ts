@@ -966,6 +966,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/artist/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    artistId?: number | string;
+                    monitored?: boolean;
+                    term?: string;
+                    hasFile?: boolean;
+                    libraryId?: number | string;
+                    qualityProfileId?: number | string;
+                    qualityId?: number | string;
+                    tag?: string;
+                    cutoffMet?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagingResourceOfArtistPosterResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artist/{id}": {
         parameters: {
             query?: never;
@@ -991,6 +1036,54 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ArtistResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artist/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    preferLocal?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
                     };
                 };
             };
@@ -1063,6 +1156,7 @@ export interface paths {
                     qualityId?: number | string;
                     tag?: string;
                     cutoffMet?: boolean;
+                    groupByArtist?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -6870,6 +6964,15 @@ export interface components {
             libraryId: null | number | string;
             owned: boolean;
         };
+        ArtistPosterResource: {
+            /** Format: int64 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            songCount: number | string;
+            /** Format: int32 */
+            missingCount: number | string;
+        };
         ArtistResource: {
             /** Format: int64 */
             id: number | string;
@@ -7832,6 +7935,17 @@ export interface components {
         NotificationSchemaResource: {
             implementation: string;
             fields: components["schemas"]["NotificationFieldResource"][];
+        };
+        PagingResourceOfArtistPosterResource: {
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            sortKey: string;
+            sortDirection: string;
+            /** Format: int32 */
+            totalRecords: number | string;
+            records: components["schemas"]["ArtistPosterResource"][];
         };
         PagingResourceOfBlocklistResource: {
             /** Format: int32 */
