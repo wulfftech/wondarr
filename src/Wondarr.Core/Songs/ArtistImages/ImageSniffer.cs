@@ -14,6 +14,15 @@ internal static class ImageSniffer
     private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static readonly byte[] JpegMagic = [0xFF, 0xD8, 0xFF];
 
+    /// <summary>The media type of an extension <see cref="Sniff"/> gives.</summary>
+    /// <param name="extension">The extension, with the dot.</param>
+    public static string ContentTypeOf(string extension) => extension switch
+    {
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+
     /// <summary>Reads the format from the first bytes of a file.</summary>
     /// <param name="header">At least the first <see cref="HeaderLength"/> bytes, or the whole file when shorter.</param>
     /// <returns>The format, or <see langword="null"/> when it is none of the three.</returns>

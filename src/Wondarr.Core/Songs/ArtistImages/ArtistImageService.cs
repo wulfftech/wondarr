@@ -9,7 +9,7 @@ public interface IArtistImageService
 {
     /// <summary>
     /// Picks the picture of an artist. With <paramref name="preferLocal"/> the order is an artist picture on disk, an
-    /// album cover on disk, then the Deezer photo; without it, the Deezer photo comes first.
+    /// album cover on disk or inside a song file, then the Deezer photo; without it, the Deezer photo comes first.
     /// </summary>
     /// <param name="artistId">The artist id.</param>
     /// <param name="preferLocal">Whether art beside the music is tried before Deezer.</param>
@@ -21,7 +21,7 @@ public interface IArtistImageService
 /// <summary>
 /// Backs <c>GET /api/v1/artist/{id}/image</c>. Local art is worked out from the paths of the artist's own song files
 /// (those it is the primary artist of), and only inside the library and reference folders: a file somewhere else, a
-/// song straight in a root, or a root's own <c>folder.jpg</c> is never an artist's picture.
+/// song straight in a root, or a root's own <c>folder.jpg</c> is never an artist's picture. The last local source is the cover inside the song files.
 /// </summary>
 public sealed class ArtistImageService : IArtistImageService
 {
@@ -39,12 +39,18 @@ public sealed class ArtistImageService : IArtistImageService
     private readonly WondarrDbContext _database;
     private readonly IArtistPhotoService _photos;
     private readonly ArtistDiskGate _disk;
+    private readonly ArtistEmbeddedCovers? _embedded;
 
     /// <summary>Initialises a new instance of the <see cref="ArtistImageService"/> class.</summary>
     /// <param name="database">The Wondarr database.</param>
     /// <param name="photos">The Deezer photo cache.</param>
     /// <param name="disk">The gate that limits disk searches app-wide; one shared gate when none is given.</param>
-    public ArtistImageService(WondarrDbContext database, IArtistPhotoService photos, ArtistDiskGate? disk = null)
+    /// <param name="embedded">Reads the covers inside song files; without it they are not looked at.</param>
+    public ArtistImageService(
+        WondarrDbContext database,
+        IArtistPhotoService photos,
+        ArtistDiskGate? disk = null,
+        ArtistEmbeddedCovers? embedded = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(photos);
@@ -52,6 +58,7 @@ public sealed class ArtistImageService : IArtistImageService
         _database = database;
         _photos = photos;
         _disk = disk ?? SharedGate;
+        _embedded = embedded;
     }
 
     /// <inheritdoc />
@@ -112,7 +119,9 @@ public sealed class ArtistImageService : IArtistImageService
         // The disk can be a network share that has gone away: a few searches at a time, each bounded in time,
         // and "no art" when there is no slot or the search is too slow.
         var found = await _disk.RunAsync(
-                () => ArtistLocalArt.FindArtistPicture(artist.Name, roots, songs) ?? ArtistLocalArt.FindAlbumCover(roots, songs),
+                () => ArtistLocalArt.FindArtistPicture(artist.Name, roots, songs)
+                    ?? ArtistLocalArt.FindAlbumCover(roots, songs)
+                    ?? _embedded?.Find(artist.Id, ArtistLocalArt.EmbeddedCoverCandidates(roots, songs)),
                 SlotWait,
                 DiskTimeout,
                 cancellationToken)

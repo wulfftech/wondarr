@@ -18,6 +18,9 @@ internal static class ArtistLocalArt
     /// <summary>How many folders one search looks into at most, so a huge catalogue costs a bounded number of reads.</summary>
     public const int MaxFolders = 25;
 
+    /// <summary>How many song files are opened at most in search of a cover inside them.</summary>
+    public const int MaxEmbeddedFiles = 5;
+
     /// <summary>The biggest local image served, in bytes.</summary>
     public const long MaxBytes = 20L * 1024 * 1024;
 
@@ -120,6 +123,24 @@ internal static class ArtistLocalArt
 
         return null;
     }
+
+    /// <summary>
+    /// The song files to look inside for a cover: only files in a root, albums that are not Various Artists first,
+    /// and one file per folder, because an album's songs carry the same cover.
+    /// </summary>
+    /// <param name="roots">The library and reference roots.</param>
+    /// <param name="songs">The artist's song files.</param>
+    /// <returns>At most <see cref="MaxEmbeddedFiles"/> paths.</returns>
+    public static IReadOnlyList<string> EmbeddedCoverCandidates(IReadOnlyList<string> roots, IEnumerable<ArtistSongFile> songs) =>
+    [
+        .. songs
+            .Where(song => TryLocate(roots, song.Path, out _, out _))
+            .OrderBy(song => song.VariousArtists)
+            .ThenBy(song => song.Path, StringComparer.Ordinal)
+            .DistinctBy(song => Path.GetDirectoryName(song.Path), StringComparer.Ordinal)
+            .Take(MaxEmbeddedFiles)
+            .Select(song => song.Path),
+    ];
 
     /// <summary>
     /// Works out which root a file is under and the folders between the root and the file. The deepest matching

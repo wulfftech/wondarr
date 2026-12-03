@@ -115,8 +115,8 @@ public sealed class ArtistController : ControllerBase
 
     /// <summary>
     /// Answers the artist's picture. With <paramref name="preferLocal"/> (the default) the order is an artist picture
-    /// beside the music, an album cover beside the music, then the Deezer photo; without it the Deezer photo comes
-    /// first. Nothing is ever written beside the music.
+    /// beside the music, an album cover beside the music or inside a song file, then the Deezer photo; without it the
+    /// Deezer photo comes first. Nothing is ever written beside the music.
     /// </summary>
     /// <param name="id">The artist id.</param>
     /// <param name="preferLocal">Whether art on disk is tried before Deezer.</param>
