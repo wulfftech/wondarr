@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Merges a worker branch into the current branch only onto a green tree, and keeps the merge only when
+# Merges a branch into the current branch only onto a green tree, and keeps the merge only when
 # the merged tree is green too (never merge red; parallel tasks conflict semantically, so the
 # merged tree is built and tested before the merge commit exists).
 #
@@ -13,7 +13,7 @@
 # Flaky tests (owner policy, code review 2026-10-10 R-044): a failed test run re-runs only the tests that
 # failed, once, on their own. The re-run is accepted only when the failed test names captured from the log
 # account for EVERY failure in the summary's "Failed:" totals; a failure the parser could not name stays
-# red. Each accepted flaky test is printed in a marked FLAKY TESTS block, so the orchestrator can log it
+# red. Each accepted flaky test is printed in a marked FLAKY TESTS block, so the maintainer can log it
 # to the backlog. The parsing functions are tested by scripts/tests/test-safe-merge-parsing.sh, which
 # sources this file (nothing runs on source).
 #

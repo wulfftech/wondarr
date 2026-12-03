@@ -1,6 +1,6 @@
 # ADR-0014: Music videos: opt-in, one per song, MKV from YouTube, folder or beside-the-track layout
 
-**Status:** Accepted · **Date:** 2026-11-17 · **Deciders:** owner, orchestrator session
+**Status:** Accepted · **Date:** 2026-11-17 · **Deciders:** owner
 
 ## Context
 The owner wants an opt-in feature that finds and downloads a song's music video into a location the user chooses. It is driven from a column in the existing song tables. Until now Wondarr wrote audio only, and yt-dlp's download path is hard-coded to Opus.

@@ -1,6 +1,6 @@
 # Test fixtures
 
-Recorded inputs and expected outputs live here, so workers can add cases without touching code
+Recorded inputs and expected outputs live here, so anyone can add cases without touching code
 (`docs/build/CODING_STANDARDS.md` § Tests).
 
 ## Layout

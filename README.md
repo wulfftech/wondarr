@@ -98,7 +98,7 @@ C# / .NET 10 (ASP.NET Core, EF Core + SQLite) and a React 19 + Mantine front end
 | [`NOTICE.md`](NOTICE.md) | Ported-code attributions and the third-party programs bundled in the image |
 | [`docs/adr/`](docs/adr/) | The architectural decisions, as ADRs |
 | [`docs/architecture/`](docs/architecture/) | Architecture, the matching engine, library output, stack, deployment, quality definitions |
-| [`docs/build/`](docs/build/) | Coding standards, repository layout, distribution channels |
+| [`docs/build/`](docs/build/) | Coding standards, repository layout |
 
 </details>
 

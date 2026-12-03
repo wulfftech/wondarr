@@ -1,7 +1,7 @@
 # Records the metadata a phase gate asks MusicBrainz, the Cover Art Archive, Deezer and iTunes for,
 # so CI can replay it (scripts/metadata-replay.py). Run by hand when a gate's songs change; it never
 # re-records what tests/gate/replay already holds. The new recordings come back as an artifact for the
-# orchestrator to review and commit.
+# maintainer to review and commit.
 name: Record gate metadata
 
 on:
