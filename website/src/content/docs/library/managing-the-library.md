@@ -34,6 +34,7 @@ Where the pictures come from:
 |---|---|
 | An artist picture beside your music | `artist.jpg`, `poster.jpg` or `folder.jpg` (or `.png`) in a folder on the path of the artist's files that is named like the artist. |
 | An album cover beside your music | `cover.jpg` or `folder.jpg` (or `.png`) in the folder of one of the artist's files, preferring an album that is not Various Artists. |
+| A cover inside a song file | The front cover stored in one of the artist's songs, when there is no cover file. A copy is kept in the `cache` folder of your config folder. |
 | Deezer | The artist's photo, found by its Deezer id or by an exact name match. Photos are kept in the `cache` folder of your config folder for 30 days, then fetched again. |
 
 With **Prefer local covers** ticked, which it is by default, the order is the table above; without it Deezer comes first. A card without a picture shows a placeholder. Wondarr only reads your music folders, and never looks in a library's or reference library's top folder, so a `folder.jpg` there is not taken for one artist's picture. It never writes pictures into your music.

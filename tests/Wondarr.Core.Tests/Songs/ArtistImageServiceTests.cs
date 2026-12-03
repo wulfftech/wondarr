@@ -1,3 +1,4 @@
+using ATL;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -5,7 +6,9 @@ using NSubstitute;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Songs.ArtistImages;
+using Wondarr.Core.Tests.Configuration;
 using Wondarr.Core.Tests.Persistence;
+using Wondarr.Core.Tests.Tagging;
 using Xunit;
 
 namespace Wondarr.Core.Tests.Songs;
@@ -177,6 +180,75 @@ public sealed class ArtistImageServiceTests : IDisposable
             .Should().BeNull();
         (await new ArtistImageService(context, _photos).FindAsync(daft.Id, preferLocal: true, CancellationToken.None))!
             .Path.Should().Be(Path.Combine(_base, "Daft Punk", "artist.jpg"));
+    }
+
+    [Fact]
+    public async Task A_cover_inside_a_song_file_comes_after_a_cover_file_and_before_deezer()
+    {
+        await using var context = await ContextAsync();
+        using var config = new TemporaryConfigDirectory();
+        var artist = await AddArtistWithSongAsync(context, "Daft Punk", "Discovery");
+        var service = new ArtistImageService(context, _photos, embedded: new ArtistEmbeddedCovers(config.Paths));
+
+        _photos.GetAsync(Arg.Any<Artist>(), Arg.Any<CancellationToken>())
+            .Returns(new ArtistImageFile("/cache/deezer.jpg", "image/jpeg", IsLocal: false));
+
+        // The song file is not audio at all: Deezer.
+        (await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None))!.Path.Should().Be("/cache/deezer.jpg");
+
+        await PutCoverInSongAsync(context);
+
+        var inside = await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None);
+
+        inside!.IsLocal.Should().BeTrue();
+        inside.ContentType.Should().Be("image/jpeg");
+        File.ReadAllBytes(inside.Path).Should().Equal(TestMedia.CoverJpeg);
+        inside.Path.Should().StartWith(config.Paths.ConfigDir, "nothing is written beside the music");
+        (await service.FindAsync(artist.Id, preferLocal: false, CancellationToken.None))!.Path.Should().Be("/cache/deezer.jpg");
+
+        var cover = Path.Combine(_base, "Daft Punk", "Discovery", "cover.jpg");
+
+        File.WriteAllBytes(cover, Jpeg);
+        (await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None))!.Path.Should().Be(cover);
+    }
+
+    [Fact]
+    public async Task A_changed_song_file_replaces_the_copy_of_its_cover()
+    {
+        await using var context = await ContextAsync();
+        using var config = new TemporaryConfigDirectory();
+        var artist = await AddArtistWithSongAsync(context, "Daft Punk", "Discovery");
+        var service = new ArtistImageService(context, _photos, embedded: new ArtistEmbeddedCovers(config.Paths));
+        var file = await PutCoverInSongAsync(context);
+        var first = (await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None))!.Path;
+
+        (await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None))!.Path.Should().Be(first);
+
+        File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(5));
+
+        var second = (await service.FindAsync(artist.Id, preferLocal: true, CancellationToken.None))!.Path;
+
+        second.Should().NotBe(first);
+        File.Exists(first).Should().BeFalse();
+    }
+
+    /// <summary>Makes the one song's file a real MP3 that holds a front cover.</summary>
+    private async Task<string> PutCoverInSongAsync(WondarrDbContext context)
+    {
+        using var media = new TestMedia();
+        var song = await context.Songs.Include(row => row.File).SingleAsync();
+        var file = Path.Combine(_base, "Daft Punk", "Discovery", "01.mp3");
+
+        File.Copy(media.Copy("tone-320.mp3"), file);
+
+        var track = new Track(file);
+
+        track.EmbeddedPictures.Add(PictureInfo.fromBinaryData(TestMedia.CoverJpeg, PictureInfo.PIC_TYPE.Front));
+        track.Save().Should().BeTrue();
+        song.File!.Path = file;
+        await context.SaveChangesAsync();
+
+        return file;
     }
 
     public void Dispose()
