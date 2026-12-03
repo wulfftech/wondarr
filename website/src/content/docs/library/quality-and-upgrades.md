@@ -17,7 +17,7 @@ Wondarr ranks every file by a quality, from worst to best. They are grouped roug
 | Hi-res lossless | FLAC 24-bit, ALAC 24-bit |
 | Uncompressed | WAV, AIFF |
 
-Opus has its own tiers so YouTube is ranked honestly. A YouTube grab is `OPUS-160` (YouTube's best), whatever you convert it to afterwards. See [Conversion](/wondarr/library/conversion/).
+Opus has its own tiers, so a YouTube grab is ranked by what YouTube sent. A YouTube grab is `OPUS-160` (YouTube's best), whatever you convert it to afterwards. See [Conversion](/wondarr/library/conversion/).
 
 ## Quality profiles
 

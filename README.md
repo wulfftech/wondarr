@@ -10,7 +10,7 @@ If you've used Sonarr or Radarr, you already know how to drive it.
 
 ## AI disclaimer
 
-Developed in tandem with Claude. All architecture and security decsions human-made, code generation hand-held and reviewed. I have absolutley no intention of this project becoming cooked like Huntarr. That siad if you find anything i didn't, please [create an issue](https://github.com/wulfftech/wondarr/issues) or a PR.
+Developed in tandem with Claude. All architecture and security decisions human-made, code generation hand-held and reviewed. I have absolutely no intention of this project becoming cooked like Huntarr. That said, if you find anything I didn't, please [create an issue](https://github.com/wulfftech/wondarr/issues) or a PR.
 
 ![The library](docs/screenshots/library.png)
 
@@ -54,9 +54,11 @@ services:
 docker compose up -d
 ```
 
-The same image is on Docker Hub as `wulfftech/wondarr`, with the same tags. Use it if your NAS's container app only searches Docker Hub.
-
-Unraid? There's a template — see [the Unraid guide](https://wulfftech.github.io/wondarr/getting-started/unraid/). TrueNAS? It's in the community apps catalogue: **Apps → Discover → Wondarr**.
+| Also on | How |
+|---|---|
+| Docker Hub | `wulfftech/wondarr`, with the same tags. Use it if your NAS's container app only searches Docker Hub |
+| Unraid | A template: see [the Unraid guide](https://wulfftech.github.io/wondarr/getting-started/unraid/) |
+| TrueNAS | The community apps catalogue: **Apps → Discover → Wondarr** |
 
 ## Your first ten minutes
 
@@ -69,7 +71,14 @@ Unraid? There's a template — see [the Unraid guide](https://wulfftech.github.i
 
 ![Adding songs](docs/screenshots/add-songs.png)
 
-Optional extras, all under Settings: **YouTube** (off until you turn it on), **Download clients** and **Indexers** for torrents/usenet, an **AcoustID** key for fingerprint checks and a **Last.fm** key for the fun facts on song pages (Settings → General → Metadata services).
+Optional extras, all under Settings:
+
+| Extra | Where | What for |
+|---|---|---|
+| YouTube | **YouTube** | A second place to look. Off until you turn it on |
+| Torrents and usenet | **Download clients** and **Indexers** | A third place to look |
+| AcoustID key | **General → Metadata services** | Fingerprint checks on downloads |
+| Last.fm key | **General → Metadata services** | The fun facts on song pages |
 
 The full manual — install, every setting, Plex, qBittorrent, SABnzbd, troubleshooting — lives at **https://wulfftech.github.io/wondarr/**.
 
@@ -81,7 +90,7 @@ The full manual — install, every setting, Plex, qBittorrent, SABnzbd, troubles
 
 ## Status
 
-Every part of the plan is built and it's in daily use. **0.1.18** is out ([release notes](https://github.com/wulfftech/wondarr/releases/tag/v0.1.18)), and Wondarr tells you itself when there's a newer one: an **Update available** badge in the header, with the release notes and the update steps under System → Updates. Found a bug or want something? [Open an issue](https://github.com/wulfftech/wondarr/issues), or add a GitHub token under Settings → General → Contribute with feedback for a feedback button in the header.
+In daily use. The [latest release](https://github.com/wulfftech/wondarr/releases/latest) has the release notes, and Wondarr tells you itself when there's a newer one: an **Update available** badge in the header, with the release notes and the update steps under System → Updates. Found a bug or want something? [Open an issue](https://github.com/wulfftech/wondarr/issues), or add a GitHub token under Settings → General → Contribute with feedback for a feedback button in the header.
 
 ## Under the hood
 

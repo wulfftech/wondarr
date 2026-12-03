@@ -91,6 +91,12 @@ The `soulseek.search` limits are Soulseek's own, and Wondarr will not accept val
 | `backoff_hours` | `[1, 6, 24, 72, 168]` | Wait before a song that found nothing is searched again. |
 | `max_container_size_mb` | `1500` | Largest usenet post downloaded whole (a RAR set, obfuscated names, or a clean post SABnzbd could not trim). A post that is trimmed to the wanted tracks is not held to it. Torrents are not limited. |
 
+### Search on add and download slots
+
+Adding a monitored song queues a search for it straight away; adding several at once (an album, a list) queues one Missing Search that names exactly those songs, so a Missing Search that is already running does not swallow it. Such a search takes up to `search.missing_batch_size` (50) of the songs at once; the rest wait for the next scheduled Missing Search. Two adds in quick succession are folded into one search, and a song that another search is working on is left to that search.
+
+When all download slots are busy (`search.max_active_downloads`, 3 by default), a search that found something good shows "Waiting for a free download slot" under **Tasks** and grabs the best candidate as soon as a slot frees. While it waits it does not hold up other commands (if too many searches already wait, it ends at once with "No free download slot; the song stays wanted for the next Missing Search"). When a slot frees it checks the song again: if the song has meanwhile got a file that meets its cutoff, been linked to one of your reference files or been removed, or a download for it is already running, nothing is grabbed, and the command reads *Completed* with the reason. It waits up to `search.slot_wait_minutes` (120, two hours, by default), then ends *Completed* with "No free download slot after 2 h; the song stays wanted for the next Missing Search". In **Tasks → Recent commands**, **Cancel** on a waiting search ends the wait at once (running commands other than a search cannot be cancelled).
+
 ## import
 
 | Key | Default | Meaning |
