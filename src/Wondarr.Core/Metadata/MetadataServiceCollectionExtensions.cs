@@ -16,6 +16,7 @@ using Wondarr.Core.Metadata.ListenBrainz;
 using Wondarr.Core.Media;
 using Wondarr.Core.Metadata.MusicBrainz;
 using Wondarr.Core.Plex;
+using Wondarr.Core.Songs.ArtistImages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -458,6 +459,22 @@ public static class ServiceCollectionExtensions
             client.Timeout = CoverFetcher.Timeout;
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", BuildUserAgent(options));
         });
+
+        // The client that downloads artist photos from Deezer's image servers. Redirects are off, so the
+        // downloader sees each one and checks its destination like the first URL.
+        services.AddHttpClient(ArtistPhotoDownloader.ClientName, (serviceProvider, client) =>
+            {
+                var options = serviceProvider.GetRequiredService<IOptions<MetadataOptions>>().Value;
+
+                client.Timeout = ArtistPhotoDownloader.Timeout;
+                client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", BuildUserAgent(options));
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddTransient<IArtistPhotoDownloader, ArtistPhotoDownloader>();
+
+        // One gate for the whole process: it is what makes concurrent requests share one download per artist.
+        services.AddSingleton<ArtistPhotoGate>();
+        services.AddTransient<IArtistPhotoService, ArtistPhotoService>();
 
         // Transient, not singleton: it takes the transient clients, and it holds no state of its own.
         services.AddTransient<ICoverArtResolver, CoverArtResolver>();

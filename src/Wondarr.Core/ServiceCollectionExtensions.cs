@@ -38,6 +38,7 @@ using Wondarr.Core.Profiles;
 using Wondarr.Core.References;
 using Wondarr.Core.Searching;
 using Wondarr.Core.Songs;
+using Wondarr.Core.Songs.ArtistImages;
 using Wondarr.Core.Sources;
 using Wondarr.Core.Tagging;
 using Wondarr.Core.Updates;
@@ -348,6 +349,8 @@ public static class ServiceCollectionExtensions
         // writes its per-file rows through the same scoped DbContext.
         services.AddScoped<ICompactExecutor, CompactExecutor>();
         services.AddScoped<IArtistService, ArtistService>();
+        services.AddScoped<IArtistPosterService, ArtistPosterService>();
+        services.AddScoped<IArtistImageService, ArtistImageService>();
 
         // The read side of the song lifecycle: wanted lists, history and the blocklist.
         services.AddScoped<IWantedService, WantedService>();

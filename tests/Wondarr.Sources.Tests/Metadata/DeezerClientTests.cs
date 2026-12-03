@@ -178,6 +178,49 @@ public sealed class DeezerClientTests
     }
 
     [Fact]
+    public async Task An_artist_lookup_reads_the_photo_urls_and_caches_the_answer()
+    {
+        var (client, handler, _) = CreateClient(_ => DeezerFixtures.Json(
+            """{"id":27,"name":"Daft Punk","picture_big":"https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg","picture_xl":"https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/1000x1000-000000-80-0-0.jpg","nb_fan":5217271,"type":"artist"}"""));
+
+        var artist = await client.GetArtistAsync(27);
+        await client.GetArtistAsync(27);
+
+        artist.Should().NotBeNull();
+        artist!.Name.Should().Be("Daft Punk");
+        DeezerArtistPictures.BestPhoto(artist).Should().EndWith("1000x1000-000000-80-0-0.jpg");
+        handler.Requests.Should().ContainSingle().Subject.AbsolutePath.Should().Be("/artist/27");
+    }
+
+    [Fact]
+    public async Task An_unknown_artist_answered_as_http_200_with_a_no_data_error_is_null()
+    {
+        var (client, _, _) = CreateClient(_ => DeezerFixtures.Json(
+            """{"error":{"type":"DataException","message":"no data","code":800}}"""));
+
+        (await client.GetArtistAsync(123456789)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/1000x1000-000000-80-0-0.jpg", true)]
+    [InlineData("https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_placeholder_url_with_an_empty_hash_is_not_a_photo(string? url, bool isPhoto) =>
+        DeezerArtistPictures.HasPhoto(url).Should().Be(isPhoto);
+
+    [Fact]
+    public void The_best_photo_falls_back_to_the_smaller_one_and_to_none()
+    {
+        var placeholder = "https://cdn-images.dzcdn.net/images/artist//500x500-000000-80-0-0.jpg";
+        var real = "https://cdn-images.dzcdn.net/images/artist/abc123/500x500-000000-80-0-0.jpg";
+
+        DeezerArtistPictures.BestPhoto(new DeezerArtistSearchHit { PictureXl = placeholder, PictureBig = real }).Should().Be(real);
+        DeezerArtistPictures.BestPhoto(new DeezerArtistSearchHit { PictureXl = placeholder, PictureBig = placeholder }).Should().BeNull();
+        DeezerArtistPictures.BestPhoto(new DeezerArtistSearchHit()).Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_fresh_preview_bypasses_the_cache()
     {
         var (client, handler, _) = CreateClient(_ => DeezerFixtures.Json(DeezerFixtures.Read("track-isrc-GBUM71029604.json")));

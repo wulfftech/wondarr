@@ -88,6 +88,7 @@ public sealed class SongController : ControllerBase
     /// <param name="qualityId">Only songs whose file has this quality.</param>
     /// <param name="tag">Only songs carrying this tag.</param>
     /// <param name="cutoffMet">Only songs whose file meets (or misses) the profile's cutoff; songs without a file match neither.</param>
+    /// <param name="groupByArtist">Order by the primary artist's sort name first, then by the asked sort.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet]
     [Produces("application/json")]
@@ -101,6 +102,7 @@ public sealed class SongController : ControllerBase
         long? qualityId,
         string? tag,
         bool? cutoffMet,
+        bool groupByArtist,
         CancellationToken cancellationToken)
     {
         var paging = Request.ToPagingSpec();
@@ -115,6 +117,7 @@ public sealed class SongController : ControllerBase
             QualityId = qualityId,
             Tag = tag,
             CutoffMet = cutoffMet,
+            GroupByArtist = groupByArtist,
         };
         var page = await _songs.GetPageAsync(paging, filter, cancellationToken).ConfigureAwait(false);
         var resources = page.ToPagingResource(paging, DefaultSortKey, song => song.ToResource());

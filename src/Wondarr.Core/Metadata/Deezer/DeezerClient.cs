@@ -94,6 +94,12 @@ public interface IDeezerClient
         int limit = 5,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Looks an artist up by its Deezer id, which is where its photo URLs come from.</summary>
+    /// <param name="id">The Deezer artist id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The artist, or <see langword="null"/> when Deezer does not know the id.</returns>
+    Task<DeezerArtistSearchHit?> GetArtistAsync(long id, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Reads a track's preview URL <em>without</em> consulting the cache. Preview URLs are signed and
     /// expire after about half an hour, so a cached one is worthless by the time it is played.
@@ -134,6 +140,9 @@ public sealed class DeezerClient : IDeezerClient
 
     /// <summary>How long a playlist's track page stays fresh: a playlist changes, and a sync an hour later must see the change.</summary>
     private static readonly TimeSpan PlaylistTtl = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long an artist's own record (its name and photo URLs) stays fresh.</summary>
+    private static readonly TimeSpan ArtistTtl = TimeSpan.FromDays(7);
 
     /// <summary>How long an artist's top tracks stay fresh.</summary>
     private static readonly TimeSpan ArtistTopTtl = TimeSpan.FromDays(1);
@@ -302,6 +311,16 @@ public sealed class DeezerClient : IDeezerClient
         return body is null
             ? new DeezerArtistSearchResult()
             : JsonSerializer.Deserialize<DeezerArtistSearchResult>(body, SerializerOptions) ?? new DeezerArtistSearchResult();
+    }
+
+    /// <inheritdoc />
+    public async Task<DeezerArtistSearchHit?> GetArtistAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var uri = $"artist/{NormalizeId(id, nameof(id))}";
+
+        var body = await GetBodyAsync<DeezerArtistSearchHit>(uri, ArtistTtl, cancellationToken).ConfigureAwait(false);
+
+        return body is null ? null : JsonSerializer.Deserialize<DeezerArtistSearchHit>(body, SerializerOptions);
     }
 
     /// <inheritdoc />
