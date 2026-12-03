@@ -5,14 +5,18 @@ import type { AppConfig } from './bootstrap';
 import { ApiError } from './errors';
 import { pagingValues, type Paging } from './paging';
 import type { components } from './schema';
-import { listQuery, songFilterValues, type SongFilters } from './songs';
+import { listQuery, SONGS_QUERY_KEY, songFilterValues, type SongFilters } from './songs';
 
 /** The Library page's poster view: one card per artist, and the picture on it. */
 
 export type ArtistPosterResource = components['schemas']['ArtistPosterResource'];
 export type ArtistPosterPage = components['schemas']['PagingResourceOfArtistPosterResource'];
 
-export const ARTIST_POSTERS_QUERY_KEY = ['artist-posters'] as const;
+/**
+ * Under the songs' key on purpose: the posters count the same songs, so everything that refreshes the song list
+ * (`invalidateLibrary`, the SignalR handler, Compact, music videos, conversions) refreshes them too.
+ */
+export const ARTIST_POSTERS_QUERY_KEY = [...SONGS_QUERY_KEY, 'artist-posters'] as const;
 
 /**
  * The artists who are the primary artist of a song the filters match, by sort name. The filters are the

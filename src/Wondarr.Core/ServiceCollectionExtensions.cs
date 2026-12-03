@@ -350,6 +350,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICompactExecutor, CompactExecutor>();
         services.AddScoped<IArtistService, ArtistService>();
         services.AddScoped<IArtistPosterService, ArtistPosterService>();
+        services.AddSingleton<ArtistDiskGate>();
         services.AddScoped<IArtistImageService, ArtistImageService>();
 
         // The read side of the song lifecycle: wanted lists, history and the blocklist.

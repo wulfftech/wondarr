@@ -370,6 +370,8 @@ export function LibraryPage() {
   );
   const [termInput, setTermInput] = useState(filters.term);
   const [activeViewId, setActiveViewId] = useState<number | null>(null);
+  // The saved view that was active for the filters the page left, so Back to them can make it active again.
+  const [savedView, setSavedView] = useState<{ filters: string; id: number | null } | null>(null);
   const [paging, setPaging] = useState<Paging>(() => firstPage());
   const [posterPaging, setPosterPaging] = useState<Paging>(() => firstPage(POSTERS_PAGE_SIZE));
   // The address says which view this is (so Back from a list returns to the posters); without it, the last choice.
@@ -414,17 +416,30 @@ export function LibraryPage() {
       const fromUrl = fromViewEntries([...params.entries()].map(([key, value]) => ({ key, value })));
       const urlView = params.get('view');
       const wantedView = isLibraryView(urlView) ? urlView : readRememberedView();
-      const same = JSON.stringify(toViewEntries(fromUrl)) === JSON.stringify(toViewEntries(filters));
+      const next = JSON.stringify(toViewEntries(fromUrl));
+      const same = next === JSON.stringify(toViewEntries(filters));
 
       if (!same || wantedView !== view) {
         setFilters(fromUrl);
         setTermInput(fromUrl.term);
-        setActiveViewId(null);
         setView(wantedView);
-        setPaging((current) => ({ ...current, page: 1 }));
-        setPosterPaging((current) => ({ ...current, page: 1 }));
         setSelected(new Set());
         setLastClicked(null);
+
+        if (!same) {
+          // Back to the filters a saved view was applied for: that view is the active one again.
+          setActiveViewId(savedView !== null && savedView.filters === next ? savedView.id : null);
+          setSavedView({ filters: JSON.stringify(toViewEntries(filters)), id: activeViewId });
+          setPaging((current) => ({ ...current, page: 1 }));
+        }
+
+        // The posters keep their page while only the artist filter differs, as it does between the posters and the
+        // list a card opened: Back lands on the page the card was on.
+        const withoutArtist = (value: LibraryFilters) => JSON.stringify(toViewEntries({ ...value, artistId: null }));
+
+        if (withoutArtist(fromUrl) !== withoutArtist(filters)) {
+          setPosterPaging((current) => ({ ...current, page: 1 }));
+        }
       }
     }
   }

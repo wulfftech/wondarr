@@ -31,19 +31,27 @@ public sealed class ArtistImageService : IArtistImageService
     /// <summary>How many of an artist's songs are read to find its folders.</summary>
     private const int MaxSongs = 2000;
 
+    /// <summary>How long a request waits for one of the few disk-search slots.</summary>
+    private static readonly TimeSpan SlotWait = TimeSpan.FromSeconds(2);
+
+    private static readonly ArtistDiskGate SharedGate = new();
+
     private readonly WondarrDbContext _database;
     private readonly IArtistPhotoService _photos;
+    private readonly ArtistDiskGate _disk;
 
     /// <summary>Initialises a new instance of the <see cref="ArtistImageService"/> class.</summary>
     /// <param name="database">The Wondarr database.</param>
     /// <param name="photos">The Deezer photo cache.</param>
-    public ArtistImageService(WondarrDbContext database, IArtistPhotoService photos)
+    /// <param name="disk">The gate that limits disk searches app-wide; one shared gate when none is given.</param>
+    public ArtistImageService(WondarrDbContext database, IArtistPhotoService photos, ArtistDiskGate? disk = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(photos);
 
         _database = database;
         _photos = photos;
+        _disk = disk ?? SharedGate;
     }
 
     /// <inheritdoc />
@@ -101,20 +109,15 @@ public sealed class ArtistImageService : IArtistImageService
 
         var songs = rows.Select(row => new ArtistSongFile(row.Path, row.Various)).ToList();
 
-        try
-        {
-            // The disk can be a network share that has gone away: bounded in time, and "no art" when it is.
-            var found = await Task.Run(
-                    () => ArtistLocalArt.FindArtistPicture(artist.Name, roots, songs) ?? ArtistLocalArt.FindAlbumCover(roots, songs),
-                    CancellationToken.None)
-                .WaitAsync(DiskTimeout, cancellationToken)
-                .ConfigureAwait(false);
+        // The disk can be a network share that has gone away: a few searches at a time, each bounded in time,
+        // and "no art" when there is no slot or the search is too slow.
+        var found = await _disk.RunAsync(
+                () => ArtistLocalArt.FindArtistPicture(artist.Name, roots, songs) ?? ArtistLocalArt.FindAlbumCover(roots, songs),
+                SlotWait,
+                DiskTimeout,
+                cancellationToken)
+            .ConfigureAwait(false);
 
-            return found is null ? null : new ArtistImageFile(found.Path, found.ContentType, IsLocal: true);
-        }
-        catch (TimeoutException)
-        {
-            return null;
-        }
+        return found is null ? null : new ArtistImageFile(found.Path, found.ContentType, IsLocal: true);
     }
 }

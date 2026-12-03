@@ -48,6 +48,8 @@ interface InstallOptions {
   /** How many artists the server says match in total, when that is more than the page. */
   posterTotal?: number;
   posterResponse?: () => Response | Promise<Response>;
+  /** The saved Library views. */
+  views?: unknown[];
 }
 
 /** The route table: the shell, the shared lists, the posters and the paged songs. */
@@ -75,7 +77,7 @@ function install(options: InstallOptions = {}): void {
     }
 
     if (url.includes('/api/v1/customfilter')) {
-      return jsonResponse([]);
+      return jsonResponse(options.views ?? []);
     }
 
     if (url.includes('/api/v1/system/status')) {
@@ -226,6 +228,40 @@ describe('LibraryPage posters', () => {
     expect(await screen.findByRole('button', { name: /^Daft Punk/ })).toBeInTheDocument();
     expect(window.location.search).not.toContain('artistId');
     expect(screen.queryByRole('link', { name: 'Song A' })).not.toBeInTheDocument();
+  });
+
+  it('returns to the same poster page, and the same saved view, when Back leaves the artist’s list', async () => {
+    localStorage.setItem(VIEW_KEY, 'posters');
+    install({
+      posterTotal: 100,
+      views: [
+        { id: 5, type: 'library', label: 'Quiet rock', filters: [{ key: 'monitored', value: 'false', type: 'equal' }] },
+      ],
+    });
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Views' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Quiet rock' }));
+    await user.click(await screen.findByRole('button', { name: '3' }));
+    await waitFor(() => expect(requests('/api/v1/artist/poster').at(-1)?.searchParams.get('page')).toBe('3'));
+
+    await user.click(await screen.findByRole('button', { name: /^Daft Punk/ }));
+    await screen.findByRole('link', { name: 'Song A' });
+    // The artist filter is not the saved view any more.
+    expect(screen.queryByRole('button', { name: 'Quiet rock' })).not.toBeInTheDocument();
+
+    window.history.back();
+
+    await screen.findByRole('button', { name: /^Daft Punk/ });
+    expect(screen.getByRole('button', { name: 'Quiet rock' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '3' })).toHaveAttribute('data-active', 'true'));
+
+    const last = requests('/api/v1/artist/poster').at(-1)?.searchParams;
+
+    expect(last?.get('page')).toBe('3');
+    expect(last?.get('monitored')).toBe('false');
   });
 
   it('keeps the other filters when a card is chosen', async () => {

@@ -83,6 +83,41 @@ public sealed class ArtistPosterServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task With_the_artist_filter_set_the_cards_are_chosen_by_it_but_counted_without_it()
+    {
+        await using var context = await ContextAsync();
+        var daft = Artist("Daft Punk", "Daft Punk");
+        var pharrell = Artist("Pharrell Williams", "Williams, Pharrell");
+
+        await AddSongAsync(context, "Get Lucky", daft, featured: [pharrell]);
+        await AddSongAsync(context, "Instant Crush", daft);
+        await AddSongAsync(context, "Happy", pharrell);
+        await AddSongAsync(context, "Gust", pharrell);
+
+        // Clicking a card replaces the artist filter, so the counts must not be taken with it applied.
+        var cards = (await PostersAsync(context, new SongListFilter { ArtistId = daft.Id })).Records;
+        var songs = SongSeed.Service(context);
+
+        cards.Select(card => card.Name).Should().Equal("Daft Punk");
+
+        var cardCount = cards.Single().SongCount;
+        var listed = await songs.GetPageAsync(
+            new PagingSpec(1, 100, "title", descending: false),
+            new SongListFilter { ArtistId = daft.Id },
+            CancellationToken.None);
+
+        cardCount.Should().Be(listed.TotalRecords);
+
+        // Filtered to Pharrell: Daft Punk gets a card because of the one song Pharrell is on, but its count is every
+        // matching song it is credited on, which is what the list shows once the card replaces the filter.
+        var withFeatured = (await PostersAsync(context, new SongListFilter { ArtistId = pharrell.Id })).Records;
+
+        withFeatured.Select(card => card.Name).Should().Equal("Daft Punk", "Pharrell Williams");
+        withFeatured.Single(card => card.Name == "Daft Punk").SongCount.Should().Be(2, "all of Daft Punk's songs, not only the one Pharrell is on");
+        withFeatured.Single(card => card.Name == "Pharrell Williams").SongCount.Should().Be(3);
+    }
+
+    [Fact]
     public async Task A_song_credited_twice_to_one_artist_counts_once()
     {
         await using var context = await ContextAsync();

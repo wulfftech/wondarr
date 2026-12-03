@@ -38,9 +38,9 @@ internal static class ArtistLocalArt
     /// <returns>The picture, or <see langword="null"/> when there is none.</returns>
     public static LocalImage? FindArtistPicture(string artistName, IReadOnlyList<string> roots, IEnumerable<ArtistSongFile> songs)
     {
-        var wanted = Fold(artistName);
+        var wanted = FolderNames(artistName);
 
-        if (wanted.Length == 0)
+        if (wanted.Count == 0)
         {
             return null;
         }
@@ -60,7 +60,7 @@ internal static class ArtistLocalArt
             {
                 folder = Path.Combine(folder, name);
 
-                if (Fold(name) != wanted || !looked.Add(PathKey(folder)))
+                if (!wanted.Contains(Fold(name)) || !looked.Add(PathKey(folder)))
                 {
                     continue;
                 }
@@ -247,6 +247,46 @@ internal static class ArtistLocalArt
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The folded folder names an artist can have: its own name, and what the organiser's naming code makes of it
+    /// ("AC/DC" is written as "AC+DC", and a library may use "Beatles, The" or a cleaned name), with and without
+    /// ASCII folding. The names come from <see cref="NamingTemplate"/> itself, so its rules are not copied here.
+    /// </summary>
+    internal static HashSet<string> FolderNames(string artistName)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var values = new NamingValues { ArtistName = artistName, TrackTitle = "x" };
+
+        void Add(string? candidate)
+        {
+            var folded = candidate is null ? string.Empty : Fold(candidate);
+
+            if (folded.Length > 0)
+            {
+                names.Add(folded);
+            }
+        }
+
+        Add(artistName);
+
+        foreach (var template in new[] { "{Artist Name}", "{Artist NameThe}", "{Artist CleanName}" })
+        {
+            foreach (var asciiFold in new[] { false, true })
+            {
+                try
+                {
+                    Add(NamingTemplate.Render(template, values, new NamingOptions(asciiFold)));
+                }
+                catch (ArgumentException)
+                {
+                    // A template the naming code refuses gives no name.
+                }
+            }
+        }
+
+        return names;
     }
 
     /// <summary>A name as folders and artists are compared: without diacritics, ignoring case and outer spaces.</summary>

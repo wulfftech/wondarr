@@ -70,6 +70,11 @@ internal sealed partial class ArtistPhotoService : IArtistPhotoService
     /// <summary>How long an artist is left alone after a failed attempt.</summary>
     public static readonly TimeSpan FailureBackOff = TimeSpan.FromMinutes(15);
 
+    /// <summary>The deadline for one whole lookup and download, Deezer API retries included.</summary>
+    public static readonly TimeSpan DefaultLookupTimeout = TimeSpan.FromSeconds(20);
+
+    private readonly TimeSpan _lookupTimeout;
+
     private const string NoPhotoExtension = ".none";
     private static readonly string[] PhotoExtensions = [".jpg", ".png", ".webp"];
 
@@ -87,14 +92,17 @@ internal sealed partial class ArtistPhotoService : IArtistPhotoService
     /// <param name="paths">Where the cache folder lives.</param>
     /// <param name="time">The clock.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="lookupTimeout">The deadline for one lookup and download; <see cref="DefaultLookupTimeout"/> when none is given.</param>
     public ArtistPhotoService(
         IDeezerClient deezer,
         IArtistPhotoDownloader downloader,
         ArtistPhotoGate gate,
         WondarrPaths paths,
         TimeProvider time,
-        ILogger<ArtistPhotoService> logger)
+        ILogger<ArtistPhotoService> logger,
+        TimeSpan? lookupTimeout = null)
     {
+        _lookupTimeout = lookupTimeout ?? DefaultLookupTimeout;
         ArgumentNullException.ThrowIfNull(deezer);
         ArgumentNullException.ThrowIfNull(downloader);
         ArgumentNullException.ThrowIfNull(gate);
@@ -157,14 +165,30 @@ internal sealed partial class ArtistPhotoService : IArtistPhotoService
         }
     }
 
-    private async Task<ArtistImageFile?> RefreshAsync(Artist artist, CacheState state, CancellationToken cancellationToken)
+    private async Task<ArtistImageFile?> RefreshAsync(Artist artist, CacheState state, CancellationToken requestToken)
     {
+        // One deadline for the whole lookup and download, retries included: a stalled body must not hold the
+        // artist's lock. Running into it is a failed attempt; the caller going away is not.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(requestToken);
+
+        deadline.CancelAfter(_lookupTimeout);
+
+        var cancellationToken = deadline.Token;
+
         try
         {
             var url = await FindPhotoUrlAsync(artist, cancellationToken).ConfigureAwait(false);
 
             if (url is null)
             {
+                if (state.Photo is not null)
+                {
+                    // Deezer finding nothing now does not make the photo we have wrong: keep it, ask again later.
+                    _gate.BackOff(artist.Id, _time.GetUtcNow() + NoPhotoLifetime);
+
+                    return state.Photo;
+                }
+
                 // Deezer answered, and it has no photo: remember that instead of asking again.
                 WriteNoPhoto(artist.Id);
                 _gate.Clear(artist.Id);
@@ -185,13 +209,13 @@ internal sealed partial class ArtistPhotoService : IArtistPhotoService
 
             return stored;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (requestToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception exception)
         {
-            // Deezer down, a timeout, a full disk: the next picture source gets its turn.
+            // Deezer down, the deadline, a full disk: the next picture source gets its turn.
             LogFailed(artist.Id, exception);
 
             return Failed(artist.Id, state, "the request failed");

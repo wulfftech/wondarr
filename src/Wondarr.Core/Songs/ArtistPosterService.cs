@@ -81,12 +81,21 @@ public sealed class ArtistPosterService : IArtistPosterService
 
         var pageIds = page.Select(artist => artist.Id).ToList();
 
+        // A card opens the list with the artist filter replaced by its own artist, so the counts are taken without
+        // the filter: it only chose which artists get a card.
+        var counted = filter.ArtistId is null
+            ? matching
+            : await _database.Songs
+                .AsNoTracking()
+                .ApplyFilterAsync(filter with { ArtistId = null }, _database, cancellationToken)
+                .ConfigureAwait(false);
+
         // Every credit of these artists on a matching song, whatever the role. An artist credited twice on one
         // song (main and featured) still has one song, so the songs are de-duplicated below.
         var credits = await (
             from credit in _database.SongArtists.AsNoTracking()
             where pageIds.Contains(credit.ArtistId)
-            join song in matching on credit.SongId equals song.Id
+            join song in counted on credit.SongId equals song.Id
             select new { credit.ArtistId, SongId = song.Id, HasFile = song.File != null })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

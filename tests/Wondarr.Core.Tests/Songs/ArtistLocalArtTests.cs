@@ -27,6 +27,31 @@ public sealed class ArtistLocalArtTests : IDisposable
         found.ContentType.Should().Be("image/jpeg");
     }
 
+    [Theory]
+    [InlineData("AC/DC", "AC+DC")]
+    [InlineData("The Beatles", "Beatles, The")]
+    [InlineData("Beyoncé", "Beyonce")]
+    [InlineData("Daft Punk", "daft punk")]
+    public void Finds_the_picture_in_the_folder_name_the_organiser_gives_the_artist(string artist, string folderName)
+    {
+        var root = Folder("music");
+        var song = Song(root, folderName, "Album", "01.flac");
+
+        File.WriteAllBytes(Path.Combine(root, folderName, "artist.jpg"), Jpeg);
+
+        ArtistLocalArt.FindArtistPicture(artist, [root], [new ArtistSongFile(song, false)])!.Path
+            .Should().Be(Path.Combine(root, folderName, "artist.jpg"));
+    }
+
+    [Fact]
+    public void The_names_come_from_the_naming_code_and_include_the_raw_name()
+    {
+        var names = ArtistLocalArt.FolderNames("AC/DC");
+
+        names.Should().Contain(ArtistLocalArt.Fold("AC/DC"));
+        names.Should().Contain(ArtistLocalArt.Fold("AC+DC"));
+    }
+
     [Fact]
     public void Prefers_artist_over_poster_over_folder()
     {

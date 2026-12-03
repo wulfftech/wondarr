@@ -169,6 +169,81 @@ public sealed class ArtistPhotoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stalled_download_hits_the_deadline_and_counts_as_a_failed_attempt()
+    {
+        var artist = new Artist { Id = 20, Name = "Daft Punk", DeezerId = 27 };
+
+        _deezer.GetArtistAsync(27, Arg.Any<CancellationToken>()).Returns(Hit(27, "Daft Punk", RealUrl));
+        _downloader.CancellableHandler = async token =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+
+            return null;
+        };
+
+        var service = Service(TimeSpan.FromMilliseconds(200));
+
+        (await service.GetAsync(artist, CancellationToken.None)).Should().BeNull();
+
+        // The lock is free again, and the artist is left alone for a while like after any failure.
+        (await service.GetAsync(artist, CancellationToken.None)).Should().BeNull();
+        _downloader.Urls.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task A_request_the_browser_gave_up_on_throws_and_is_not_a_failed_attempt()
+    {
+        var artist = new Artist { Id = 21, Name = "Daft Punk", DeezerId = 27 };
+        using var cancelled = new CancellationTokenSource();
+
+        _deezer.GetArtistAsync(27, Arg.Any<CancellationToken>()).Returns(Hit(27, "Daft Punk", RealUrl));
+        _downloader.CancellableHandler = async token =>
+        {
+            await cancelled.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+
+            return null;
+        };
+
+        var service = Service();
+        var first = async () => await service.GetAsync(artist, cancelled.Token);
+
+        await first.Should().ThrowAsync<OperationCanceledException>();
+
+        // No back-off was recorded, so the next request tries again.
+        _downloader.CancellableHandler = null;
+        _downloader.Handler = _ => Task.FromResult<DownloadedPhoto?>(Photo());
+
+        (await service.GetAsync(artist, CancellationToken.None)).Should().NotBeNull();
+        _downloader.Urls.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_refresh_that_finds_no_match_keeps_the_old_photo_and_writes_no_marker()
+    {
+        var artist = new Artist { Id = 22, Name = "Daft Punk", DeezerId = 27 };
+        var cached = WriteCached(22, age: ArtistPhotoService.PhotoLifetime + TimeSpan.FromDays(5));
+
+        _deezer.GetArtistAsync(27, Arg.Any<CancellationToken>()).Returns(Hit(27, "Daft Punk", PlaceholderUrl));
+
+        var service = Service();
+
+        (await service.GetAsync(artist, CancellationToken.None))!.Path.Should().Be(cached);
+        (await service.GetAsync(artist, CancellationToken.None))!.Path.Should().Be(cached);
+
+        File.Exists(Path.Combine(_config, "cache", "artist-images", "22.none")).Should().BeFalse();
+        File.Exists(cached).Should().BeTrue();
+
+        // Not asked again at once, but asked again later.
+        await _deezer.Received(1).GetArtistAsync(27, Arg.Any<CancellationToken>());
+
+        _time.Advance(ArtistPhotoService.NoPhotoLifetime + TimeSpan.FromHours(1));
+        await service.GetAsync(artist, CancellationToken.None);
+
+        await _deezer.Received(2).GetArtistAsync(27, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Two_requests_at_once_make_one_download()
     {
         var artist = new Artist { Id = 15, Name = "Daft Punk", DeezerId = 27 };
@@ -208,8 +283,8 @@ public sealed class ArtistPhotoServiceTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private ArtistPhotoService Service() =>
-        new(_deezer, _downloader, _gate, new WondarrPaths(_config), _time, NullLogger<ArtistPhotoService>.Instance);
+    private ArtistPhotoService Service(TimeSpan? lookupTimeout = null) =>
+        new(_deezer, _downloader, _gate, new WondarrPaths(_config), _time, NullLogger<ArtistPhotoService>.Instance, lookupTimeout);
 
     private sealed class FakeDownloader : IArtistPhotoDownloader
     {
@@ -219,6 +294,9 @@ public sealed class ArtistPhotoServiceTests : IDisposable
 
         public Func<string, Task<DownloadedPhoto?>> Handler { get; set; } = _ => Task.FromResult<DownloadedPhoto?>(null);
 
+        /// <summary>When set, used instead of <see cref="Handler"/> and given the token the service passes on.</summary>
+        public Func<CancellationToken, Task<DownloadedPhoto?>>? CancellableHandler { get; set; }
+
         public Task<DownloadedPhoto?> DownloadAsync(string url, CancellationToken cancellationToken)
         {
             lock (_lock)
@@ -226,7 +304,7 @@ public sealed class ArtistPhotoServiceTests : IDisposable
                 Urls.Add(url);
             }
 
-            return Handler(url);
+            return CancellableHandler?.Invoke(cancellationToken) ?? Handler(url);
         }
     }
 
