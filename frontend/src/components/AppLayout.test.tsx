@@ -12,8 +12,8 @@ import { theme } from '../theme/theme';
 import { AppLayout } from './AppLayout';
 
 /**
- * The shell on its own: the phone-width navbar toggle and the live-updates indicator. jsdom applies
- * no media queries, so "collapsed" is read from the stylesheet Mantine emits for the mobile breakpoint.
+ * The shell on its own: the phone-width navbar toggle and the live-updates indicator. jsdom's viewport
+ * is always 1024px wide, so "collapsed" is read from the stylesheet Mantine emits for the mobile breakpoint.
  */
 
 afterEach(() => {
@@ -68,12 +68,17 @@ function navbarCollapsedOnMobile(): boolean {
   return mobile.includes('--app-shell-navbar-transform:');
 }
 
+/** The navbar toggle. It only shows at phone width, so here it is `display: none` and has no role to find it by. */
+function getBurger(): HTMLElement {
+  return screen.getByLabelText('Toggle navigation', { selector: 'button' });
+}
+
 describe('AppLayout', () => {
   it('opens and closes the navbar from the burger at phone width', async () => {
     const user = userEvent.setup();
     renderLayout();
 
-    const burger = screen.getByRole('button', { name: 'Toggle navigation' });
+    const burger = getBurger();
 
     expect(navbarCollapsedOnMobile()).toBe(true);
 
@@ -88,7 +93,7 @@ describe('AppLayout', () => {
     const user = userEvent.setup();
     renderLayout();
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    await user.click(getBurger());
     await waitFor(() => expect(navbarCollapsedOnMobile()).toBe(false));
 
     await user.click(screen.getByRole('link', { name: 'Wanted' }));
@@ -130,7 +135,7 @@ describe('AppLayout', () => {
     renderLayout();
 
     await user.click(screen.getByRole('link', { name: 'Wanted' }));
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation' }));
+    await user.click(getBurger());
     await waitFor(() => expect(navbarCollapsedOnMobile()).toBe(false));
 
     await user.click(screen.getByRole('link', { name: 'Wanted' }));
