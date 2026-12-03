@@ -354,82 +354,10 @@ public sealed partial class SongService : ISongService
 
         var query = Songs();
 
-        if (filter.ArtistId is { } id)
-        {
-            // Any credited artist, not just the primary one: a featured guest still owns the song.
-            query = query.Where(song => song.Artists.Any(credit => credit.ArtistId == id));
-        }
-
-        if (filter.Monitored is { } wanted)
-        {
-            query = query.Where(song => song.Monitored == wanted);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filter.Term))
-        {
-            var pattern = "%" + EscapeLike(filter.Term.Trim()) + "%";
-            query = query.Where(song =>
-                EF.Functions.Like(song.Title, pattern, LikeEscape)
-                || EF.Functions.Like(song.ArtistCredit, pattern, LikeEscape));
-        }
-
-        if (filter.HasFile is { } hasFile)
-        {
-            query = hasFile
-                ? query.Where(song => song.File != null)
-                : query.Where(song => song.File == null);
-        }
-
-        if (filter.LibraryId is { } libraryId)
-        {
-            query = query.Where(song => song.LibraryId == libraryId);
-        }
-
-        if (filter.QualityProfileId is { } profileId)
-        {
-            query = query.Where(song => song.QualityProfileId == profileId);
-        }
-
-        if (filter.QualityId is { } qualityId)
-        {
-            query = query.Where(song => song.File != null && song.File.QualityId == qualityId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filter.Tag))
-        {
-            // An exact match in SQL: every writer stores tags through SongTags.Normalize (lower-case,
-            // trimmed), so the filter value is normalised the same way rather than the column.
-            var tag = filter.Tag.Trim().ToLowerInvariant();
-            query = query.Where(song => song.Tags.Contains(tag));
-        }
-
-        if (filter.CutoffMet is { } cutoffMet)
-        {
-            // The cutoff lives in the profile's item list (JSON), so it cannot be a SQL predicate:
-            // decide on the narrowed set in memory, then let SQL sort and page the surviving ids.
-            // A song without a file meets no cutoff and misses none, so it is in neither answer.
-            var candidates = await query
-                .Where(song => song.File != null)
-                .Select(song => new { song.Id, song.QualityProfileId, song.File!.QualityId })
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            var profiles = await _database.QualityProfiles
-                .AsNoTracking()
-                .ToDictionaryAsync(profile => profile.Id, cancellationToken)
-                .ConfigureAwait(false);
-
-            var matching = candidates
-                .Where(candidate => (profiles.TryGetValue(candidate.QualityProfileId, out var profile)
-                    && profile.MeetsCutoff(candidate.QualityId)) == cutoffMet)
-                .Select(candidate => candidate.Id)
-                .ToList();
-
-            query = query.Where(song => matching.Contains(song.Id));
-        }
+        query = await query.ApplyFilterAsync(filter, _database, cancellationToken).ConfigureAwait(false);
 
         var totalRecords = await query.CountAsync(cancellationToken).ConfigureAwait(false);
-        var records = await ApplySort(query, paging)
+        var records = await ApplySort(query, paging, filter.GroupByArtist)
             .Skip(paging.Skip)
             .Take(paging.PageSize)
             .ToListAsync(cancellationToken)
@@ -851,33 +779,43 @@ public sealed partial class SongService : ISongService
 
     /// <summary>
     /// Sort keys are case-insensitive. Anything unknown — and no key at all — is <c>added</c>, newest
-    /// first. The id breaks ties so that paging the same query twice cannot reorder or drop rows.
+    /// first. The id breaks ties so that paging the same query twice cannot reorder or drop rows. With
+    /// <paramref name="groupByArtist"/> the primary artist's sort name (then the artist id) comes first, so one
+    /// artist's songs sit together across pages and the asked sort orders the songs within each artist.
     /// </summary>
-    private static IQueryable<Song> ApplySort(IQueryable<Song> query, PagingSpec paging) =>
+    private static IQueryable<Song> ApplySort(IQueryable<Song> query, PagingSpec paging, bool groupByArtist) =>
         paging.SortKey?.ToLowerInvariant() switch
         {
-            "title" => By(query, song => song.Title, paging.Descending),
-            "artist" => By(query, song => song.ArtistCredit, paging.Descending),
-            "album" => By(query, song => song.AlbumContext!.AlbumTitle, paging.Descending),
-            "added" => By(query, song => song.CreatedAt, paging.Descending),
-            "quality" => By(query, song => song.File!.QualityId, paging.Descending),
-            "monitored" => By(query, song => song.Monitored, paging.Descending),
-            "library" => By(query, song => song.LibraryId, paging.Descending),
-            _ => By(query, song => song.CreatedAt, descending: true),
+            "title" => By(query, song => song.Title, paging.Descending, groupByArtist),
+            "artist" => By(query, song => song.ArtistCredit, paging.Descending, groupByArtist),
+            "album" => By(query, song => song.AlbumContext!.AlbumTitle, paging.Descending, groupByArtist),
+            "added" => By(query, song => song.CreatedAt, paging.Descending, groupByArtist),
+            "quality" => By(query, song => song.File!.QualityId, paging.Descending, groupByArtist),
+            "monitored" => By(query, song => song.Monitored, paging.Descending, groupByArtist),
+            "library" => By(query, song => song.LibraryId, paging.Descending, groupByArtist),
+            _ => By(query, song => song.CreatedAt, descending: true, groupByArtist),
         };
 
-    /// <summary>The escape character of the <c>LIKE</c> patterns the term filter builds.</summary>
-    private const string LikeEscape = "\\";
-
-    /// <summary>Makes <c>%</c>, <c>_</c> and the escape character itself match literally in a <c>LIKE</c> pattern.</summary>
-    private static string EscapeLike(string term) =>
-        term.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
-
-    private static IQueryable<Song> By<TKey>(IQueryable<Song> query, Expression<Func<Song, TKey>> key, bool descending)
+    private static IQueryable<Song> By<TKey>(
+        IQueryable<Song> query,
+        Expression<Func<Song, TKey>> key,
+        bool descending,
+        bool groupByArtist)
     {
-        var ordered = descending ? query.OrderByDescending(key) : query.OrderBy(key);
+        IOrderedQueryable<Song> ordered;
+
+        if (groupByArtist)
+        {
+            var grouped = query
+                .OrderBy(song => song.PrimaryArtist.SortName)
+                .ThenBy(song => song.PrimaryArtistId);
+
+            ordered = descending ? grouped.ThenByDescending(key) : grouped.ThenBy(key);
+        }
+        else
+        {
+            ordered = descending ? query.OrderByDescending(key) : query.OrderBy(key);
+        }
 
         return ordered.ThenBy(song => song.Id);
     }

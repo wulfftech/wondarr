@@ -1,6 +1,6 @@
 ---
 title: Managing the library
-description: Filter the Library page, save views, tag songs, change many songs at once, and what happens when a library's folder is missing.
+description: Filter the Library page, see it as a list or as artist posters, save views, tag songs, change many songs at once, and what happens when a library's folder is missing.
 ---
 
 The **Library** page lists every song Wondarr manages. Above the table is a filter bar; select rows to change many songs at once.
@@ -19,6 +19,28 @@ The **Library** page lists every song Wondarr manages. Above the table is a filt
 | **Tag** | Songs carrying a tag. Clicking a tag in the **Tags** column filters by it too. |
 
 Filters combine, and **Clear** resets them all. Changing a filter clears the selection.
+
+## List and posters
+
+The **List / Posters** switch beside **Views** and **Columns** changes how the library is shown. Your browser remembers the choice.
+
+**Posters** shows one card per artist, by name, with a picture, how many of their songs there are and how many of those are missing. A card counts every song the artist is credited on, as main artist or guest, that matches the filters, so the numbers are what the list shows once you open the card. Only artists who are the main artist of at least one matching song get a card. The filter bar works in both views. **Columns** and the bulk editor belong to the list.
+
+Choosing a card opens the list with the **Artist** filter set to that artist and the other filters kept. **Back** in your browser returns to the posters.
+
+Where the pictures come from:
+
+| Source | What Wondarr looks for |
+|---|---|
+| An artist picture beside your music | `artist.jpg`, `poster.jpg` or `folder.jpg` (or `.png`) in a folder on the path of the artist's files that is named like the artist. |
+| An album cover beside your music | `cover.jpg` or `folder.jpg` (or `.png`) in the folder of one of the artist's files, preferring an album that is not Various Artists. |
+| Deezer | The artist's photo, found by its Deezer id or by an exact name match. Photos are kept in the `cache` folder of your config folder for 30 days, then fetched again. |
+
+With **Prefer local covers** ticked, which it is by default, the order is the table above; without it Deezer comes first. A card without a picture shows a placeholder. Wondarr only reads your music folders, and never looks in a library's or reference library's top folder, so a `folder.jpg` there is not taken for one artist's picture. It never writes pictures into your music.
+
+## Group by artist
+
+In the list, **Group by artist** puts a heading with the artist's name above their songs, and orders the list by artist first, whatever column you sort by. The choice is remembered too.
 
 ## Columns
 

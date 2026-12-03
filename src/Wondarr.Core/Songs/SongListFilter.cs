@@ -35,4 +35,10 @@ public sealed record SongListFilter
     /// cutoff. A song without a file is excluded from both.
     /// </summary>
     public bool? CutoffMet { get; init; }
+
+    /// <summary>
+    /// Gets whether the song list is ordered by the primary artist's sort name first. This is an ordering,
+    /// not a filter: it changes nothing about which songs match, and the artist posters ignore it.
+    /// </summary>
+    public bool GroupByArtist { get; init; }
 }

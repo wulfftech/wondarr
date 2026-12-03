@@ -61,4 +61,47 @@ describe('PagedTable', () => {
 
     expect(screen.getByText('Nothing here.')).toBeInTheDocument();
   });
+
+  describe('group headings', () => {
+    const ROWS = [
+      { id: 1, name: 'Song 1', artist: 'Aphex Twin' },
+      { id: 2, name: 'Song 2', artist: 'Aphex Twin' },
+      { id: 3, name: 'Song 3', artist: 'Daft Punk' },
+      { id: 4, name: 'Song 4', artist: 'Aphex Twin' },
+    ];
+
+    function Grouped({ grouped }: { grouped: boolean }) {
+      return (
+        <MantineProvider theme={theme} env="test">
+          <PagedTable
+            columns={[{ label: 'Name', sortKey: null, render: (row: (typeof ROWS)[number]) => row.name }]}
+            rows={ROWS}
+            totalRecords={ROWS.length}
+            paging={firstPage(50)}
+            onPaging={() => undefined}
+            isLoading={false}
+            error={null}
+            emptyMessage="Nothing here."
+            rowKey={(row) => row.id}
+            groupHeading={grouped ? (row) => ({ key: row.artist, label: row.artist }) : undefined}
+          />
+        </MantineProvider>
+      );
+    }
+
+    it('draws a heading at the top of the page and wherever the group changes', () => {
+      render(<Grouped grouped />);
+
+      const rows = screen.getAllByRole('row').map((row) => row.textContent);
+
+      // The header row, then a heading before the first row and at each change (not between rows of one group).
+      expect(rows).toEqual(['Name', 'Aphex Twin', 'Song 1', 'Song 2', 'Daft Punk', 'Song 3', 'Aphex Twin', 'Song 4']);
+    });
+
+    it('adds no row when no grouping is asked for', () => {
+      render(<Grouped grouped={false} />);
+
+      expect(screen.getAllByRole('row')).toHaveLength(ROWS.length + 1);
+    });
+  });
 });

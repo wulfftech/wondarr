@@ -122,6 +122,13 @@ public sealed record ArtistResource(
     long? DeezerId,
     int SongCount);
 
+/// <summary>One card of the Library page's poster view.</summary>
+/// <param name="Id">The artist id.</param>
+/// <param name="Name">The display name.</param>
+/// <param name="SongCount">How many matching songs credit the artist, in any role: what the <c>artistId</c> filter shows.</param>
+/// <param name="MissingCount">How many of those songs have no file.</param>
+public sealed record ArtistPosterResource(long Id, string Name, int SongCount, int MissingCount);
+
 /// <summary>A fresh, short-lived Deezer preview URL.</summary>
 /// <param name="Url">The signed preview URL; it expires after about half an hour.</param>
 public sealed record PreviewResource(string Url);
@@ -179,6 +186,15 @@ public static class SongApiResourceExtensions
             option.IsVariousArtists,
             option.ReleaseGroupFirstDate,
             option.DiscNo);
+    }
+
+    /// <summary>Maps a poster card.</summary>
+    /// <param name="poster">The artist and its counts.</param>
+    public static ArtistPosterResource ToResource(this ArtistPoster poster)
+    {
+        ArgumentNullException.ThrowIfNull(poster);
+
+        return new ArtistPosterResource(poster.Id, poster.Name, poster.SongCount, poster.MissingCount);
     }
 
     /// <summary>Maps an artist and its song count.</summary>

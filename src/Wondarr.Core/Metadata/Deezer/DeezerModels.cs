@@ -175,6 +175,41 @@ public sealed record DeezerArtistSearchHit
 
     /// <summary>Gets how many fans Deezer counts for the artist.</summary>
     public long? NbFan { get; init; }
+
+    /// <summary>
+    /// Gets the 1000×1000 photo URL. For an artist without a photo Deezer sends a placeholder whose path has an
+    /// empty hash (<c>/images/artist//</c>); <see cref="DeezerArtistPictures.HasPhoto"/> tells the two apart.
+    /// </summary>
+    public string? PictureXl { get; init; }
+
+    /// <summary>Gets the 500×500 photo URL, with the same placeholder as <see cref="PictureXl"/>.</summary>
+    public string? PictureBig { get; init; }
+}
+
+/// <summary>Reads the photo URLs of a <see cref="DeezerArtistSearchHit"/>.</summary>
+public static class DeezerArtistPictures
+{
+    /// <summary>Picks the best photo URL an artist has, or <see langword="null"/> when it has none (a placeholder).</summary>
+    /// <param name="artist">The artist.</param>
+    public static string? BestPhoto(DeezerArtistSearchHit artist)
+    {
+        ArgumentNullException.ThrowIfNull(artist);
+
+        return HasPhoto(artist.PictureXl) ? artist.PictureXl
+            : HasPhoto(artist.PictureBig) ? artist.PictureBig
+            : null;
+    }
+
+    /// <summary>
+    /// Whether a photo URL points at a real photo. Deezer serves a generic placeholder for an artist without one,
+    /// which has no hash in the path: <c>…/images/artist//1000x1000….jpg</c>.
+    /// </summary>
+    /// <param name="url">The URL Deezer sent.</param>
+    public static bool HasPhoto(string? url) =>
+        !string.IsNullOrWhiteSpace(url)
+        && !url.Contains("/images/artist//", StringComparison.Ordinal)
+        && !url.Contains("/images/artist/?", StringComparison.Ordinal)
+        && !url.EndsWith("/images/artist/", StringComparison.Ordinal);
 }
 
 /// <summary>The artist search response envelope: <c>{ data, total }</c>.</summary>
