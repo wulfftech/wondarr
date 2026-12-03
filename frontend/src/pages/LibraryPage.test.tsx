@@ -8,6 +8,7 @@ import {
   LIBRARIES,
   LIBRARY_SONGS,
   paged,
+  QUALITY_DEFINITIONS,
   QUALITY_PROFILES,
   SYSTEM_STATUS,
 } from '../test/fixtures';
@@ -15,6 +16,7 @@ import { installFetch, jsonResponse, renderApp, resetLocation, type FetchMock } 
 
 beforeEach(() => {
   resetLocation('/library');
+  localStorage.clear();
   // jsdom has no scrollIntoView, which Mantine's combobox and menu call as they open.
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -55,6 +57,10 @@ async function lastBody(method: string): Promise<{ url: string; body: unknown } 
 function sharedRoutes(url: string): Response | null {
   if (url.includes('/api/v1/qualityprofile')) {
     return jsonResponse(QUALITY_PROFILES);
+  }
+
+  if (url.includes('/api/v1/qualitydefinition')) {
+    return jsonResponse(QUALITY_DEFINITIONS);
   }
 
   if (url.includes('/api/v1/tag')) {
@@ -776,6 +782,42 @@ describe('LibraryPage mass editor', () => {
     await user.click(screen.getAllByLabelText('Filter by tag rock')[0] ?? document.body);
 
     await waitFor(() => expect(songQueries().at(-1)?.get('tag')).toBe('rock'));
+  });
+
+  it('shows the quality of each song’s file, or that it is missing', async () => {
+    install();
+
+    renderApp();
+
+    const owned = (await screen.findByText('Get Lucky')).closest('tr') ?? document.body;
+    const missing = screen.getByText('Xtal').closest('tr') ?? document.body;
+
+    expect(await within(owned).findByText('FLAC')).toBeInTheDocument();
+    expect(within(missing).getByText('Missing')).toBeInTheDocument();
+  });
+
+  it('hides and shows columns from the chooser, and remembers the choice', async () => {
+    install();
+    const user = userEvent.setup();
+
+    const { unmount } = renderApp();
+
+    await screen.findByText('Get Lucky');
+    expect(screen.queryByRole('columnheader', { name: 'Library' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Columns' }));
+    expect(screen.queryByRole('checkbox', { name: 'Title' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('checkbox', { name: 'Library' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Duration' }));
+
+    unmount();
+    renderApp();
+
+    const row = (await screen.findByText('Get Lucky')).closest('tr') ?? document.body;
+
+    expect(screen.getByRole('columnheader', { name: 'Library' })).toBeInTheDocument();
+    expect(await within(row).findByText('Music')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Duration' })).not.toBeInTheDocument();
   });
 
   describe('music videos', () => {

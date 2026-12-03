@@ -20,6 +20,10 @@ The **Library** page lists every song Wondarr manages. Above the table is a filt
 
 Filters combine, and **Clear** resets them all. Changing a filter clears the selection.
 
+## Columns
+
+**Columns** picks which columns the table shows. **Status** is the quality of the song's file, or **Missing**. **Library** names the library a song is in, and is off until you tick it. Your browser remembers the choice.
+
 ## Saved views
 
 **Views** lists the filters you saved. **Save view** stores the current filters under a name (each name once); choosing a view applies its filters, and **Delete view** removes the one in use.

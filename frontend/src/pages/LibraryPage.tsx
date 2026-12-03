@@ -20,7 +20,7 @@ import { useSongAlbum, type AlbumRefResource } from '../api/albums';
 import { filterEntries, useCustomFilters, type CustomFilterResource } from '../api/customFilters';
 import { useMusicVideosEnabled } from '../api/musicVideos';
 import { firstPage, type Paging } from '../api/paging';
-import { useLibraries, useQualityProfiles } from '../api/profiles';
+import { useLibraries, useQualityDefinitions, useQualityProfiles } from '../api/profiles';
 import { useArtists, useSongs, useUpdateSong, type SongResource } from '../api/songs';
 import { useTags } from '../api/tags';
 import { SongSearchButtons } from '../components/InteractiveSearchModal';
@@ -33,6 +33,8 @@ import { DeleteSongModal } from '../components/song/DeleteSongModal';
 import { MoveSongModal } from '../components/song/MoveSongModal';
 import { SongLink } from '../components/song/SongLink';
 import { initCaps } from '../components/text';
+import { useColumnVisibility } from './library/columns';
+import { ColumnsMenu } from './library/ColumnsMenu';
 import {
   fromViewEntries,
   isUnfiltered,
@@ -104,6 +106,23 @@ function TitleCell({ song }: { song: SongResource }) {
   );
 }
 
+/** The quality of the song's file, or that it has none. */
+function StatusCell({ song, qualityNames }: { song: SongResource; qualityNames: ReadonlyMap<string, string> }) {
+  if (!song.hasFile) {
+    return (
+      <Badge variant="light" size="sm" color="orange">
+        Missing
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge variant="light" size="sm" color="green" tt="none">
+      {song.qualityId === null ? 'Has a file' : (qualityNames.get(String(song.qualityId)) ?? `#${song.qualityId}`)}
+    </Badge>
+  );
+}
+
 /** What the checkbox column needs from the page. */
 interface SelectionControl {
   /** The songs on the current page. */
@@ -155,6 +174,8 @@ function libraryColumns(
   showTags: boolean,
   onTag: (tag: string) => void,
   showMusicVideo: boolean,
+  qualityNames: ReadonlyMap<string, string>,
+  libraryNames: ReadonlyMap<string, string>,
 ): PagedColumn<SongResource>[] {
   const onPage = selection.rows.filter((song) => selection.selected.has(Number(song.id))).length;
 
@@ -194,6 +215,13 @@ function libraryColumns(
     { label: 'Title', sortKey: 'title', render: (song) => <TitleCell song={song} /> },
     { label: 'Artist', sortKey: 'artist', render: (song) => song.artistCredit },
     { label: 'Album', sortKey: 'album', render: (song) => <AlbumCell song={song} /> },
+    {
+      label: 'Status',
+      sortKey: null,
+      width: 120,
+      render: (song) => <StatusCell song={song} qualityNames={qualityNames} />,
+    },
+    { label: 'Library', sortKey: null, render: (song) => libraryNames.get(String(song.libraryId)) ?? '—' },
     ...(showTags
       ? [{ label: 'Tags', sortKey: null, render: (song: SongResource) => <TagsCell song={song} onTag={onTag} /> }]
       : []),
@@ -344,6 +372,8 @@ export function LibraryPage() {
   const artists = useArtists();
   const libraries = useLibraries();
   const profiles = useQualityProfiles();
+  const qualities = useQualityDefinitions();
+  const columnVisibility = useColumnVisibility();
   const tags = useTags();
   const views = useCustomFilters(LIBRARY_VIEW_TYPE);
   const update = useUpdateSong();
@@ -445,6 +475,22 @@ export function LibraryPage() {
     },
   };
 
+  const columns = libraryColumns(
+    (id, wanted) => update.mutate({ id, monitored: wanted }),
+    (song) => setDialog({ song, kind: 'album', open: true }),
+    (song) => setDialog({ song, kind: 'delete', open: true }),
+    (song) => setDialog({ song, kind: 'move', open: true }),
+    (song) => setDialog({ song, kind: 'convert', open: true }),
+    onRestOfAlbum,
+    canMove,
+    selection,
+    showTags,
+    (tag) => changeFilters((current) => ({ ...current, tag })),
+    musicVideos,
+    new Map((qualities.data ?? []).map((quality) => [String(quality.id), quality.name])),
+    new Map(libraryList.map((library) => [String(library.id), library.name])),
+  );
+
   return (
     <Stack gap="lg">
       <Group justify="space-between">
@@ -458,6 +504,7 @@ export function LibraryPage() {
             onSaved={(view) => setActiveViewId(Number(view.id))}
             onDeleted={() => setActiveViewId(null)}
           />
+          <ColumnsMenu labels={columns.map((column) => column.label)} visibility={columnVisibility} />
           <Button leftSection={<Plus size={16} />} onClick={() => void navigate('/add')}>
             Add songs
           </Button>
@@ -567,19 +614,7 @@ export function LibraryPage() {
       )}
 
       <PagedTable
-        columns={libraryColumns(
-          (id, wanted) => update.mutate({ id, monitored: wanted }),
-          (song) => setDialog({ song, kind: 'album', open: true }),
-          (song) => setDialog({ song, kind: 'delete', open: true }),
-          (song) => setDialog({ song, kind: 'move', open: true }),
-          (song) => setDialog({ song, kind: 'convert', open: true }),
-          onRestOfAlbum,
-          canMove,
-          selection,
-          showTags,
-          (tag) => changeFilters((current) => ({ ...current, tag })),
-          musicVideos,
-        )}
+        columns={columns.filter((column) => columnVisibility.isShown(column.label))}
         rows={rows}
         totalRecords={Number(songs.data?.totalRecords ?? 0)}
         paging={paging}
