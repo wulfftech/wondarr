@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -34,6 +34,9 @@ const GROUPED_SONGS = [
 beforeEach(() => {
   resetLocation('/library');
   localStorage.clear();
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => 'blob:picture');
+  URL.revokeObjectURL = vi.fn();
   // jsdom has no scrollIntoView, which Mantine's combobox and menu call as they open.
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -88,6 +91,10 @@ function install(options: InstallOptions = {}): void {
       return jsonResponse(HEALTH_ENTRIES);
     }
 
+    if (/\/api\/v1\/artist\/\d+\/image/.test(url)) {
+      return url.includes('/artist/8/') ? new Response('', { status: 404 }) : new Response('picture');
+    }
+
     if (url.includes('/api/v1/artist')) {
       return jsonResponse(ARTISTS);
     }
@@ -112,10 +119,12 @@ function requests(path: string): URL[] {
     .filter((url) => url.pathname.endsWith(path));
 }
 
-function posterImages(): HTMLImageElement[] {
-  return [...document.querySelectorAll<HTMLImageElement>('img')].filter((image) =>
-    image.src.includes('/api/v1/artist/'),
-  );
+/** The pictures the page asked for, newest last. */
+function pictureRequests(): string[] {
+  return vi
+    .mocked(globalThis.fetch)
+    .mock.calls.map(([input]) => (input instanceof Request ? input.url : String(input)))
+    .filter((url) => /\/api\/v1\/artist\/\d+\/image/.test(url));
 }
 
 describe('LibraryPage posters', () => {
@@ -282,7 +291,7 @@ describe('LibraryPage posters', () => {
   });
 
   describe('pictures', () => {
-    it('loads each card’s picture lazily, preferring local art by default', async () => {
+    it('loads each card’s picture, preferring local art by default', async () => {
       install();
       localStorage.setItem(VIEW_KEY, 'posters');
 
@@ -290,24 +299,19 @@ describe('LibraryPage posters', () => {
 
       await screen.findByRole('button', { name: /^Daft Punk/ });
 
-      const images = posterImages();
-
-      expect(images).toHaveLength(2);
-      expect(images[0]?.src).toContain('/api/v1/artist/7/image?preferLocal=true');
-      expect(images[0]).toHaveAttribute('loading', 'lazy');
+      await waitFor(() => expect(document.querySelectorAll('img[src="blob:picture"]')).toHaveLength(1));
+      expect(pictureRequests()[0]).toContain('/api/v1/artist/7/image?preferLocal=true');
     });
 
-    it('shows a placeholder when a picture does not load', async () => {
+    it('shows a placeholder for an artist without a picture', async () => {
       install();
       localStorage.setItem(VIEW_KEY, 'posters');
 
       renderApp();
 
       await screen.findByRole('button', { name: /^Daft Punk/ });
-      fireEvent.error(posterImages()[0]);
 
       expect(await screen.findAllByTestId('poster-placeholder')).toHaveLength(1);
-      expect(posterImages()).toHaveLength(1);
     });
 
     it('asks for the other order, and remembers it, when Prefer local covers is switched off', async () => {
@@ -323,7 +327,7 @@ describe('LibraryPage posters', () => {
 
       await user.click(checkbox);
 
-      await waitFor(() => expect(posterImages()[0]?.src).toContain('preferLocal=false'));
+      await waitFor(() => expect(pictureRequests().at(-1)).toContain('preferLocal=false'));
       expect(localStorage.getItem(LOCAL_KEY)).toBe('0');
     });
 
@@ -335,7 +339,7 @@ describe('LibraryPage posters', () => {
       renderApp();
 
       expect(await screen.findByRole('checkbox', { name: 'Prefer local covers' })).not.toBeChecked();
-      await waitFor(() => expect(posterImages()[0]?.src).toContain('preferLocal=false'));
+      await waitFor(() => expect(pictureRequests().at(-1)).toContain('preferLocal=false'));
     });
   });
 

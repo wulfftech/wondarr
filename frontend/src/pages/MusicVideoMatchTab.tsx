@@ -6,7 +6,6 @@ import {
   Checkbox,
   Chip,
   Group,
-  Image,
   Modal,
   Pagination,
   Progress,
@@ -29,8 +28,7 @@ import {
   type MusicVideoMatchState,
 } from '../api/musicVideoMatch';
 import { firstPage, type Paging } from '../api/paging';
-import { apiOrigin } from '../api/client';
-import { useAppConfig } from '../api/context';
+import { ApiImage } from '../components/ApiImage';
 import { ErrorState, LoadingState } from '../components/DataState';
 import { formatDuration } from '../components/SongCells';
 
@@ -112,24 +110,11 @@ function fileFacts(row: MusicVideoMatchRowResource): string {
 
 /** The thumbnail beside the file, or nothing while there is none. */
 function Thumbnail({ row }: { row: MusicVideoMatchRowResource }) {
-  const config = useAppConfig();
-  const [failed, setFailed] = useState(false);
-
-  if (row.thumbnailUrl === null || row.thumbnailUrl === '' || failed) {
+  if (row.thumbnailUrl === null || row.thumbnailUrl === '') {
     return null;
   }
 
-  return (
-    <Image
-      src={`${apiOrigin(config)}${row.thumbnailUrl}`}
-      alt=""
-      w={120}
-      h={68}
-      radius="sm"
-      fit="cover"
-      onError={() => setFailed(true)}
-    />
-  );
+  return <ApiImage path={row.thumbnailUrl} w={120} h={68} radius="sm" fit="cover" />;
 }
 
 /** A song a person can pick, and the pick that was asked for. */
