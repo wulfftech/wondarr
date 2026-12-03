@@ -1,6 +1,6 @@
 # ADR-0013: Discover: song radio from ListenBrainz, Last.fm and Deezer, with previews
 
-**Status:** Accepted · **Date:** 2026-11-17 · **Deciders:** owner, orchestrator session
+**Status:** Accepted · **Date:** 2026-11-17 · **Deciders:** owner
 
 ## Context
 The owner wants a Discover tab that suggests songs one at a time, the way a Spotify radio does, where each suggestion can be previewed and added to the library. Spotify's recommendation and related-artist endpoints closed to new apps on 2024-11-27, so they are out. Three sources remain, all checked on 2026-11-17:

@@ -1,6 +1,6 @@
 # Packaging
 
-The canonical copies of Wondarr's entries in other projects' app catalogues. Each folder is what gets proposed upstream, so a change starts here and is then copied into a PR on that project. Why each channel was picked, and what it requires, is in [`docs/build/DISTRIBUTION.md`](../docs/build/DISTRIBUTION.md).
+The canonical copies of Wondarr's entries in other projects' app catalogues. Each folder is what gets proposed upstream, so a change starts here and is then copied into a PR on that project.
 
 | Folder | Goes to | Path there |
 |---|---|---|

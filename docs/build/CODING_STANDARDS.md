@@ -1,6 +1,6 @@
 # Coding standards
 
-These apply to humans and AI workers alike. Workers are told to read this file before every task.
+These apply to every change. Read them before your first one.
 
 ## General
 
@@ -31,14 +31,14 @@ These apply to humans and AI workers alike. Workers are told to read this file b
 
 ## Tests
 
-- **Golden tests** for the parts that decide correctness: filename/path parsing, release-name quality parsing, candidate scoring, naming templates, album policy, tag mapping. Inputs and expected outputs live in `tests/fixtures/*.json` so workers can add cases without touching code.
+- **Golden tests** for the parts that decide correctness: filename/path parsing, release-name quality parsing, candidate scoring, naming templates, album policy, tag mapping. Inputs and expected outputs live in `tests/fixtures/*.json` so anyone can add cases without touching code.
 - **Contract tests** for every external API client against recorded fixtures (`tests/fixtures/<service>/`), plus an opt-in live mode (`WONDARR_LIVE_TESTS=1`) that is never run in CI.
 - **Integration tests** for the API with `WebApplicationFactory` and an in-memory SQLite database.
 - Unit tests use xUnit + FluentAssertions + NSubstitute. Test names read as sentences: `Rejects_live_version_when_song_is_studio`.
 
 ## Definition of done (per task)
 
-1. Acceptance criteria in the task file are met and demonstrated (test or command output pasted in the done-report).
+1. The change does what its issue or pull request says, shown by a test or command output.
 2. Build, tests, lint and typecheck green locally.
 3. Docs updated where behaviour changed.
-4. Diff reviewed by the orchestrator (and, for risky areas, the reviewer agent) before merge.
+4. Diff reviewed by the maintainer before merge.

@@ -1,6 +1,6 @@
 # ADR-NNNN: <title>
 
-**Status:** Proposed | Accepted | Superseded by ADR-NNNN · **Date:** YYYY-MM-DD · **Deciders:** owner, orchestrator session
+**Status:** Proposed | Accepted | Superseded by ADR-NNNN · **Date:** YYYY-MM-DD · **Deciders:** owner
 
 ## Context
 <What situation and evidence led to this.>

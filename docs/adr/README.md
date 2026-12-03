@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-One file per decision, numbered, never deleted; superseded ADRs get a "Superseded by" line. New ADRs use `0000-template.md`.
+One file per decision, numbered; superseded ADRs get a "Superseded by" line. 0011 was removed. New ADRs use `0000-template.md`.
 
 | ADR | Title | Status |
 |---|---|---|
@@ -14,7 +14,6 @@ One file per decision, numbered, never deleted; superseded ADRs get a "Supersede
 | 0008 | Quality model derived from Lidarr with Opus tiers; default cutoff 320; transcodes keep source quality | Accepted (amended 2026-10-07) |
 | 0009 | Torrent/usenet v1 scope: qBittorrent selective single-file download and SABnzbd whole-post | Accepted |
 | 0010 | *arr-compatible API, Docker conventions, port 1077 | Accepted |
-| 0011 | Agentic build workflow: Opus 5.5 orchestrator, cheap OpenRouter workers, review gates | Accepted |
 | 0012 | Inputs: reference libraries with a match queue, Exportify CSV, playlist and scrobble lists | Accepted |
 | 0013 | Discover: song radio from ListenBrainz, Last.fm and Deezer, with previews | Accepted |
 | 0014 | Music videos: opt-in, one per song, MKV from YouTube, folder or beside-the-track layout | Accepted |
