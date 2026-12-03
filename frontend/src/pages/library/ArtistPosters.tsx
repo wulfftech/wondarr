@@ -1,9 +1,8 @@
-import { Card, Center, Image, Pagination, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Card, Center, Pagination, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { UserRound } from 'lucide-react';
-import { useState } from 'react';
-import { artistImageUrl, type ArtistPosterResource } from '../../api/artistPosters';
-import { useAppConfig } from '../../api/context';
+import { artistImagePath, type ArtistPosterResource } from '../../api/artistPosters';
 import type { Paging } from '../../api/paging';
+import { ApiImage } from '../../components/ApiImage';
 import { EmptyState, ErrorState, LoadingState } from '../../components/DataState';
 
 /** The Library page's poster view: a paged grid with one card per artist. */
@@ -19,32 +18,24 @@ function songs(count: number): string {
   return `${String(count)} ${count === 1 ? 'song' : 'songs'}`;
 }
 
-/** The artist's picture, or a placeholder while there is none (or it failed to load). */
+/** The artist's picture, or a placeholder when there is none. */
 function PosterImage({ artist, preferLocal }: { artist: ArtistPosterResource; preferLocal: boolean }) {
-  const config = useAppConfig();
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <Center
-        style={SQUARE}
-        bg="var(--mantine-color-default-hover)"
-        aria-hidden="true"
-        data-testid="poster-placeholder"
-      >
-        <UserRound size={48} opacity={0.5} />
-      </Center>
-    );
-  }
-
   return (
-    <Image
-      src={artistImageUrl(config, artist.id, preferLocal)}
-      alt=""
+    <ApiImage
+      path={artistImagePath(artist.id, preferLocal)}
       style={SQUARE}
       fit="cover"
-      loading="lazy"
-      onError={() => setFailed(true)}
+      pending={<Center style={SQUARE} bg="var(--mantine-color-default-hover)" />}
+      fallback={
+        <Center
+          style={SQUARE}
+          bg="var(--mantine-color-default-hover)"
+          aria-hidden="true"
+          data-testid="poster-placeholder"
+        >
+          <UserRound size={48} opacity={0.5} />
+        </Center>
+      }
     />
   );
 }
@@ -71,8 +62,7 @@ function PosterCard({
     >
       <Card withBorder padding="xs" h="100%">
         <Card.Section>
-          {/* A failed picture is a state of its own: asking for the other picture order starts over. */}
-          <PosterImage key={String(preferLocal)} artist={artist} preferLocal={preferLocal} />
+          <PosterImage artist={artist} preferLocal={preferLocal} />
         </Card.Section>
         <Stack gap={2} mt="xs">
           <Text fw={600} size="sm" lineClamp={2}>

@@ -1,7 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { apiOrigin } from './client';
 import { useApiClient } from './context';
-import type { AppConfig } from './bootstrap';
 import { ApiError } from './errors';
 import { pagingValues, type Paging } from './paging';
 import type { components } from './schema';
@@ -48,10 +46,7 @@ export function useArtistPosters(
   });
 }
 
-/**
- * Where an artist's picture is served. It is a plain URL for an `<img>`, built from the page's origin and URL
- * base like the music video thumbnails; the browser sends the session along with the image request.
- */
-export function artistImageUrl(config: AppConfig, artistId: number | string, preferLocal: boolean): string {
-  return `${apiOrigin(config)}/api/v1/artist/${String(artistId)}/image?preferLocal=${preferLocal ? 'true' : 'false'}`;
+/** The API path of an artist's picture, for `ApiImage`. */
+export function artistImagePath(artistId: number | string, preferLocal: boolean): string {
+  return `/api/v1/artist/${String(artistId)}/image?preferLocal=${preferLocal ? 'true' : 'false'}`;
 }
