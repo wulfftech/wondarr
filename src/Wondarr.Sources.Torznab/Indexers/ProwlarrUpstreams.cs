@@ -149,7 +149,10 @@ public sealed class ProwlarrUpstreams
         return false;
     }
 
-    /// <summary>Remembers the list a row read, or (null) that it could not read one, for <see cref="Memory"/>.</summary>
+    /// <summary>
+    /// Remembers the list a row read, or (null) that it could not read one, for <see cref="Memory"/>. A good
+    /// list always replaces what was there; a failed read is kept only when no live list is remembered.
+    /// </summary>
     /// <param name="rowId">The Prowlarr row.</param>
     /// <param name="url">The row's Prowlarr address.</param>
     /// <param name="list">The indexers, or null for a failed read.</param>
@@ -157,7 +160,15 @@ public sealed class ProwlarrUpstreams
     {
         lock (_gate)
         {
-            _lists[(rowId, url)] = (list, Time.GetUtcNow() + Memory);
+            var now = Time.GetUtcNow();
+
+            // A failed read never replaces a list another search stored meanwhile.
+            if (list is null && _lists.TryGetValue((rowId, url), out var existing) && existing.List is not null && existing.Until > now)
+            {
+                return;
+            }
+
+            _lists[(rowId, url)] = (list, now + Memory);
         }
     }
 

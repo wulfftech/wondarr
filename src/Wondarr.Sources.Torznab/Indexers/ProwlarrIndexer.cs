@@ -43,8 +43,8 @@ public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<i
 }
 
 /// <summary>
-/// The Prowlarr indexer type: one row that searches every indexer
-/// Prowlarr has, through <c>/api/v1/search</c>. The row chooses torrent or usenet.
+/// The Prowlarr indexer type: one row that searches the indexers behind Prowlarr that fit it (or the
+/// ones it names), each on its own through <c>/api/v1/search</c>. The row chooses torrent or usenet.
 /// </summary>
 public sealed class ProwlarrIndexerType : IIndexerType
 {
@@ -227,7 +227,14 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
         if (results.All(result => result.Failure is not null))
         {
+            // Every one failed at once: most likely Prowlarr itself is down, so nothing is left out.
             throw new IndexerException("Every Prowlarr indexer failed: " + string.Join("; ", results.Select(result => $"{result.Name} {result.Failure}")) + ".");
+        }
+
+        foreach (var failed in results.Where(result => result.Failure is not null))
+        {
+            _upstreams.StartCooldown(indexer.Id, failed.Id);
+            LogUpstreamFailed(_logger, indexer.Name, failed.Name, failed.Failure!, (int)ProwlarrUpstreams.Memory.TotalMinutes);
         }
 
         return [.. results.SelectMany(result => result.Releases)];
@@ -404,7 +411,7 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
                 {
                     LogFoundUpstream(_logger, releases.Count, indexer.Name, target.Name);
 
-                    return new UpstreamResult(target.Name, releases, null);
+                    return new UpstreamResult(target.Id, target.Name, releases, null);
                 }
 
                 reason = failure;
@@ -419,10 +426,8 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
                 reason = TimedOut();
             }
 
-            _upstreams.StartCooldown(indexer.Id, target.Id);
-            LogUpstreamFailed(_logger, indexer.Name, target.Name, reason, (int)ProwlarrUpstreams.Memory.TotalMinutes);
 
-            return new UpstreamResult(target.Name, [], reason);
+            return new UpstreamResult(target.Id, target.Name, [], reason);
         }
         finally
         {
@@ -460,7 +465,7 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
     private string TimedOut() => $"did not answer within {_upstreams.RequestLimit.TotalSeconds:0.#} s";
 
-    private sealed record UpstreamResult(string Name, IReadOnlyList<IndexerRelease> Releases, string? Failure);
+    private sealed record UpstreamResult(int Id, string Name, IReadOnlyList<IndexerRelease> Releases, string? Failure);
 
     /// <summary>Prowlarr's release array, the row's protocol only.</summary>
     /// <param name="body">The JSON answer.</param>

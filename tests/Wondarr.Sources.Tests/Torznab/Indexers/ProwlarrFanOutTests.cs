@@ -54,7 +54,7 @@ public sealed class ProwlarrFanOutTests
         rig.Handler.Modes[53] = Mode.Hang;
 
         var search = rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
-        await Rig.WaitUntilAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53));
+        await rig.Handler.WaitForAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53) && rig.Handler.Completed == 3);
         search.IsCompleted.Should().BeFalse("the slow upstream is still within its limit");
         rig.Time.Advance(TimeSpan.FromSeconds(20));
         var releases = await search;
@@ -71,7 +71,7 @@ public sealed class ProwlarrFanOutTests
         var rig = new Rig();
         rig.Handler.Modes[53] = Mode.Hang;
         var first = rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
-        await Rig.WaitUntilAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53));
+        await rig.Handler.WaitForAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53) && rig.Handler.Completed == 3);
         rig.Time.Advance(TimeSpan.FromSeconds(20));
         await first;
         rig.Handler.Modes[53] = Mode.Ok;
@@ -189,7 +189,7 @@ public sealed class ProwlarrFanOutTests
     }
 
     [Fact]
-    public async Task When_every_upstream_is_cooling_down_the_search_fails_without_a_request()
+    public async Task When_every_upstream_fails_at_once_none_is_left_out_and_the_next_search_asks_them_all_again()
     {
         var rig = new Rig();
 
@@ -199,6 +199,42 @@ public sealed class ProwlarrFanOutTests
         }
 
         await FluentActions.Awaiting(() => rig.Client.SearchAsync(Row(), Query, CancellationToken.None)).Should().ThrowAsync<IndexerException>();
+        await FluentActions.Awaiting(() => rig.Client.SearchAsync(Row(), Query, CancellationToken.None)).Should().ThrowAsync<IndexerException>();
+
+        rig.Handler.Searches.Should().HaveCount(8, "Prowlarr itself may have been down, so no indexer was cooled down");
+        rig.Logger.Lines.Should().NotContain(line => line.Contains("left out", StringComparison.Ordinal));
+
+        rig.Handler.Modes.Clear();
+        var releases = await rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
+
+        releases.Should().HaveCount(4);
+    }
+
+    [Fact]
+    public async Task A_failed_read_of_the_list_does_not_replace_a_good_one()
+    {
+        var rig = new Rig();
+        await rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
+
+        rig.Upstreams.StoreList(9, "http://prowlarr:9696", null);
+        var releases = await rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
+
+        rig.Handler.ListReads.Should().Be(1);
+        rig.Handler.Searches.Should().HaveCount(8).And.OnlyContain(request => request.UpstreamId != null);
+        releases.Should().HaveCount(4);
+    }
+
+    [Fact]
+    public async Task When_every_upstream_is_cooling_down_the_search_fails_without_a_request()
+    {
+        var rig = new Rig();
+        await rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
+
+        foreach (var id in new[] { 27, 53, 5, 62 })
+        {
+            rig.Upstreams.StartCooldown(9, id);
+        }
+
         var before = rig.Handler.Searches.Count;
 
         var again = async () => await rig.Client.SearchAsync(Row(), Query, CancellationToken.None);
@@ -237,7 +273,7 @@ public sealed class ProwlarrFanOutTests
         using var cancellation = new CancellationTokenSource();
 
         var search = rig.Client.SearchAsync(Row(), Query, cancellation.Token);
-        await Rig.WaitUntilAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53));
+        await rig.Handler.WaitForAsync(() => rig.Handler.Searches.Any(request => request.UpstreamId == 53) && rig.Handler.Completed == 3);
         await cancellation.CancelAsync();
 
         await FluentActions.Awaiting(() => search).Should().ThrowAsync<OperationCanceledException>();
@@ -260,11 +296,13 @@ public sealed class ProwlarrFanOutTests
         }
 
         var search = rig.Client.SearchAsync(Row(indexerIds: "1,2,3,4,5,6"), Query, CancellationToken.None);
-        await Rig.WaitUntilAsync(() => rig.Handler.InFlight == 4);
-        await Task.Delay(50);
+        await rig.Handler.WaitForAsync(() => rig.Handler.InFlight == 4);
 
-        rig.Handler.InFlight.Should().Be(4);
-        rig.Handler.ReleaseGate();
+        rig.Handler.Searches.Should().HaveCount(4, "the fifth waits for a free place");
+
+        rig.Handler.Release(1);
+        await rig.Handler.WaitForAsync(() => rig.Handler.Searches.Count == 5);
+        rig.Handler.Release(5);
         var releases = await search;
 
         releases.Should().HaveCount(6);
@@ -297,8 +335,11 @@ public sealed class ProwlarrFanOutTests
             Handler = new FanOutHandler();
             Time = new FakeTimeProvider();
             Logger = new CapturingLogger<ProwlarrSearchClient>();
-            Client = new ProwlarrSearchClient(new StaticHttpClientFactory(Handler), new SecretRegistry(), new ProwlarrUpstreams(Time), Logger);
+            Upstreams = new ProwlarrUpstreams(Time);
+            Client = new ProwlarrSearchClient(new StaticHttpClientFactory(Handler), new SecretRegistry(), Upstreams, Logger);
         }
+
+        public ProwlarrUpstreams Upstreams { get; }
 
         public FanOutHandler Handler { get; }
 
@@ -307,16 +348,22 @@ public sealed class ProwlarrFanOutTests
         public CapturingLogger<ProwlarrSearchClient> Logger { get; }
 
         public ProwlarrSearchClient Client { get; }
+    }
 
-        /// <summary>Polls (bounded) until a request the search made shows up; this waits for the test's own task, never for the limit.</summary>
-        public static async Task WaitUntilAsync(Func<bool> condition)
+    /// <summary>A body that tells its owner once it has been written out, that is, read by the client.</summary>
+    private sealed class SignalingContent(string body, Action onRead) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
-            for (var attempt = 0; attempt < 1000 && !condition(); attempt++)
-            {
-                await Task.Delay(5);
-            }
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(body)).ConfigureAwait(false);
+            onRead();
+        }
 
-            condition().Should().BeTrue();
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+
+            return false;
         }
     }
 
@@ -325,7 +372,10 @@ public sealed class ProwlarrFanOutTests
     private sealed class FanOutHandler : HttpMessageHandler
     {
         private readonly ConcurrentQueue<Seen> _requests = new();
-        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly SemaphoreSlim _hold = new(0);
+        private readonly Lock _waitGate = new();
+        private readonly List<(Func<bool> Condition, TaskCompletionSource Signal)> _waiters = [];
+        private int _completed;
         private int _listReads;
         private int _inFlight;
         private int _maxInFlight;
@@ -344,7 +394,27 @@ public sealed class ProwlarrFanOutTests
 
         public int MaxInFlight => Volatile.Read(ref _maxInFlight);
 
-        public void ReleaseGate() => _gate.TrySetResult();
+        public int Completed => Volatile.Read(ref _completed);
+
+        public void Release(int count) => _hold.Release(count);
+
+        /// <summary>Completes when the condition holds, checked again each time the handler sees a request or finishes an answer.</summary>
+        public Task WaitForAsync(Func<bool> condition)
+        {
+            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            lock (_waitGate)
+            {
+                if (condition())
+                {
+                    return Task.CompletedTask;
+                }
+
+                _waiters.Add((condition, signal));
+            }
+
+            return signal.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -354,6 +424,7 @@ public sealed class ProwlarrFanOutTests
             var ids = parameters.Where(part => part.StartsWith("indexerIds=", StringComparison.Ordinal)).Select(part => int.Parse(part["indexerIds=".Length..], System.Globalization.CultureInfo.InvariantCulture)).ToList();
             var upstream = ids.Count == 1 ? ids[0] : (int?)null;
             _requests.Enqueue(new Seen(uri, keys?.SingleOrDefault(), upstream));
+            Notify();
 
             if (uri.AbsolutePath == "/api/v1/indexer")
             {
@@ -372,15 +443,42 @@ public sealed class ProwlarrFanOutTests
                 case Mode.Gate:
                     var now = Interlocked.Increment(ref _inFlight);
                     InterlockedMax(ref _maxInFlight, now);
-                    await _gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    Notify();
+                    await _hold.WaitAsync(cancellationToken).ConfigureAwait(false);
                     Interlocked.Decrement(ref _inFlight);
+                    Notify();
                     break;
             }
 
-            return Answer(behaviour is Mode.Hang ? Mode.Ok : behaviour is Mode.Gate ? Mode.Ok : behaviour, Releases(upstream));
+            var answer = Answer(behaviour is Mode.Hang or Mode.Gate ? Mode.Ok : behaviour, Releases(upstream));
+
+            if (answer.StatusCode == HttpStatusCode.OK)
+            {
+                // Counted once the client has read the whole body, so a test can wait for "answered and read".
+                answer.Content = new SignalingContent(await answer.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), () =>
+                {
+                    Interlocked.Increment(ref _completed);
+                    Notify();
+                });
+                answer.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            }
+
+            return answer;
         }
 
         private static Mode Torznab() => Mode.Ok;
+
+        private void Notify()
+        {
+            lock (_waitGate)
+            {
+                foreach (var waiter in _waiters.Where(waiter => waiter.Condition()).ToList())
+                {
+                    waiter.Signal.TrySetResult();
+                    _waiters.Remove(waiter);
+                }
+            }
+        }
 
         private static void InterlockedMax(ref int target, int value)
         {
