@@ -12,7 +12,7 @@ namespace Wondarr.Sources.Torznab.Indexers;
 /// <summary>A Prowlarr row's settings.</summary>
 /// <param name="Url">Prowlarr's base URL, for example <c>http://prowlarr:9696</c>.</param>
 /// <param name="ApiKey">Prowlarr's API key; a secret, sent only in the <c>X-Api-Key</c> header.</param>
-/// <param name="IndexerIds">The Prowlarr indexers to ask; empty asks them all.</param>
+/// <param name="IndexerIds">The Prowlarr indexers to ask, as given; empty asks every enabled indexer of the row's protocol that fits its categories.</param>
 /// <param name="Categories">The newznab categories to search.</param>
 /// <param name="MinimumSeeders">Torrents with fewer seeders are skipped, as a Torznab row does; usenet results are not filtered.</param>
 public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<int> IndexerIds, IReadOnlyList<int> Categories, int MinimumSeeders = IndexerEndpoint.DefaultMinimumSeeders)
@@ -74,7 +74,7 @@ public sealed class ProwlarrIndexerType : IIndexerType
     [
         new("url", "URL", "text", Required: true, HelpText: "Prowlarr's address, for example http://prowlarr:9696", Target: true),
         new("apiKey", "API key", "password", Required: true, Secret: true, HelpText: "Prowlarr's API key (Settings → General)."),
-        new("indexerIds", "Indexer ids", "text", Required: false, HelpText: "The Prowlarr indexers to ask, comma-separated; empty asks them all."),
+        new("indexerIds", "Indexer ids", "text", Required: false, HelpText: "The Prowlarr indexers to ask, comma-separated, exactly as given; empty asks every enabled indexer of the row's protocol that has one of the row's categories."),
         new("categories", "Categories", "text", Required: false, HelpText: "The newznab category ids to search, comma-separated; 3000 is music."),
         new("minimumSeeders", "Minimum seeders", "number", Required: false, HelpText: "Releases with fewer seeders than this are skipped."),
     ];
@@ -130,28 +130,37 @@ public sealed class ProwlarrIndexerType : IIndexerType
 }
 
 /// <summary>
-/// Searches a Prowlarr row: <c>GET /api/v1/search?query=&amp;type=search&amp;categories=&amp;indexerIds=</c>
-/// with the key in <c>X-Api-Key</c>, keeping only the releases of the row's protocol; downloads go
-/// through the links Prowlarr proxies.
+/// Searches a Prowlarr row. It reads Prowlarr's indexer list (<c>GET /api/v1/indexer</c>) and asks each
+/// indexer that fits the row on its own, up to four at once, each with its own time limit:
+/// <c>GET /api/v1/search?query=&amp;type=search&amp;categories=&amp;indexerIds=</c> with the key in
+/// <c>X-Api-Key</c>. A slow or failing indexer loses only its own results and is left out of the row's
+/// searches for a while. When the list cannot be read it makes one request for all indexers, as before.
+/// Only the releases of the row's protocol are kept; downloads go through the links Prowlarr proxies.
 /// </summary>
 public sealed partial class ProwlarrSearchClient : IIndexerClient
 {
+    private const int MaxInFlight = 4;
+
     private readonly IHttpClientFactory _clients;
     private readonly ISecretRegistry _secrets;
+    private readonly ProwlarrUpstreams _upstreams;
     private readonly ILogger<ProwlarrSearchClient> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="ProwlarrSearchClient"/> class.</summary>
     /// <param name="clients">Creates the indexer HTTP client.</param>
     /// <param name="secrets">The API key is registered here.</param>
+    /// <param name="upstreams">The indexer lists read and the cool-downs of failed indexers.</param>
     /// <param name="logger">Logs the search's path, never the key.</param>
-    public ProwlarrSearchClient(IHttpClientFactory clients, ISecretRegistry secrets, ILogger<ProwlarrSearchClient> logger)
+    public ProwlarrSearchClient(IHttpClientFactory clients, ISecretRegistry secrets, ProwlarrUpstreams upstreams, ILogger<ProwlarrSearchClient> logger)
     {
         ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(secrets);
+        ArgumentNullException.ThrowIfNull(upstreams);
         ArgumentNullException.ThrowIfNull(logger);
 
         _clients = clients;
         _secrets = secrets;
+        _upstreams = upstreams;
         _logger = logger;
     }
 
@@ -164,56 +173,64 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
         var settings = ProwlarrSettings.Read(NotificationSecrets.Read(indexer.Settings));
         _secrets.Register(settings.ApiKey);
 
-        // Prowlarr binds arrays from repeated parameters: categories=3000&categories=3040.
-        var parameters = new List<string>
-        {
-            "query=" + Uri.EscapeDataString(string.Concat(query.Artist, " ", query.Album)),
-            "type=search",
-            "limit=100",
-        };
-        parameters.AddRange(settings.Categories.Select(category => "categories=" + category.ToString(CultureInfo.InvariantCulture)));
-        parameters.AddRange(settings.IndexerIds.Select(id => "indexerIds=" + id.ToString(CultureInfo.InvariantCulture)));
+        var list = await ReadListAsync(indexer, settings, cancellationToken).ConfigureAwait(false);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{settings.Url}/api/v1/search?{string.Join('&', parameters)}"));
-        request.Headers.Add("X-Api-Key", settings.ApiKey);
-
-        HttpResponseMessage response;
-
-        try
+        if (list is null)
         {
-            response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException exception)
-        {
-            throw new IndexerException("Prowlarr could not be reached.", exception);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // The client's own timeout: a failed search the caller hears about, not an empty one.
-            throw new IndexerException("Prowlarr did not answer in time.", exception);
+            // The list cannot be read: one request for every indexer (or the row's own ids), as before.
+            return await SearchAllAtOnceAsync(indexer, query, settings, cancellationToken).ConfigureAwait(false);
         }
 
-        using (response)
+        List<(int Id, string Name)> targets;
+
+        if (settings.IndexerIds.Count > 0)
         {
-            if (!response.IsSuccessStatusCode)
+            // The owner chose these: searched as given, whatever Prowlarr's list says about them.
+            targets =
+            [
+                .. settings.IndexerIds.Distinct().Select(id => (id, list.FirstOrDefault(info => info.Id == id)?.Name ?? "#" + id.ToString(CultureInfo.InvariantCulture))),
+            ];
+        }
+        else
+        {
+            targets = [.. ProwlarrUpstreams.Fit(list, indexer.Protocol, settings.Categories).Select(info => (info.Id, info.Name))];
+
+            if (targets.Count == 0)
             {
-                throw new IndexerException($"Prowlarr answered {(int)response.StatusCode}.");
+                throw new IndexerException("No enabled Prowlarr indexer has a category of this row.");
             }
-
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var releases = Parse(body, indexer);
-
-            // A torrent nobody seeds would never finish; the same rule as a Torznab row's. A result
-            // that reports no seeder count is given the benefit of the doubt, usenet has none.
-            if (indexer.Protocol == DownloadProtocol.Torrent)
-            {
-                releases = [.. releases.Where(release => release.Seeders is not { } seeders || seeders >= settings.MinimumSeeders)];
-            }
-
-            LogFound(_logger, releases.Count, indexer.Name);
-
-            return releases;
         }
+
+        var asked = new List<(int Id, string Name)>();
+        var cooling = new List<string>();
+
+        foreach (var target in targets)
+        {
+            if (_upstreams.TryGetCooldown(indexer.Id, target.Id, out _))
+            {
+                cooling.Add(target.Name);
+                LogSkipped(_logger, indexer.Name, target.Name);
+            }
+            else
+            {
+                asked.Add(target);
+            }
+        }
+
+        if (asked.Count == 0)
+        {
+            throw new IndexerException("Every Prowlarr indexer of this row is cooling down after a failure and is left out for now: " + string.Join(", ", cooling) + ".");
+        }
+
+        using var gate = new SemaphoreSlim(MaxInFlight);
+        var results = await Task.WhenAll(asked.Select(target => SearchUpstreamAsync(indexer, query, settings, target, gate, cancellationToken))).ConfigureAwait(false);
+
+        if (results.All(result => result.Failure is not null))
+        {
+            throw new IndexerException("Every Prowlarr indexer failed: " + string.Join("; ", results.Select(result => $"{result.Name} {result.Failure}")) + ".");
+        }
+
+        return [.. results.SelectMany(result => result.Releases)];
     }
 
     /// <inheritdoc />
@@ -250,6 +267,200 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
         return new IndexerDownload(await IndexerHttp.ReadCappedAsync(response, cancellationToken).ConfigureAwait(false), null);
     }
+
+    private static Uri SearchUrl(ProwlarrSettings settings, ReleaseQuery query, IEnumerable<int> indexerIds)
+    {
+        // Prowlarr binds arrays from repeated parameters: categories=3000&categories=3040.
+        var parameters = new List<string>
+        {
+            "query=" + Uri.EscapeDataString(string.Concat(query.Artist, " ", query.Album)),
+            "type=search",
+            "limit=100",
+        };
+        parameters.AddRange(settings.Categories.Select(category => "categories=" + category.ToString(CultureInfo.InvariantCulture)));
+        parameters.AddRange(indexerIds.Select(id => "indexerIds=" + id.ToString(CultureInfo.InvariantCulture)));
+
+        return new Uri($"{settings.Url}/api/v1/search?{string.Join('&', parameters)}");
+    }
+
+    // A torrent nobody seeds would never finish; the same rule as a Torznab row's. A result
+    // that reports no seeder count is given the benefit of the doubt, usenet has none.
+    private static IReadOnlyList<IndexerRelease> KeepSeeded(IReadOnlyList<IndexerRelease> releases, Indexer indexer, ProwlarrSettings settings) =>
+        indexer.Protocol == DownloadProtocol.Torrent
+            ? [.. releases.Where(release => release.Seeders is not { } seeders || seeders >= settings.MinimumSeeders)]
+            : releases;
+
+    /// <summary>The one request for every indexer, used when Prowlarr's indexer list cannot be read.</summary>
+    private async Task<IReadOnlyList<IndexerRelease>> SearchAllAtOnceAsync(Indexer indexer, ReleaseQuery query, ProwlarrSettings settings, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, SearchUrl(settings, query, settings.IndexerIds));
+        request.Headers.Add("X-Api-Key", settings.ApiKey);
+
+        HttpResponseMessage response;
+
+        try
+        {
+            response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new IndexerException("Prowlarr could not be reached.", exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The client's own timeout: a failed search the caller hears about, not an empty one.
+            throw new IndexerException("Prowlarr did not answer in time.", exception);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new IndexerException($"Prowlarr answered {(int)response.StatusCode}.");
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var releases = KeepSeeded(Parse(body, indexer), indexer, settings);
+
+            LogFound(_logger, releases.Count, indexer.Name);
+
+            return releases;
+        }
+    }
+
+    /// <summary>Prowlarr's indexer list, from memory when it was read lately; null when it cannot be read.</summary>
+    private async Task<IReadOnlyList<ProwlarrIndexerInfo>?> ReadListAsync(Indexer indexer, ProwlarrSettings settings, CancellationToken cancellationToken)
+    {
+        if (_upstreams.TryGetList(indexer.Id, settings.Url, out var remembered))
+        {
+            return remembered;
+        }
+
+        string reason;
+
+        try
+        {
+            using var limit = new CancellationTokenSource(_upstreams.RequestLimit, _upstreams.Time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{settings.Url}/api/v1/indexer"));
+            request.Headers.Add("X-Api-Key", settings.ApiKey);
+            using var response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, linked.Token).ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
+
+                if (ProwlarrUpstreams.ParseList(body) is { } list)
+                {
+                    _upstreams.StoreList(indexer.Id, settings.Url, list);
+
+                    return list;
+                }
+
+                reason = "answered with something that is not an indexer list";
+            }
+            else
+            {
+                reason = $"answered {(int)response.StatusCode}";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            reason = "could not be reached";
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            reason = TimedOut();
+        }
+
+        // Remembered, so the list is not asked for again on every query, and logged once with it.
+        _upstreams.StoreList(indexer.Id, settings.Url, null);
+        LogListUnreadable(_logger, indexer.Name, reason);
+
+        return null;
+    }
+
+    private async Task<UpstreamResult> SearchUpstreamAsync(
+        Indexer indexer,
+        ReleaseQuery query,
+        ProwlarrSettings settings,
+        (int Id, string Name) target,
+        SemaphoreSlim gate,
+        CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            string reason;
+
+            try
+            {
+                using var limit = new CancellationTokenSource(_upstreams.RequestLimit, _upstreams.Time);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+                var (releases, failure) = await SearchOneAsync(indexer, query, settings, target.Id, linked.Token).ConfigureAwait(false);
+
+                if (failure is null)
+                {
+                    LogFoundUpstream(_logger, releases.Count, indexer.Name, target.Name);
+
+                    return new UpstreamResult(target.Name, releases, null);
+                }
+
+                reason = failure;
+            }
+            catch (HttpRequestException)
+            {
+                reason = "could not be reached";
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // This upstream's own limit (or the client's timeout): its failure, not the caller's cancellation.
+                reason = TimedOut();
+            }
+
+            _upstreams.StartCooldown(indexer.Id, target.Id);
+            LogUpstreamFailed(_logger, indexer.Name, target.Name, reason, (int)ProwlarrUpstreams.Memory.TotalMinutes);
+
+            return new UpstreamResult(target.Name, [], reason);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<(IReadOnlyList<IndexerRelease> Releases, string? Failure)> SearchOneAsync(
+        Indexer indexer,
+        ReleaseQuery query,
+        ProwlarrSettings settings,
+        int upstreamId,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, SearchUrl(settings, query, [upstreamId]));
+        request.Headers.Add("X-Api-Key", settings.ApiKey);
+        using var response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return ([], $"answered {(int)response.StatusCode}");
+        }
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return (KeepSeeded(Parse(body, indexer), indexer, settings), null);
+        }
+        catch (IndexerException)
+        {
+            return ([], "gave an answer that is not a release list");
+        }
+    }
+
+    private string TimedOut() => $"did not answer within {_upstreams.RequestLimit.TotalSeconds:0.#} s";
+
+    private sealed record UpstreamResult(string Name, IReadOnlyList<IndexerRelease> Releases, string? Failure);
 
     /// <summary>Prowlarr's release array, the row's protocol only.</summary>
     /// <param name="body">The JSON answer.</param>
@@ -338,4 +549,16 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Prowlarr returned {Count} releases for {Indexer}")]
     private static partial void LogFound(ILogger logger, int count, string indexer);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Prowlarr ({Row}) → {Upstream} returned {Count} releases")]
+    private static partial void LogFoundUpstream(ILogger logger, int count, string row, string upstream);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Prowlarr ({Row}) → {Upstream} {Reason}; left out of this row's searches for {Minutes} minutes")]
+    private static partial void LogUpstreamFailed(ILogger logger, string row, string upstream, string reason, int minutes);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Prowlarr ({Row}) → {Upstream} is cooling down after a failure; skipped")]
+    private static partial void LogSkipped(ILogger logger, string row, string upstream);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Prowlarr ({Row}) {Reason} when asked for its indexer list; searching all its indexers in one request instead")]
+    private static partial void LogListUnreadable(ILogger logger, string row, string reason);
 }

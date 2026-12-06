@@ -228,7 +228,7 @@ internal static class TorznabTest
             TorznabClient(handler),
             NewznabClient(handler),
             new PushedReleaseClient(http, logger.CreateLogger<PushedReleaseClient>()),
-            new ProwlarrSearchClient(http, new SecretRegistry(), logger.CreateLogger<ProwlarrSearchClient>()),
+            new ProwlarrSearchClient(http, new SecretRegistry(), new ProwlarrUpstreams(TimeProvider.System), logger.CreateLogger<ProwlarrSearchClient>()),
             new GazelleClient(http, new SecretRegistry(), time ?? TimeProvider.System, logger.CreateLogger<GazelleClient>()));
     }
 

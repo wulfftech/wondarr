@@ -112,6 +112,10 @@ public static class ServiceCollectionExtensions
         // Process-wide for the same reason; memory only, so a restart forgets.
         services.AddSingleton(provider => new NzbCooldowns(provider.GetRequiredService<TimeProvider>()));
 
+        // The indexer lists Prowlarr rows read and which of Prowlarr's indexers failed lately, so a slow
+        // one is left out of a row's searches for a while. Process-wide; memory only.
+        services.AddSingleton(provider => new ProwlarrUpstreams(provider.GetRequiredService<TimeProvider>()));
+
         // One source per protocol, tier 3: torrents through the
         // Torznab indexers, usenet through the Newznab ones.
         services.AddSingleton<ISourceProvider>(provider => CreateSource(provider, DownloadProtocol.Torrent));
