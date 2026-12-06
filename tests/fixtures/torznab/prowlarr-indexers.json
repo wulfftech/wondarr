@@ -1,0 +1,671 @@
+[
+  {
+    "id": 27,
+    "name": "1337x",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 5000,
+          "name": "TV",
+          "subCategories": [
+            {
+              "id": 5070,
+              "name": "TV/Anime"
+            },
+            {
+              "id": 5040,
+              "name": "TV/HD"
+            },
+            {
+              "id": 5030,
+              "name": "TV/SD"
+            },
+            {
+              "id": 5080,
+              "name": "TV/Documentary"
+            }
+          ]
+        },
+        {
+          "id": 3000,
+          "name": "Audio",
+          "subCategories": [
+            {
+              "id": 3010,
+              "name": "Audio/MP3"
+            },
+            {
+              "id": 3040,
+              "name": "Audio/Lossless"
+            },
+            {
+              "id": 3020,
+              "name": "Audio/Video"
+            },
+            {
+              "id": 3050,
+              "name": "Audio/Other"
+            }
+          ]
+        },
+        {
+          "id": 2000,
+          "name": "Movies",
+          "subCategories": [
+            {
+              "id": 2070,
+              "name": "Movies/DVD"
+            },
+            {
+              "id": 2030,
+              "name": "Movies/SD"
+            },
+            {
+              "id": 2010,
+              "name": "Movies/Foreign"
+            },
+            {
+              "id": 2040,
+              "name": "Movies/HD"
+            }
+          ]
+        },
+        {
+          "id": 4000,
+          "name": "PC",
+          "subCategories": [
+            {
+              "id": 4030,
+              "name": "PC/Mac"
+            },
+            {
+              "id": 4070,
+              "name": "PC/Mobile-Android"
+            },
+            {
+              "id": 4060,
+              "name": "PC/Mobile-iOS"
+            },
+            {
+              "id": 4050,
+              "name": "PC/Games"
+            }
+          ]
+        },
+        {
+          "id": 1000,
+          "name": "Console",
+          "subCategories": [
+            {
+              "id": 1080,
+              "name": "Console/PS3"
+            },
+            {
+              "id": 1020,
+              "name": "Console/PSP"
+            },
+            {
+              "id": 1040,
+              "name": "Console/XBox"
+            },
+            {
+              "id": 1050,
+              "name": "Console/XBox 360"
+            }
+          ]
+        },
+        {
+          "id": 6000,
+          "name": "XXX",
+          "subCategories": [
+            {
+              "id": 6010,
+              "name": "XXX/DVD"
+            },
+            {
+              "id": 6060,
+              "name": "XXX/ImageSet"
+            }
+          ]
+        },
+        {
+          "id": 8000,
+          "name": "Other",
+          "subCategories": [
+            {
+              "id": 8010,
+              "name": "Other/Misc"
+            }
+          ]
+        },
+        {
+          "id": 7000,
+          "name": "Books",
+          "subCategories": [
+            {
+              "id": 7020,
+              "name": "Books/EBook"
+            },
+            {
+              "id": 7030,
+              "name": "Books/Comics"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 29,
+    "name": "EZTV",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 5000,
+          "name": "TV",
+          "subCategories": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 53,
+    "name": "RuTracker.org",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 2000,
+          "name": "Movies",
+          "subCategories": [
+            {
+              "id": 2010,
+              "name": "Movies/Foreign"
+            },
+            {
+              "id": 2020,
+              "name": "Movies/Other"
+            },
+            {
+              "id": 2070,
+              "name": "Movies/DVD"
+            },
+            {
+              "id": 2040,
+              "name": "Movies/HD"
+            }
+          ]
+        },
+        {
+          "id": 3000,
+          "name": "Audio",
+          "subCategories": [
+            {
+              "id": 3030,
+              "name": "Audio/Audiobook"
+            },
+            {
+              "id": 3040,
+              "name": "Audio/Lossless"
+            },
+            {
+              "id": 3010,
+              "name": "Audio/MP3"
+            },
+            {
+              "id": 3020,
+              "name": "Audio/Video"
+            }
+          ]
+        },
+        {
+          "id": 5000,
+          "name": "TV",
+          "subCategories": [
+            {
+              "id": 5050,
+              "name": "TV/Other"
+            },
+            {
+              "id": 5030,
+              "name": "TV/SD"
+            },
+            {
+              "id": 5040,
+              "name": "TV/HD"
+            },
+            {
+              "id": 5045,
+              "name": "TV/UHD"
+            }
+          ]
+        },
+        {
+          "id": 7000,
+          "name": "Books",
+          "subCategories": [
+            {
+              "id": 7010,
+              "name": "Books/Mags"
+            },
+            {
+              "id": 7040,
+              "name": "Books/Technical"
+            },
+            {
+              "id": 7030,
+              "name": "Books/Comics"
+            },
+            {
+              "id": 7050,
+              "name": "Books/Other"
+            }
+          ]
+        },
+        {
+          "id": 4000,
+          "name": "PC",
+          "subCategories": [
+            {
+              "id": 4050,
+              "name": "PC/Games"
+            },
+            {
+              "id": 4030,
+              "name": "PC/Mac"
+            },
+            {
+              "id": 4040,
+              "name": "PC/Mobile-Other"
+            },
+            {
+              "id": 4070,
+              "name": "PC/Mobile-Android"
+            }
+          ]
+        },
+        {
+          "id": 1000,
+          "name": "Console",
+          "subCategories": [
+            {
+              "id": 1090,
+              "name": "Console/Other"
+            },
+            {
+              "id": 1080,
+              "name": "Console/PS3"
+            },
+            {
+              "id": 1180,
+              "name": "Console/PS4"
+            },
+            {
+              "id": 1020,
+              "name": "Console/PSP"
+            }
+          ]
+        },
+        {
+          "id": 8000,
+          "name": "Other",
+          "subCategories": [
+            {
+              "id": 8010,
+              "name": "Other/Misc"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 5,
+    "name": "The Pirate Bay",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 3000,
+          "name": "Audio",
+          "subCategories": [
+            {
+              "id": 3030,
+              "name": "Audio/Audiobook"
+            },
+            {
+              "id": 3040,
+              "name": "Audio/Lossless"
+            },
+            {
+              "id": 3050,
+              "name": "Audio/Other"
+            },
+            {
+              "id": 3020,
+              "name": "Audio/Video"
+            }
+          ]
+        },
+        {
+          "id": 2000,
+          "name": "Movies",
+          "subCategories": [
+            {
+              "id": 2020,
+              "name": "Movies/Other"
+            },
+            {
+              "id": 2040,
+              "name": "Movies/HD"
+            },
+            {
+              "id": 2060,
+              "name": "Movies/3D"
+            },
+            {
+              "id": 2030,
+              "name": "Movies/SD"
+            }
+          ]
+        },
+        {
+          "id": 5000,
+          "name": "TV",
+          "subCategories": [
+            {
+              "id": 5050,
+              "name": "TV/Other"
+            },
+            {
+              "id": 5040,
+              "name": "TV/HD"
+            },
+            {
+              "id": 5045,
+              "name": "TV/UHD"
+            }
+          ]
+        },
+        {
+          "id": 4000,
+          "name": "PC",
+          "subCategories": [
+            {
+              "id": 4030,
+              "name": "PC/Mac"
+            },
+            {
+              "id": 4040,
+              "name": "PC/Mobile-Other"
+            },
+            {
+              "id": 4060,
+              "name": "PC/Mobile-iOS"
+            },
+            {
+              "id": 4070,
+              "name": "PC/Mobile-Android"
+            }
+          ]
+        },
+        {
+          "id": 1000,
+          "name": "Console",
+          "subCategories": [
+            {
+              "id": 1180,
+              "name": "Console/PS4"
+            },
+            {
+              "id": 1040,
+              "name": "Console/XBox"
+            },
+            {
+              "id": 1030,
+              "name": "Console/Wii"
+            },
+            {
+              "id": 1090,
+              "name": "Console/Other"
+            }
+          ]
+        },
+        {
+          "id": 6000,
+          "name": "XXX",
+          "subCategories": [
+            {
+              "id": 6010,
+              "name": "XXX/DVD"
+            },
+            {
+              "id": 6060,
+              "name": "XXX/ImageSet"
+            },
+            {
+              "id": 6040,
+              "name": "XXX/x264"
+            },
+            {
+              "id": 6045,
+              "name": "XXX/UHD"
+            }
+          ]
+        },
+        {
+          "id": 8000,
+          "name": "Other",
+          "subCategories": []
+        },
+        {
+          "id": 7000,
+          "name": "Books",
+          "subCategories": [
+            {
+              "id": 7020,
+              "name": "Books/EBook"
+            },
+            {
+              "id": 7030,
+              "name": "Books/Comics"
+            },
+            {
+              "id": 7050,
+              "name": "Books/Other"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 43,
+    "name": "YTS",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 2000,
+          "name": "Movies",
+          "subCategories": [
+            {
+              "id": 2040,
+              "name": "Movies/HD"
+            },
+            {
+              "id": 2045,
+              "name": "Movies/UHD"
+            },
+            {
+              "id": 2060,
+              "name": "Movies/3D"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 50,
+    "name": "Zamunda RIP",
+    "enable": false,
+    "protocol": "torrent",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 1000,
+          "name": "Console",
+          "subCategories": [
+            {
+              "id": 1040,
+              "name": "Console/XBox"
+            }
+          ]
+        },
+        {
+          "id": 2000,
+          "name": "Movies",
+          "subCategories": [
+            {
+              "id": 2040,
+              "name": "Movies/HD"
+            },
+            {
+              "id": 2030,
+              "name": "Movies/SD"
+            },
+            {
+              "id": 2020,
+              "name": "Movies/Other"
+            },
+            {
+              "id": 2050,
+              "name": "Movies/BluRay"
+            }
+          ]
+        },
+        {
+          "id": 3000,
+          "name": "Audio",
+          "subCategories": [
+            {
+              "id": 3020,
+              "name": "Audio/Video"
+            }
+          ]
+        },
+        {
+          "id": 4000,
+          "name": "PC",
+          "subCategories": [
+            {
+              "id": 4050,
+              "name": "PC/Games"
+            },
+            {
+              "id": 4030,
+              "name": "PC/Mac"
+            },
+            {
+              "id": 4020,
+              "name": "PC/ISO"
+            },
+            {
+              "id": 4040,
+              "name": "PC/Mobile-Other"
+            }
+          ]
+        },
+        {
+          "id": 5000,
+          "name": "TV",
+          "subCategories": [
+            {
+              "id": 5070,
+              "name": "TV/Anime"
+            },
+            {
+              "id": 5040,
+              "name": "TV/HD"
+            },
+            {
+              "id": 5060,
+              "name": "TV/Sport"
+            }
+          ]
+        },
+        {
+          "id": 6000,
+          "name": "XXX",
+          "subCategories": [
+            {
+              "id": 6040,
+              "name": "XXX/x264"
+            }
+          ]
+        },
+        {
+          "id": 7000,
+          "name": "Books",
+          "subCategories": [
+            {
+              "id": 7030,
+              "name": "Books/Comics"
+            }
+          ]
+        },
+        {
+          "id": 8000,
+          "name": "Other",
+          "subCategories": []
+        }
+      ]
+    }
+  },
+  {
+    "id": 61,
+    "name": "NZBgeek",
+    "enable": true,
+    "protocol": "usenet",
+    "priority": 25,
+    "capabilities": {
+      "categories": [
+        {
+          "id": 3000,
+          "name": "Audio",
+          "subCategories": [
+            {
+              "id": 3010,
+              "name": "Audio/MP3"
+            },
+            {
+              "id": 3040,
+              "name": "Audio/Lossless"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": 62,
+    "name": "No Caps Tracker",
+    "enable": true,
+    "protocol": "torrent",
+    "priority": 25
+  }
+]

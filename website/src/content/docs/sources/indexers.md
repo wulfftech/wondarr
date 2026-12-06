@@ -56,11 +56,13 @@ A usenet feed (a usenet indexer, NZBHydra, or Prowlarr's per-indexer URL). The f
 
 ### Prowlarr
 
-One row that searches through all of Prowlarr's indexers at once, using Prowlarr's own search.
+One row that searches through Prowlarr's indexers, using Prowlarr's own search. Wondarr reads Prowlarr's list of indexers and asks each one that fits on its own, up to four at a time, so a slow or broken indexer costs only its own results instead of the whole row's. An indexer fits when it is switched on in Prowlarr, has the row's protocol (torrent or usenet) and has a category in the same group as one of the row's categories (3000 and 3040 both fit an indexer with Audio); an indexer that reports no categories is asked too.
+
+An indexer that does not answer within 20 seconds, cannot be reached, or answers with an error is named in the log and left out of that row's searches for 10 minutes, then asked again. The row only fails when every indexer it asked failed; when they all fail at once (Prowlarr itself may be down or restarting), none is left out and the next search asks them all again. A restart of Wondarr forgets what was left out. If Prowlarr's list cannot be read, the row asks all its indexers in one request instead.
 
 - **URL**: Prowlarr's address, for example `http://prowlarr:9696`.
 - **API key**: from Prowlarr's **Settings → General**.
-- **Indexer ids**: comma-separated Prowlarr indexer IDs to ask. Empty asks all of them.
+- **Indexer ids**: comma-separated Prowlarr indexer IDs to ask, searched exactly as given. Empty asks every enabled indexer that fits the row, as described above.
 - **Categories**: as above.
 - **Minimum seeders**: releases with fewer seeders are skipped, as for Torznab. Default 1. Usenet results are not filtered.
 

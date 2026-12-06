@@ -21,14 +21,14 @@ public sealed class ProwlarrAndGazelleTests
     private const string GazelleKey = "gazelle-secret-key";
 
     [Fact]
-    public async Task Prowlarr_is_asked_with_repeated_array_parameters_and_the_key_in_a_header()
+    public async Task Prowlarr_falls_back_to_one_request_with_repeated_array_parameters_and_the_key_in_a_header_when_its_indexer_list_is_unreadable()
     {
-        var handler = new HeaderHandler(_ => Fixture("prowlarr-search.json"));
+        var handler = new HeaderHandler(request => request.RequestUri!.AbsolutePath == "/api/v1/indexer" ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Fixture("prowlarr-search.json"));
         var client = Prowlarr(handler);
 
         await client.SearchAsync(ProwlarrRow(DownloadProtocol.Torrent, indexerIds: "1,2"), new ReleaseQuery("Daft Punk", "Discovery", 2001), CancellationToken.None);
 
-        var request = handler.Requests.Single();
+        var request = handler.Requests.Single(seen => seen.Uri.AbsolutePath == "/api/v1/search");
         request.Uri.AbsolutePath.Should().Be("/api/v1/search");
         request.Uri.Query.Should().Contain("query=Daft%20Punk%20Discovery").And.Contain("type=search")
             .And.Contain("categories=3000&categories=3040").And.Contain("indexerIds=1&indexerIds=2");
@@ -39,10 +39,10 @@ public sealed class ProwlarrAndGazelleTests
     [Fact]
     public async Task Prowlarr_keeps_the_row_s_protocol_and_maps_every_field()
     {
-        var client = Prowlarr(new HeaderHandler(_ => Fixture("prowlarr-search.json")));
+        var client = Prowlarr(ProwlarrServer());
 
-        var torrents = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Torrent), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
-        var usenet = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Usenet), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
+        var torrents = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Torrent, indexerIds: "1"), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
+        var usenet = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Usenet, indexerIds: "1"), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
 
         torrents.Should().HaveCount(2);
         usenet.Should().ContainSingle().Which.Protocol.Should().Be(DownloadProtocol.Usenet);
@@ -68,9 +68,9 @@ public sealed class ProwlarrAndGazelleTests
     [InlineData(43, 0)]
     public async Task Prowlarr_skips_torrents_with_fewer_seeders_than_the_row_s_minimum(int? minimum, int expected)
     {
-        var client = Prowlarr(new HeaderHandler(_ => Fixture("prowlarr-search.json")));
+        var client = Prowlarr(ProwlarrServer());
 
-        var torrents = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Torrent, minimumSeeders: minimum), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
+        var torrents = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Torrent, indexerIds: "1", minimumSeeders: minimum), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
 
         torrents.Should().HaveCount(expected, "the fixture's torrents have 42 and 7 seeders; the default minimum is 1");
     }
@@ -78,9 +78,9 @@ public sealed class ProwlarrAndGazelleTests
     [Fact]
     public async Task Prowlarr_does_not_filter_usenet_results_by_the_minimum_seeders()
     {
-        var client = Prowlarr(new HeaderHandler(_ => Fixture("prowlarr-search.json")));
+        var client = Prowlarr(ProwlarrServer());
 
-        var usenet = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Usenet, minimumSeeders: 100), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
+        var usenet = await client.SearchAsync(ProwlarrRow(DownloadProtocol.Usenet, indexerIds: "1", minimumSeeders: 100), new ReleaseQuery("Daft Punk", "Discovery", null), CancellationToken.None);
 
         usenet.Should().ContainSingle();
     }
@@ -440,7 +440,11 @@ public sealed class ProwlarrAndGazelleTests
     }
 
     private static ProwlarrSearchClient Prowlarr(HttpMessageHandler handler) =>
-        new(new StaticHttpClientFactory(handler), new SecretRegistry(), NullLogger<ProwlarrSearchClient>.Instance);
+        new(new StaticHttpClientFactory(handler), new SecretRegistry(), new ProwlarrUpstreams(TimeProvider.System), NullLogger<ProwlarrSearchClient>.Instance);
+
+    /// <summary>Prowlarr's indexer list for <c>/api/v1/indexer</c>, the recorded search answer for anything else.</summary>
+    private static HeaderHandler ProwlarrServer() => new(request =>
+        request.RequestUri!.AbsolutePath == "/api/v1/indexer" ? Fixture("prowlarr-indexers.json") : Fixture("prowlarr-search.json"));
 
     private static GazelleClient Gazelle(HttpMessageHandler handler, TimeProvider? time = null) =>
         new(new StaticHttpClientFactory(handler), new SecretRegistry(), time ?? new SkippingTime(), NullLogger<GazelleClient>.Instance);
