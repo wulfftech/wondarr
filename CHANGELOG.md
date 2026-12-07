@@ -4,6 +4,16 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.19] — 2026-12-07
+
+Two new features, **Discover** and **music videos**, artist posters and columns on the Library page, Wondarr refusing to fill an unmounted share, and a Prowlarr row that keeps the answers of its good indexers when one is slow. Update by pulling `:0.1` (or `:0.1.19`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.18:**
+- **Seven database migrations** (Discover dismissals and music videos) run by themselves at the first start; back up `/config` first, as before any update.
+- **Each library folder gets a `.wondarr-library` file.** Wondarr writes it at the first start into every library folder that already holds its files. A library folder that is empty at that moment (or whose share is not mounted) is not marked: a health error names it, and **Settings → Library → This is the right folder** marks it once you have checked it.
+- **Music videos are off** until you turn them on under **Settings → Music videos**.
+- **A Prowlarr row** whose **Indexer ids** you filled in only to leave a slow indexer out can be emptied again: a slow indexer now costs only its own results.
+
 ### Added
 - **The Library page can show artists as posters, and group its list by artist.** A **List / Posters** switch beside **Views** and **Columns** shows one card per artist, with a picture, the name and how many of their songs are there and missing; the filters work in both views, and choosing a card opens the list filtered to that artist (**Back** returns to the posters). **Group by artist** puts a heading above each artist's songs. Pictures come from art beside your music (an `artist.jpg`, `poster.jpg` or `folder.jpg` in the artist's folder, then an album's `cover.jpg` or `folder.jpg`, then the cover inside a song file) when **Prefer local covers** is on, which it is by default, and otherwise from Deezer, whose photos are kept in the config folder for 30 days. Wondarr only reads your music folders for this and never writes pictures into them. No database migration.
 - **The Library page has a Status column and a column chooser.** Status shows the quality of a song's file, or **Missing**. **Columns** hides and shows columns, including a new **Library** column that is off by default.
