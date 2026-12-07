@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Paging;
 using Wondarr.Core.Discover;
 
 namespace Wondarr.Api.Discover;
@@ -12,6 +13,9 @@ namespace Wondarr.Api.Discover;
 [Route("api/v1/discover")]
 public sealed class DiscoverController : ControllerBase
 {
+    /// <summary>What the dismissals response reports when the caller did not name a sort key.</summary>
+    private const string DefaultDismissalSortKey = "date";
+
     private readonly IDiscoverService _discover;
 
     /// <summary>Initialises a new instance of the <see cref="DiscoverController"/> class.</summary>
@@ -69,15 +73,20 @@ public sealed class DiscoverController : ControllerBase
         return Ok(mix.ToResource());
     }
 
-    /// <summary>Lists the suggestions the user turned down, newest first: the undo list.</summary>
+    /// <summary>
+    /// Lists the suggestions the user turned down, one page at a time, newest first by default: the undo list.
+    /// <c>sortKey</c> is <c>date</c> (the default), <c>artist</c> or <c>title</c>.
+    /// </summary>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("dismissals")]
     [Produces("application/json")]
-    public async Task<ActionResult<List<DiscoverDismissalResource>>> GetDismissals(CancellationToken cancellationToken)
+    public async Task<ActionResult<PagingResource<DiscoverDismissalResource>>> GetDismissals(
+        CancellationToken cancellationToken)
     {
-        var rows = await _discover.ListDismissalsAsync(cancellationToken).ConfigureAwait(false);
+        var paging = Request.ToPagingSpec();
+        var page = await _discover.ListDismissalsAsync(paging, cancellationToken).ConfigureAwait(false);
 
-        return Ok(rows.Select(row => row.ToResource()).ToList());
+        return Ok(page.ToPagingResource(paging, DefaultDismissalSortKey, row => row.ToResource()));
     }
 
     /// <summary>Dismisses a suggestion so it is not suggested again. Dismissing one twice returns the first dismissal.</summary>

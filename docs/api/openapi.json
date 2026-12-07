@@ -5681,10 +5681,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DiscoverDismissalResource"
-                  }
+                  "$ref": "#/components/schemas/PagingResourceOfDiscoverDismissalResource"
                 }
               }
             }
@@ -7857,7 +7854,8 @@
         "required": [
           "songId",
           "title",
-          "artist"
+          "artist",
+          "coverUrl"
         ],
         "type": "object",
         "properties": {
@@ -7874,6 +7872,12 @@
           },
           "artist": {
             "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7903,7 +7907,9 @@
           "deezerId",
           "durationMs",
           "sources",
-          "score"
+          "score",
+          "inLibrary",
+          "songId"
         ],
         "type": "object",
         "properties": {
@@ -7968,6 +7974,18 @@
               "string"
             ],
             "format": "double"
+          },
+          "inLibrary": {
+            "type": "boolean"
+          },
+          "songId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -11372,6 +11390,55 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BlocklistResource"
+            }
+          }
+        }
+      },
+      "PagingResourceOfDiscoverDismissalResource": {
+        "required": [
+          "page",
+          "pageSize",
+          "sortKey",
+          "sortDirection",
+          "totalRecords",
+          "records"
+        ],
+        "type": "object",
+        "properties": {
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sortKey": {
+            "type": "string"
+          },
+          "sortDirection": {
+            "type": "string"
+          },
+          "totalRecords": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverDismissalResource"
             }
           }
         }

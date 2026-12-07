@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Wondarr.Core.Identity;
 using Wondarr.Core.Metadata.Http;
+using Wondarr.Core.Paging;
 using Wondarr.Core.Persistence;
 
 namespace Wondarr.Core.Discover;
@@ -15,7 +16,8 @@ namespace Wondarr.Core.Discover;
 /// <param name="SongId">The Wondarr song id.</param>
 /// <param name="Title">The song's title.</param>
 /// <param name="Artist">The main artist's name.</param>
-public sealed record DiscoverSeedInfo(long SongId, string Title, string Artist);
+/// <param name="CoverUrl">The song's cover, as the library lists it (its album context's cover), or <see langword="null"/> when it has none.</param>
+public sealed record DiscoverSeedInfo(long SongId, string Title, string Artist, string? CoverUrl = null);
 
 /// <summary>Whether one source answered for a result.</summary>
 /// <param name="Name">The source: <c>listenbrainz</c>, <c>lastfm</c> or <c>deezer</c>.</param>
@@ -33,6 +35,8 @@ public sealed record DiscoverSourceInfo(string Name, string Status);
 /// <param name="DurationMs">The duration in milliseconds, when known.</param>
 /// <param name="Sources">The sources that suggested it.</param>
 /// <param name="Score">The summed, weighted rank score; higher is better.</param>
+/// <param name="InLibrary">Whether the library already holds this song.</param>
+/// <param name="SongId">The library song it matches, when <paramref name="InLibrary"/>.</param>
 public sealed record DiscoverSuggestion(
     string Title,
     string Artist,
@@ -43,7 +47,9 @@ public sealed record DiscoverSuggestion(
     long? DeezerId,
     int? DurationMs,
     IReadOnlyList<string> Sources,
-    double Score);
+    double Score,
+    bool InLibrary = false,
+    long? SongId = null);
 
 /// <summary>What Discover answers.</summary>
 /// <param name="Mode"><c>radio</c> or <c>mix</c>.</param>
@@ -93,9 +99,10 @@ public interface IDiscoverService
     /// <param name="cancellationToken">Cancels the call.</param>
     Task<DiscoverResult> GetMixAsync(int? sampleSeed, int limit, CancellationToken cancellationToken);
 
-    /// <summary>Lists the dismissals, newest first.</summary>
+    /// <summary>Lists one page of the dismissals. <c>date</c> (the default), <c>artist</c> and <c>title</c> are the sort keys.</summary>
+    /// <param name="paging">The page, size and sort the caller asked for; newest first unless it says ascending.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
-    Task<IReadOnlyList<DiscoverDismissal>> ListDismissalsAsync(CancellationToken cancellationToken);
+    Task<PagedResult<DiscoverDismissal>> ListDismissalsAsync(PagingSpec paging, CancellationToken cancellationToken);
 
     /// <summary>Records a dismissal; one that already exists is returned as it is.</summary>
     /// <param name="input">What was turned down.</param>
@@ -212,13 +219,37 @@ public sealed partial class DiscoverService : IDiscoverService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<DiscoverDismissal>> ListDismissalsAsync(CancellationToken cancellationToken) =>
-        await _database.DiscoverDismissals
-            .AsNoTracking()
-            .OrderByDescending(row => row.CreatedAt)
-            .ThenByDescending(row => row.Id)
+    public async Task<PagedResult<DiscoverDismissal>> ListDismissalsAsync(
+        PagingSpec paging,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(paging);
+
+        var query = _database.DiscoverDismissals.AsNoTracking();
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        var ordered = paging.SortKey?.ToLowerInvariant() switch
+        {
+            "artist" => paging.Descending
+                ? query.OrderByDescending(row => row.ArtistKey)
+                : query.OrderBy(row => row.ArtistKey),
+            "title" => paging.Descending
+                ? query.OrderByDescending(row => row.TitleKey)
+                : query.OrderBy(row => row.TitleKey),
+            _ => paging.Descending
+                ? query.OrderByDescending(row => row.CreatedAt)
+                : query.OrderBy(row => row.CreatedAt),
+        };
+
+        // The id breaks ties so a page boundary never repeats or skips a row.
+        var records = await (paging.Descending ? ordered.ThenByDescending(row => row.Id) : ordered.ThenBy(row => row.Id))
+            .Skip(paging.Skip)
+            .Take(paging.PageSize)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        return new PagedResult<DiscoverDismissal>(records, total);
+    }
 
     /// <inheritdoc />
     public async Task<DiscoverDismissal> DismissAsync(DiscoverDismissalInput input, CancellationToken cancellationToken)
@@ -482,9 +513,20 @@ public sealed partial class DiscoverService : IDiscoverService
                 song.Isrcs,
                 song.Title,
                 song.ArtistCredit,
-                song.PrimaryArtist.Name))
+                song.PrimaryArtist.Name,
+                song.Id))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        var seedIds = run.Seeds.Select(seed => seed.SongId).ToList();
+        var covers = seedIds.Count == 0
+            ? []
+            : await _database.Songs
+                .AsNoTracking()
+                .Where(song => seedIds.Contains(song.Id))
+                .Select(song => new { song.Id, Cover = song.AlbumContext != null ? song.AlbumContext.CoverUrl : null })
+                .ToDictionaryAsync(row => row.Id, row => row.Cover, cancellationToken)
+                .ConfigureAwait(false);
 
         var dismissals = await _database.DiscoverDismissals
             .AsNoTracking()
@@ -505,7 +547,11 @@ public sealed partial class DiscoverService : IDiscoverService
             mixSeed,
             shown,
             suggestions.Count,
-            [.. run.Seeds.Select(seed => new DiscoverSeedInfo(seed.SongId, seed.Title, seed.Artist))],
+            [.. run.Seeds.Select(seed => new DiscoverSeedInfo(
+                seed.SongId,
+                seed.Title,
+                seed.Artist,
+                covers.TryGetValue(seed.SongId, out var cover) && !string.IsNullOrWhiteSpace(cover) ? cover : null))],
             run.Sources,
             [.. suggestions.Take(shown)]);
     }

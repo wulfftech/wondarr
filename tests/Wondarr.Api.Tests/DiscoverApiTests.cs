@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 using Wondarr.Core.Discover;
 using Wondarr.Core.Metadata.Deezer;
+using Wondarr.Core.Persistence;
 using Xunit;
 
 namespace Wondarr.Api.Tests;
@@ -115,9 +117,9 @@ public sealed class DiscoverApiTests
 
         using var list = await client.GetAsync(new Uri($"{Endpoint}/dismissals", UriKind.Relative));
         var listed = await SongApiTests.ReadJsonAsync(list);
-        listed.GetArrayLength().Should().Be(1);
-        listed[0].GetProperty("id").GetInt64().Should().Be(id);
-        listed[0].GetProperty("artist").GetString().Should().Be("Massive Attack");
+        listed.GetProperty("totalRecords").GetInt32().Should().Be(1);
+        listed.GetProperty("records")[0].GetProperty("id").GetInt64().Should().Be(id);
+        listed.GetProperty("records")[0].GetProperty("artist").GetString().Should().Be("Massive Attack");
 
         using var undone = await client.DeleteAsync(new Uri($"{Endpoint}/dismissals/{id}", UriKind.Relative));
         undone.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -128,7 +130,62 @@ public sealed class DiscoverApiTests
         gone.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         using var empty = await client.GetAsync(new Uri($"{Endpoint}/dismissals", UriKind.Relative));
-        (await SongApiTests.ReadJsonAsync(empty)).GetArrayLength().Should().Be(0);
+        (await SongApiTests.ReadJsonAsync(empty)).GetProperty("totalRecords").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Dismissals_are_paged_newest_first_and_page_two_of_three_has_the_right_rows()
+    {
+        using var factory = Factory();
+        using var client = SongApiTests.Authenticated(factory);
+
+        for (var index = 1; index <= 5; index++)
+        {
+            using var created = await client.PostAsync(
+                new Uri($"{Endpoint}/dismissals", UriKind.Relative),
+                SongApiTests.Json($$"""{"artist":"Artist {{index}}","title":"Title {{index}}"}"""));
+            created.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using var response = await client.GetAsync(new Uri($"{Endpoint}/dismissals?page=2&pageSize=2", UriKind.Relative));
+        var body = await SongApiTests.ReadJsonAsync(response);
+
+        body.GetProperty("page").GetInt32().Should().Be(2);
+        body.GetProperty("pageSize").GetInt32().Should().Be(2);
+        body.GetProperty("sortKey").GetString().Should().Be("date");
+        body.GetProperty("sortDirection").GetString().Should().Be("descending");
+        body.GetProperty("totalRecords").GetInt32().Should().Be(5);
+        body.GetProperty("records").EnumerateArray().Select(row => row.GetProperty("title").GetString())
+            .Should().Equal("Title 3", "Title 2");
+    }
+
+    [Fact]
+    public async Task The_seed_carries_its_cover_and_a_suggestion_in_the_library_carries_its_song_id()
+    {
+        using var factory = Factory();
+        using var client = SongApiTests.Authenticated(factory);
+        var songId = await SongApiTests.SeedSongAsync(factory, "Get Lucky", SeedMbid, monitored: true);
+        var owned = await SongApiTests.SeedSongAsync(factory, "Teardrop", "f3bba4cd-8018-468b-902e-bc8f029593e5", monitored: true);
+
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
+        var context = await database.AlbumContexts.FirstAsync(row => row.SongId == songId);
+        context.CoverUrl = "https://coverartarchive.org/release/abc/front-250";
+        await database.SaveChangesAsync();
+
+        using var response = await client.GetAsync(new Uri($"{Endpoint}?songId={songId}", UriKind.Relative));
+        var body = await SongApiTests.ReadJsonAsync(response);
+
+        body.GetProperty("seeds")[0].GetProperty("coverUrl").GetString().Should().Be("https://coverartarchive.org/release/abc/front-250");
+
+        var teardrop = body.GetProperty("suggestions")[0];
+        teardrop.GetProperty("title").GetString().Should().Be("Teardrop");
+        teardrop.GetProperty("inLibrary").GetBoolean().Should().BeTrue();
+        teardrop.GetProperty("songId").GetInt64().Should().Be(owned);
+
+        var glory = body.GetProperty("suggestions")[1];
+        glory.GetProperty("inLibrary").GetBoolean().Should().BeFalse();
+        glory.GetProperty("songId").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

@@ -6069,7 +6069,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["DiscoverDismissalResource"][];
+                        "application/json": components["schemas"]["PagingResourceOfDiscoverDismissalResource"];
                     };
                 };
             };
@@ -7187,6 +7187,7 @@ export interface components {
             songId: number | string;
             title: string;
             artist: string;
+            coverUrl: null | string;
         };
         DiscoverSourceResource: {
             name: string;
@@ -7206,6 +7207,9 @@ export interface components {
             sources: string[];
             /** Format: double */
             score: number | string;
+            inLibrary: boolean;
+            /** Format: int64 */
+            songId: null | number | string;
         };
         DownloadClientFieldResource: {
             name: string;
@@ -7957,6 +7961,17 @@ export interface components {
             /** Format: int32 */
             totalRecords: number | string;
             records: components["schemas"]["BlocklistResource"][];
+        };
+        PagingResourceOfDiscoverDismissalResource: {
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            sortKey: string;
+            sortDirection: string;
+            /** Format: int32 */
+            totalRecords: number | string;
+            records: components["schemas"]["DiscoverDismissalResource"][];
         };
         PagingResourceOfHistoryResource: {
             /** Format: int32 */

@@ -37,6 +37,8 @@ const SUGGESTIONS = [
     durationMs: 379000,
     sources: ['listenbrainz', 'lastfm'],
     score: 0.9,
+    inLibrary: false,
+    songId: null,
   },
   {
     title: 'Roads',
@@ -49,6 +51,8 @@ const SUGGESTIONS = [
     durationMs: null,
     sources: ['deezer'],
     score: 0.4,
+    inLibrary: false,
+    songId: null,
   },
 ];
 
@@ -64,7 +68,7 @@ function discoverBody(overrides: Record<string, unknown> = {}) {
     mixSeed: 42,
     limit: 50,
     totalBeforeLimit: SUGGESTIONS.length,
-    seeds: [{ songId: 1, title: 'Teardrop', artist: 'Massive Attack' }],
+    seeds: [{ songId: 1, title: 'Teardrop', artist: 'Massive Attack', coverUrl: null }],
     sources: ALL_ANSWERED,
     suggestions: SUGGESTIONS,
     ...overrides,
@@ -81,8 +85,19 @@ const DISMISSAL = {
   created: '2026-11-17T00:00:00Z',
 };
 
-/** The route table the page needs; `discover` is the answer to `GET /api/v1/discover`. */
-function install(discover: () => Response = () => jsonResponse(discoverBody()), dismissed: unknown[] = []) {
+/** The paging envelope `GET /api/v1/discover/dismissals` answers with. */
+function dismissalPage(records: unknown[], page = 1, totalRecords = records.length) {
+  return { page, pageSize: 20, sortKey: 'date', sortDirection: 'descending', totalRecords, records };
+}
+
+/**
+ * The route table the page needs; `discover` is the answer to `GET /api/v1/discover` and `dismissed` the
+ * answer to the dismissals list, given the page asked for.
+ */
+function install(
+  discover: () => Response = () => jsonResponse(discoverBody()),
+  dismissed: (page: number) => unknown = () => dismissalPage([]),
+) {
   return installFetch((url, init) => {
     const method = init?.method ?? 'GET';
 
@@ -107,7 +122,9 @@ function install(discover: () => Response = () => jsonResponse(discoverBody()), 
         return jsonResponse(DISMISSAL);
       }
 
-      return method === 'DELETE' ? new Response(null, { status: 200 }) : jsonResponse(dismissed);
+      const page = Number(new URL(url, 'http://localhost').searchParams.get('page') ?? 1);
+
+      return method === 'DELETE' ? new Response(null, { status: 200 }) : jsonResponse(dismissed(page));
     }
 
     if (url.includes('/api/v1/discover')) {
@@ -196,6 +213,45 @@ describe('DiscoverPage', () => {
 
     const request = sent().find((call) => call.url.includes('/api/v1/discover?'));
     expect(request?.url).toContain('songId=1');
+  });
+
+  it("shows the radio seed's cover in the header", async () => {
+    resetLocation('/discover/1');
+    install(() =>
+      jsonResponse(
+        discoverBody({
+          mode: 'radio',
+          mixSeed: null,
+          seeds: [
+            { songId: 1, title: 'Teardrop', artist: 'Massive Attack', coverUrl: 'https://covers.test/teardrop.jpg' },
+          ],
+        }),
+      ),
+    );
+
+    const { container } = renderApp();
+
+    await screen.findByRole('heading', { name: 'Radio: Teardrop – Massive Attack' });
+    await waitFor(() =>
+      expect(container.querySelector('img[src="https://covers.test/teardrop.jpg"]')).toBeInTheDocument(),
+    );
+  });
+
+  it('shows In library, linking to the song, instead of Add for a song the library holds', async () => {
+    install(() =>
+      jsonResponse(discoverBody({ suggestions: [{ ...SUGGESTIONS[0], inLibrary: true, songId: 17 }, SUGGESTIONS[1]] })),
+    );
+
+    renderApp();
+    await screen.findByText('Angel');
+
+    const angel = within(row('Angel'));
+    expect(angel.getByText('In library')).toBeInTheDocument();
+    expect(angel.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(angel.getByRole('link', { name: 'Open song' })).toHaveAttribute('href', '/song/17');
+    expect(angel.getByRole('link', { name: 'Radio from this' })).toHaveAttribute('href', '/discover/17');
+
+    expect(within(row('Roads')).getByRole('button', { name: 'Add' })).toBeInTheDocument();
   });
 
   it('removes a dismissed row and brings it back on Undo', async () => {
@@ -296,7 +352,10 @@ describe('DiscoverPage', () => {
   });
 
   it('lists the dismissed suggestions in a drawer, each with an Undo', async () => {
-    install(() => jsonResponse(discoverBody()), [DISMISSAL]);
+    install(
+      () => jsonResponse(discoverBody()),
+      () => dismissalPage([DISMISSAL]),
+    );
     const user = userEvent.setup();
 
     renderApp();
@@ -313,5 +372,28 @@ describe('DiscoverPage', () => {
     await waitFor(() =>
       expect(sent().some((call) => call.method === 'DELETE' && call.url.endsWith('/discover/dismissals/7'))).toBe(true),
     );
+  });
+
+  it('loads the dismissed list a page at a time', async () => {
+    const second = { ...DISMISSAL, id: 8, artist: 'Portishead', title: 'Roads' };
+    install(
+      () => jsonResponse(discoverBody()),
+      (page) => (page === 1 ? dismissalPage([DISMISSAL], 1, 21) : dismissalPage([second], 2, 21)),
+    );
+    const user = userEvent.setup();
+
+    renderApp();
+    await screen.findByText('Angel');
+
+    await user.click(await screen.findByRole('button', { name: 'Not interested (21)' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('Massive Attack')).toBeInTheDocument();
+    expect(sent().some((call) => call.url.includes('/discover/dismissals?') && call.url.includes('page=1'))).toBe(true);
+
+    await user.click(within(drawer).getByRole('button', { name: '2' }));
+
+    expect(await within(drawer).findByText('Portishead')).toBeInTheDocument();
+    expect(sent().some((call) => call.url.includes('/discover/dismissals?') && call.url.includes('page=2'))).toBe(true);
   });
 });

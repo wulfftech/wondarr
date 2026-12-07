@@ -24,13 +24,15 @@ internal sealed record SourceRun(
 /// <param name="Title">The title.</param>
 /// <param name="ArtistCredit">The display credit.</param>
 /// <param name="ArtistName">The main artist's name.</param>
+/// <param name="SongId">The song's id, which a matching suggestion carries so the page can link to it.</param>
 internal sealed record LibraryRow(
     string? MbRecordingId,
     long? DeezerId,
     IReadOnlyList<string> Isrcs,
     string Title,
     string ArtistCredit,
-    string ArtistName);
+    string ArtistName,
+    long SongId = 0);
 
 /// <summary>
 /// The pure part of Discover: merging what the sources returned into one ranked list, and filtering and
@@ -113,8 +115,10 @@ internal static class SuggestionMerger
     }
 
     /// <summary>
-    /// Drops what the library holds (by MBID, ISRC, Deezer id, or artist and title), the seeds and the
-    /// dismissed, then keeps the best <paramref name="maxPerArtist"/> of each artist. The input is already
+    /// Drops the seeds and the dismissed, then keeps the best <paramref name="maxPerArtist"/> of each artist.
+    /// What the library already holds (by MBID, ISRC, Deezer id, or artist and title) is kept but flagged
+    /// with <see cref="DiscoverSuggestion.InLibrary"/> and the song's id; it does not count towards the
+    /// artist cap, so flagging never changes which new songs an artist gets. The input is already
     /// best first, and the output keeps that order.
     /// </summary>
     /// <param name="merged">The merged suggestions, best first.</param>
@@ -129,39 +133,44 @@ internal static class SuggestionMerger
         IReadOnlyList<DiscoverDismissal> dismissals,
         int maxPerArtist)
     {
-        var ownedMbids = new HashSet<string>(StringComparer.Ordinal);
-        var ownedIsrcs = new HashSet<string>(StringComparer.Ordinal);
-        var ownedDeezer = new HashSet<long>();
-        var ownedText = new HashSet<string>(StringComparer.Ordinal);
+        var ownedMbids = new Dictionary<string, long>(StringComparer.Ordinal);
+        var ownedIsrcs = new Dictionary<string, long>(StringComparer.Ordinal);
+        var ownedDeezer = new Dictionary<long, long>();
+        var ownedText = new Dictionary<string, long>(StringComparer.Ordinal);
 
         foreach (var row in library)
         {
-            AddIfPresent(ownedMbids, NormalizeMbid(row.MbRecordingId));
+            AddIfPresent(ownedMbids, NormalizeMbid(row.MbRecordingId), row.SongId);
 
             if (row.DeezerId is { } deezerId)
             {
-                ownedDeezer.Add(deezerId);
+                ownedDeezer.TryAdd(deezerId, row.SongId);
             }
 
             foreach (var isrc in row.Isrcs)
             {
-                AddIfPresent(ownedIsrcs, NormalizeIsrc(isrc));
+                AddIfPresent(ownedIsrcs, NormalizeIsrc(isrc), row.SongId);
             }
 
-            AddIfPresent(ownedText, TextKey(row.ArtistName, row.Title));
-            AddIfPresent(ownedText, TextKey(row.ArtistCredit, row.Title));
+            AddIfPresent(ownedText, TextKey(row.ArtistName, row.Title), row.SongId);
+            AddIfPresent(ownedText, TextKey(row.ArtistCredit, row.Title), row.SongId);
         }
+
+        // The seeds are songs of the library too, but a result is never about its own seed.
+        var seedMbids = new HashSet<string>(StringComparer.Ordinal);
+        var seedDeezer = new HashSet<long>();
+        var seedText = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var seed in seeds)
         {
-            AddIfPresent(ownedMbids, NormalizeMbid(seed.MbRecordingId));
+            AddIfPresent(seedMbids, NormalizeMbid(seed.MbRecordingId));
 
             if (seed.DeezerId is { } deezerId)
             {
-                ownedDeezer.Add(deezerId);
+                seedDeezer.Add(deezerId);
             }
 
-            AddIfPresent(ownedText, TextKey(seed.Artist, seed.Title));
+            AddIfPresent(seedText, TextKey(seed.Artist, seed.Title));
         }
 
         var dismissedMbids = new HashSet<string>(StringComparer.Ordinal);
@@ -185,16 +194,39 @@ internal static class SuggestionMerger
             var isrc = NormalizeIsrc(suggestion.Isrc);
             var text = TextKey(suggestion.Artist, suggestion.Title);
 
-            var owned = (mbid is not null && ownedMbids.Contains(mbid))
-                || (isrc is not null && ownedIsrcs.Contains(isrc))
-                || (suggestion.DeezerId is { } deezerId && ownedDeezer.Contains(deezerId))
-                || (text is not null && ownedText.Contains(text));
+            var isSeed = (mbid is not null && seedMbids.Contains(mbid))
+                || (suggestion.DeezerId is { } seedDeezerId && seedDeezer.Contains(seedDeezerId))
+                || (text is not null && seedText.Contains(text));
+
+            long? ownedId = null;
+            if (mbid is not null && ownedMbids.TryGetValue(mbid, out var byMbid))
+            {
+                ownedId = byMbid;
+            }
+            else if (isrc is not null && ownedIsrcs.TryGetValue(isrc, out var byIsrc))
+            {
+                ownedId = byIsrc;
+            }
+            else if (suggestion.DeezerId is { } deezerTrack && ownedDeezer.TryGetValue(deezerTrack, out var byDeezer))
+            {
+                ownedId = byDeezer;
+            }
+            else if (text is not null && ownedText.TryGetValue(text, out var byText))
+            {
+                ownedId = byText;
+            }
 
             var dismissed = (mbid is not null && dismissedMbids.Contains(mbid))
                 || (text is not null && dismissedText.Contains(text));
 
-            if (owned || dismissed)
+            if (isSeed || dismissed)
             {
+                continue;
+            }
+
+            if (ownedId is { } songId)
+            {
+                kept.Add(suggestion with { InLibrary = true, SongId = songId });
                 continue;
             }
 
@@ -218,6 +250,14 @@ internal static class SuggestionMerger
         if (value is not null)
         {
             set.Add(value);
+        }
+    }
+
+    private static void AddIfPresent(Dictionary<string, long> map, string? key, long songId)
+    {
+        if (key is not null)
+        {
+            map.TryAdd(key, songId);
         }
     }
 

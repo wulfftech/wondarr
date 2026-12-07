@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -7,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { useApiClient } from './context';
 import { ApiError } from './errors';
+import { firstPage, pagingValues } from './paging';
 import type { components } from './schema';
 import { problemError } from './songs';
 
@@ -16,6 +18,7 @@ export type DiscoverResource = components['schemas']['DiscoverResource'];
 export type DiscoverSuggestion = components['schemas']['DiscoverSuggestionResource'];
 export type DiscoverSource = components['schemas']['DiscoverSourceResource'];
 export type DiscoverDismissal = components['schemas']['DiscoverDismissalResource'];
+export type DiscoverDismissalPage = components['schemas']['PagingResourceOfDiscoverDismissalResource'];
 export type DiscoverDismissalInput = components['schemas']['DiscoverDismissalInputResource'];
 
 export const DISCOVER_QUERY_KEY = ['discover'] as const;
@@ -25,6 +28,9 @@ export const DISCOVER_DISMISSALS_QUERY_KEY = ['discover-dismissals'] as const;
 export const DISCOVER_PAGE_SIZE = 50;
 /** The most the API returns in one answer. */
 export const DISCOVER_MAX_LIMIT = 200;
+
+/** How many dismissals the "Not interested" drawer lists per page. */
+export const DISCOVER_DISMISSALS_PAGE_SIZE = 20;
 
 /** What picks the list: a seed song for a radio, else a mix seed for the library mix. */
 export interface DiscoverRequest {
@@ -64,14 +70,20 @@ export function useDiscover(request: DiscoverRequest | null): UseQueryResult<Dis
   });
 }
 
-/** The suggestions the user turned down. */
-export function useDiscoverDismissals(): UseQueryResult<DiscoverDismissal[], Error> {
+/**
+ * One page of the suggestions the user turned down, newest first. The paging query is not in the OpenAPI
+ * document (the controller reads it off the request), so the generated client types it as `never`.
+ */
+export function useDiscoverDismissals(page: number): UseQueryResult<DiscoverDismissalPage, Error> {
   const client = useApiClient();
 
   return useQuery({
-    queryKey: DISCOVER_DISMISSALS_QUERY_KEY,
-    queryFn: async (): Promise<DiscoverDismissal[]> => {
-      const { data, response } = await client.GET('/api/v1/discover/dismissals');
+    queryKey: [...DISCOVER_DISMISSALS_QUERY_KEY, page],
+    // Keep the rows on screen while the next page loads, so the drawer does not flash empty.
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<DiscoverDismissalPage> => {
+      const query = pagingValues({ ...firstPage(DISCOVER_DISMISSALS_PAGE_SIZE), page }) as never;
+      const { data, response } = await client.GET('/api/v1/discover/dismissals', { params: { query } });
 
       if (!response.ok || data === undefined) {
         throw new ApiError(response.status, 'The dismissed list could not be loaded.');

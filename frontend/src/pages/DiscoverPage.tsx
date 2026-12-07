@@ -8,6 +8,7 @@ import {
   Group,
   Image,
   Modal,
+  Pagination,
   Select,
   Skeleton,
   Stack,
@@ -21,6 +22,7 @@ import { CircleAlert, Disc3, EyeOff, Plus, Radio, RefreshCw, Undo2 } from 'lucid
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
+  DISCOVER_DISMISSALS_PAGE_SIZE,
   DISCOVER_MAX_LIMIT,
   DISCOVER_PAGE_SIZE,
   DISCOVER_QUERY_KEY,
@@ -34,7 +36,7 @@ import {
 } from '../api/discover';
 import { useLibraryChoice, type LibraryChoice } from '../api/libraryChoice';
 import { useQualityProfiles } from '../api/profiles';
-import { candidateAddInput, useAddSong, useSong, useSongs, useSongSearch, type SongLookupResource } from '../api/songs';
+import { candidateAddInput, useAddSong, useSongs, useSongSearch, type SongLookupResource } from '../api/songs';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../components/DataState';
 import { LibraryPicker } from '../components/LibraryPicker';
@@ -151,6 +153,9 @@ function SuggestionRow({ suggestion, choices, onDismiss }: SuggestionRowProps) {
   const [addedSongId, setAddedSongId] = useState<number | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
 
+  // The library's song when it already holds this one, else the song this row just added.
+  const songId = suggestion.inLibrary && suggestion.songId !== null ? Number(suggestion.songId) : addedSongId;
+
   const hasId = (suggestion.mbRecordingId !== null && suggestion.mbRecordingId !== '') || suggestion.deezerId !== null;
 
   const store = (candidate: { mbRecordingId: string | null; deezerId: number | string | null }) => {
@@ -222,22 +227,22 @@ function SuggestionRow({ suggestion, choices, onDismiss }: SuggestionRowProps) {
             title={suggestion.title}
           />
 
-          {addedSongId === null ? (
+          {songId === null ? (
             <Button size="compact-sm" leftSection={<Plus size={14} />} loading={add.isPending} onClick={onAdd}>
               Add
             </Button>
           ) : (
             <Group gap={6} wrap="nowrap">
               <Text size="sm" c="dimmed">
-                Added
+                {suggestion.inLibrary ? 'In library' : 'Added'}
               </Text>
-              <Anchor component={Link} size="sm" to={`/song/${addedSongId}`}>
+              <Anchor component={Link} size="sm" to={`/song/${songId}`}>
                 Open song
               </Anchor>
             </Group>
           )}
 
-          {addedSongId === null ? (
+          {songId === null ? (
             <Tooltip label="Add the song to start a radio from it">
               <Button size="compact-sm" variant="default" leftSection={<Radio size={14} />} disabled>
                 Radio from this
@@ -249,7 +254,7 @@ function SuggestionRow({ suggestion, choices, onDismiss }: SuggestionRowProps) {
               variant="default"
               leftSection={<Radio size={14} />}
               component={Link}
-              to={`/discover/${addedSongId}`}
+              to={`/discover/${songId}`}
             >
               Radio from this
             </Button>
@@ -420,23 +425,34 @@ function SongPicker({ onPick }: { onPick: (songId: string) => void }) {
   );
 }
 
-/** The drawer of turned-down suggestions, each with an Undo. */
+/** The drawer of turned-down suggestions, a page at a time, each with an Undo. */
 function DismissedDrawer() {
   const [opened, setOpened] = useState(false);
-  const dismissals = useDiscoverDismissals();
+  const [page, setPage] = useState(1);
+  const dismissals = useDiscoverDismissals(page);
   const undo = useUndoDismissal();
   const queryClient = useQueryClient();
-  const rows = dismissals.data ?? [];
+  const rows = dismissals.data?.records ?? [];
+  const total = Number(dismissals.data?.totalRecords ?? 0);
+  const pages = Math.max(1, Math.ceil(total / DISCOVER_DISMISSALS_PAGE_SIZE));
 
   return (
     <>
       <Button variant="default" size="xs" onClick={() => setOpened(true)}>
-        Not interested ({rows.length})
+        Not interested ({total})
       </Button>
 
       <Drawer opened={opened} onClose={() => setOpened(false)} position="right" title="Not interested">
         <Stack gap="xs">
-          {rows.length === 0 && <EmptyState message="Nothing here. Songs you turn down show up in this list." />}
+          {dismissals.error !== null && (
+            <Alert color="red" icon={<CircleAlert size={16} />}>
+              {dismissals.error.message}
+            </Alert>
+          )}
+
+          {dismissals.data !== undefined && rows.length === 0 && (
+            <EmptyState message="Nothing here. Songs you turn down show up in this list." />
+          )}
 
           {rows.map((dismissal) => (
             <Group key={String(dismissal.id)} justify="space-between" wrap="nowrap">
@@ -453,7 +469,14 @@ function DismissedDrawer() {
                 loading={undo.isPending && undo.variables === dismissal.id}
                 onClick={() =>
                   undo.mutate(dismissal.id, {
-                    onSuccess: () => void queryClient.invalidateQueries({ queryKey: DISCOVER_QUERY_KEY }),
+                    onSuccess: () => {
+                      // Undoing the only row of the last page would leave that page empty: step back one.
+                      if (rows.length === 1 && page > 1) {
+                        setPage(page - 1);
+                      }
+
+                      void queryClient.invalidateQueries({ queryKey: DISCOVER_QUERY_KEY });
+                    },
                   })
                 }
               >
@@ -461,6 +484,8 @@ function DismissedDrawer() {
               </Button>
             </Group>
           ))}
+
+          {pages > 1 && <Pagination total={pages} value={page} onChange={setPage} size="sm" mt="xs" />}
         </Stack>
       </Drawer>
     </>
@@ -491,7 +516,6 @@ function DiscoverView({ songId, mixSeed, onRefresh, onPick }: DiscoverViewProps)
   const discover = useDiscover(waiting ? null : radio ? { songId, limit } : { mixSeed: mixSeed ?? undefined, limit });
   const data = discover.data;
   const seed = radio ? data?.seeds[0] : undefined;
-  const seedSong = useSong(radio ? songId : null);
 
   const hide = (key: string, shown: boolean) =>
     setHidden((current) => {
@@ -558,7 +582,7 @@ function DiscoverView({ songId, mixSeed, onRefresh, onPick }: DiscoverViewProps)
       <Group justify="space-between" align="center">
         {radio ? (
           <Group gap="md" align="center">
-            <Cover url={seedSong.data?.albumContext?.coverUrl ?? null} size={72} />
+            <Cover url={seed?.coverUrl ?? null} size={72} />
             {data !== undefined && seed !== undefined ? (
               <Title order={2}>
                 Radio: {seed.title} – {seed.artist}
