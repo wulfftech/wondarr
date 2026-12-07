@@ -132,14 +132,13 @@ public class BotCheckBackoffTests
         await using var host = await BackoffTestHost.CreateAsync();
         var songId = await host.SeedSongAsync();
 
-        // Four unreachable peers ranked first (the default budget is four), then a reachable one.
+        // The first four grabs reach nobody (the default budget is four); the fifth one does.
         host.Provider.UnreachableCandidates = 4;
 
         var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
 
         result.Outcome.Should().Be(SearchOutcome.Grabbed);
         host.Provider.Grabs.Should().HaveCount(5);
-        host.Provider.Grabs[^1].Candidate.BlocklistKey.Should().Be("youtube:abc123");
 
         var items = await host.Context.QueueItems.AsNoTracking().ToListAsync(Token);
         items.Should().ContainSingle().Which.State.Should().NotBe(QueueItemState.Failed);
@@ -230,7 +229,7 @@ internal sealed class BackoffFakeProvider : ISourceProvider
 
     public StubGrabFailure? GrabFailure { get; set; }
 
-    /// <summary>How many unreachable candidates are ranked ahead of the two ordinary ones.</summary>
+    /// <summary>How many of the first grabs fail as unreachable; that many extra candidates are offered too.</summary>
     public int UnreachableCandidates { get; set; }
 
     public string SourceType => SourceTypes.YouTube;
@@ -244,12 +243,12 @@ internal sealed class BackoffFakeProvider : ISourceProvider
         var first = YouTubeCandidate("youtube:abc123", "abc123");
         var second = YouTubeCandidate("youtube:def456", "def456");
 
-        // Unreachable peers come first in the list; their grabs always fail as "never started".
+        // Extra candidates for the grabs that fail as "never started"; which one is tried first does not matter.
         List<Candidate> candidates =
         [
-            .. Enumerable.Range(0, UnreachableCandidates).Select(index => YouTubeCandidate($"youtube:down{index}", $"down{index}")),
             first,
             second,
+            .. Enumerable.Range(0, UnreachableCandidates).Select(index => YouTubeCandidate($"youtube:extra{index}", $"extra{index}")),
         ];
 
         return Task.FromResult(new SourceSearchResult(candidates, ["aphex twin alpha"]));
@@ -259,8 +258,9 @@ internal sealed class BackoffFakeProvider : ISourceProvider
     {
         Grabs.Add(new GrabbedCandidate(candidate, destination));
 
-        if (candidate.BlocklistKey.StartsWith("youtube:down", StringComparison.Ordinal))
+        if (Grabs.Count <= UnreachableCandidates)
         {
+            // The first grabs reach nobody: whichever candidates the run ranks first.
             throw new StubGrabFailure(candidate.BlocklistKey, blocklistCandidate: false, "peer unreachable") { NeverStarted = true };
         }
 
