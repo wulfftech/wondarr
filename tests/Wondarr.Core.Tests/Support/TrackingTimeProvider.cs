@@ -64,13 +64,18 @@ internal sealed class TrackingTimeProvider : FakeTimeProvider
     public bool AnyTimerDueWithin(TimeSpan step) => TimersDueWithin(step).Count > 0;
 
     /// <summary>How far the clock has to move for the first pending timer to fire, or null while none is pending.</summary>
-    public TimeSpan? UntilNextTimer()
+    /// <param name="ignoring">
+    /// Skips the timers it returns true for, given the delay each was last armed with: a per-attempt timeout
+    /// guards a request in flight and is disposed as soon as the request returns, so it is never a wait the
+    /// code under test needs the clock to reach.
+    /// </param>
+    public TimeSpan? UntilNextTimer(Func<TimeSpan, bool>? ignoring = null)
     {
         lock (_gate)
         {
             var now = GetUtcNow();
             var due = _live
-                .Where(timer => timer.Due > now && timer.Due != DateTimeOffset.MaxValue)
+                .Where(timer => timer.Due > now && timer.Due != DateTimeOffset.MaxValue && (ignoring is null || !ignoring(timer.Armed)))
                 .Select(timer => (DateTimeOffset?)timer.Due)
                 .Min();
 
@@ -175,7 +180,7 @@ internal sealed class TrackingTimeProvider : FakeTimeProvider
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var inner = base.CreateTimer(callback, state, dueTime, period);
-        var timer = new TrackedTimer(this, inner, dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : GetUtcNow() + dueTime);
+        var timer = new TrackedTimer(this, inner, dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : GetUtcNow() + dueTime, dueTime);
 
         lock (_gate)
         {
@@ -194,13 +199,17 @@ internal sealed class TrackingTimeProvider : FakeTimeProvider
         }
     }
 
-    private sealed class TrackedTimer(TrackingTimeProvider owner, ITimer inner, DateTimeOffset due) : ITimer
+    private sealed class TrackedTimer(TrackingTimeProvider owner, ITimer inner, DateTimeOffset due, TimeSpan armed) : ITimer
     {
         public DateTimeOffset Due { get; private set; } = due;
+
+        /// <summary>The delay the timer was last armed with.</summary>
+        public TimeSpan Armed { get; private set; } = armed;
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             Due = dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : owner.GetUtcNow() + dueTime;
+            Armed = dueTime;
             return inner.Change(dueTime, period);
         }
 

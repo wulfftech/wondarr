@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Wondarr.Sources.Slskd;
 using Wondarr.Testing;
 using FluentAssertions;
@@ -24,7 +25,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Reads_the_responses_once_and_deletes_the_search()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -40,10 +41,9 @@ public class SlskdSearchRunnerTests
         result.FinalState.Should().Be("Completed, ResponseLimitReached");
         result.StoppedByWallClock.Should().BeFalse();
         result.Responses.Should().ContainSingle();
-        // Measured on the fake clock: whole poll steps. Under load the pump can advance the clock once
-        // before the runner reaches its first delay, so one step or two are both right.
-        result.Elapsed.Should().BeGreaterThanOrEqualTo(Poll).And.BeLessThanOrEqualTo(Poll * 2);
-        (result.Elapsed.Ticks % Poll.Ticks).Should().Be(0);
+        // Measured on the fake clock: it only moves once the runner waits on its poll delay, so the
+        // search took exactly one poll step however loaded the machine is.
+        result.Elapsed.Should().Be(Poll);
 
         await api.Received(1).GetResponsesAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
         await api.Received(1).DeleteAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
@@ -56,7 +56,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Stops_a_search_the_wall_clock_ran_out_on_and_still_deletes_it()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -98,7 +98,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Deletes_the_search_when_the_caller_cancels_mid_poll()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -196,7 +196,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Releases_the_lease_after_the_cap_when_the_cancelled_search_cannot_be_deleted()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -231,7 +231,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task A_request_timeout_is_a_timeout_not_a_cancellation()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -251,7 +251,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Swallows_a_failed_delete()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -276,7 +276,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Deletes_nothing_and_releases_the_slot_when_slskd_rejects_the_search()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -295,7 +295,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Refunds_the_submission_when_the_connection_to_slskd_was_never_made()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -316,7 +316,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Keeps_the_submission_when_the_start_timed_out_because_slskd_may_have_accepted_it()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -335,7 +335,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task A_failing_gone_poll_does_not_replace_the_original_cancellation()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -366,7 +366,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Stop_delete_and_the_gone_poll_share_one_five_second_cap()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -407,7 +407,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Reports_a_search_that_vanished_mid_poll_as_missing()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -430,28 +430,37 @@ public class SlskdSearchRunnerTests
     private static Func<CallInfo, Task<SlskdSearch>> Rejected() =>
         _ => Task.FromException<SlskdSearch>(new SlskdSearchRejectedException());
 
-    /// <summary>Runs to completion by stepping the fake clock; the runner waits on nothing else.</summary>
+    /// <summary>
+    /// Runs to completion by stepping the fake clock; the runner waits on nothing else. The clock only moves
+    /// while a timer is due within the step (the runner is parked on its poll delay, or on a call only the wall clock can end), and each step waits for
+    /// the runner to finish with what it fired: a blind pump moved the clock again before a starved
+    /// thread pool had run the runner's continuation, so the measured elapsed time grew with the load.
+    /// </summary>
     private static async Task<SlskdSearchResult> RunAsync(
-        FakeTimeProvider time,
+        TrackingTimeProvider time,
         SlskdSearchRunner runner,
         RecordingBudget budget)
     {
         var run = runner.RunAsync(SearchText, CancellationToken.None);
+        var guard = Stopwatch.StartNew();
+        var idle = Stopwatch.StartNew();
 
-        for (var step = 0; step < 200 && !run.IsCompleted; step++)
+        while (!run.IsCompleted && guard.Elapsed < TimeSpan.FromSeconds(60))
         {
-            time.Advance(Poll);
-
-            // The runner's continuation runs on the thread pool; give it its turn before deciding
-            // how far the clock goes next.
-            for (var spin = 0; spin < 20 && !run.IsCompleted; spin++)
+            if (time.AnyTimerDueWithin(Poll))
+            {
+                await time.AdvanceAndSettleAsync(Poll, () => run.IsCompleted);
+                idle.Restart();
+            }
+            else if (idle.Elapsed > TimeSpan.FromMilliseconds(250) && time.UntilNextTimer() is { } wait)
+            {
+                // Parked on a call that only a timer (the wall clock) can end: go straight to it.
+                await time.AdvanceAndSettleAsync(wait, () => run.IsCompleted);
+                idle.Restart();
+            }
+            else
             {
                 await Task.Yield();
-            }
-
-            if (!run.IsCompleted)
-            {
-                await Task.Delay(1);
             }
         }
 
@@ -464,26 +473,30 @@ public class SlskdSearchRunnerTests
     /// runner take its turn between steps. Unlike <see cref="RunAsync"/> it stops at the target even while
     /// the run is still going, so a measured elapsed time cannot overshoot on a slow thread pool.
     /// </summary>
-    private static async Task AdvanceToAsync(FakeTimeProvider time, DateTimeOffset target, Task run)
+    private static async Task AdvanceToAsync(TrackingTimeProvider time, DateTimeOffset target, Task run)
     {
-        while (time.GetUtcNow() < target && !run.IsCompleted)
-        {
-            var step = target - time.GetUtcNow();
-            time.Advance(step < Poll ? step : Poll);
+        var guard = Stopwatch.StartNew();
 
-            for (var spin = 0; spin < 20 && !run.IsCompleted; spin++)
+        while (time.GetUtcNow() < target && !run.IsCompleted && guard.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            var remaining = target - time.GetUtcNow();
+            var step = remaining < Poll ? remaining : Poll;
+
+            if (time.AnyTimerDueWithin(step))
+            {
+                await time.AdvanceAndSettleAsync(step, () => run.IsCompleted);
+            }
+            else
             {
                 await Task.Yield();
             }
-
-            await Task.Delay(1);
         }
     }
 
     [Fact]
     public async Task Deletes_the_search_when_the_start_fails_after_the_request_may_have_reached_slskd()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -507,7 +520,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task Deletes_the_search_and_then_releases_the_slot_when_a_poll_fails()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);
@@ -527,7 +540,7 @@ public class SlskdSearchRunnerTests
     [Fact]
     public async Task The_wall_clock_also_bounds_a_poll_that_never_answers()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var api = Substitute.For<ISlskdSearchApi>();
         var budget = new RecordingBudget();
         using var provider = Provider(api);

@@ -7,6 +7,7 @@ using Wondarr.Core.Metadata.Deezer;
 using Wondarr.Core.Metadata.Http;
 using Wondarr.Core.Metadata.ITunes;
 using Wondarr.Core.Metadata.MusicBrainz;
+using Wondarr.Testing;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,9 @@ public sealed class MetadataResilienceTests
 
     private static readonly DateTimeOffset Start = new(2026, 10, 13, 12, 0, 0, TimeSpan.Zero);
 
+    // The MusicBrainz client's per-attempt limit (MetadataServiceCollectionExtensions.AttemptTimeout).
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(30);
+
     [Theory]
     [InlineData("IMusicBrainzClient")]
     [InlineData("ICoverArtArchiveClient")]
@@ -48,7 +52,7 @@ public sealed class MetadataResilienceTests
     [Fact]
     public async Task A_503_with_retry_after_180_is_waited_out_and_the_retry_succeeds()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var stub = new ScriptedByCount(
             _ => Throttled(TimeSpan.FromSeconds(180)),
             _ => MusicBrainzFixtures.Json(MusicBrainzFixtures.Read("recording-bohemian-rhapsody.json")));
@@ -67,7 +71,7 @@ public sealed class MetadataResilienceTests
     [Fact]
     public async Task A_retry_after_beyond_the_cap_is_clamped_not_obeyed_for_ever()
     {
-        var time = new FakeTimeProvider(Start);
+        var time = new TrackingTimeProvider(Start);
         var stub = new ScriptedByCount(
             _ => Throttled(TimeSpan.FromHours(2)),
             _ => MusicBrainzFixtures.Json(MusicBrainzFixtures.Read("recording-bohemian-rhapsody.json")));
@@ -238,11 +242,13 @@ public sealed class MetadataResilienceTests
     }
 
     /// <summary>
-    /// Moves the fake clock a second at a time, with the pipeline's threads given a turn in between,
-    /// until the call finishes. A real-time guard turns a clock the pipeline ignores into a failure
-    /// instead of a hang.
+    /// Moves the fake clock until the call finishes, but only while the pipeline waits on it, and only as far as
+    /// the wait it armed: a clock moved a fixed step per yield runs on past the delays these tests measure while
+    /// the pipeline's continuation is still queued on a loaded thread pool. The per-attempt timeout is skipped:
+    /// it only guards a request in flight, and reaching it would cancel that request. A real-time guard turns a
+    /// pipeline that never arms a wait on the injected clock into a failure instead of a hang.
     /// </summary>
-    private static async Task DriveAsync(FakeTimeProvider time, Task pending)
+    private static async Task DriveAsync(TrackingTimeProvider time, Task pending)
     {
         var guard = Stopwatch.StartNew();
 
@@ -250,7 +256,11 @@ public sealed class MetadataResilienceTests
         {
             guard.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(60), "the pipeline must run on the injected clock");
 
-            time.Advance(TimeSpan.FromSeconds(1));
+            if (time.UntilNextTimer(armed => armed == AttemptTimeout) is { } wait)
+            {
+                time.Advance(wait);
+            }
+
             await Task.Yield();
         }
     }
