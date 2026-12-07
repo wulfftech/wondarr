@@ -108,6 +108,10 @@ public static class ServiceCollectionExtensions
         // again: indexers cap NZB downloads per day. Process-wide, so every search and grab shares it.
         services.AddSingleton(provider => new NzbCache(provider.GetRequiredService<TimeProvider>()));
 
+        // The file lists of the .torrent files a search downloaded, so a repeat search does not download
+        // them again (Prowlarr logs each download as a grab). Process-wide; memory only.
+        services.AddSingleton(provider => new TorrentListingCache(provider.GetRequiredService<TimeProvider>()));
+
         // Which indexers refused NZB downloads and until when, so a later search does not try again.
         // Process-wide for the same reason; memory only, so a restart forgets.
         services.AddSingleton(provider => new NzbCooldowns(provider.GetRequiredService<TimeProvider>()));
@@ -142,7 +146,8 @@ public static class ServiceCollectionExtensions
             nzbCache: provider.GetRequiredService<NzbCache>(),
             secrets: provider.GetRequiredService<ISecretRegistry>(),
             search: provider.GetService<IOptionsMonitor<SearchOptions>>(),
-            nzbCooldowns: provider.GetRequiredService<NzbCooldowns>());
+            nzbCooldowns: provider.GetRequiredService<NzbCooldowns>(),
+            torrentListings: provider.GetRequiredService<TorrentListingCache>());
 
     /// <summary>
     /// The retry of the named indexer client. Indexers, Prowlarr included, answer 502/503 when an upstream

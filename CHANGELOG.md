@@ -4,6 +4,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **A repeat search no longer downloads a torrent's `.torrent` again.** Wondarr keeps the file list of each `.torrent` it read for 24 hours, so searching the same song every few hours stops showing up as hundreds of grabs in Prowlarr and counting against your tracker account.
+
 ## [0.1.19] — 2026-12-07
 
 Two new features, **Discover** and **music videos**, artist posters and columns on the Library page, Wondarr refusing to fill an unmounted share, and a Prowlarr row that keeps the answers of its good indexers when one is slow. Update by pulling `:0.1` (or `:0.1.19`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
