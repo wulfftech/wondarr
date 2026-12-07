@@ -62,7 +62,7 @@ public static class ArtistEvidence
     /// <c>Artistes divers</c>.
     /// </summary>
     private static readonly Regex PlaceholderArtistRegex = new(
-        @"^(?:various(?: artists?)?|v a|va|varios(?: artistas)?|verschiedene(?: interpreten| kunstler)?|artistes? divers|divers)(?: [a-z0-9]{1,2})?$",
+        @"^(?:various(?: artists?)?|v a|va|varios(?: artistas)?|verschiedene(?: interpreten| kunstler)?|artistes? divers)(?: [a-z0-9]{1,2})?$",
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
