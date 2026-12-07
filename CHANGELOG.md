@@ -4,13 +4,17 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.20] — 2026-12-07
+
+Fewer failed Soulseek downloads in the queue, much less traffic to your indexers, and compilation files tagged "Various Artists" no longer refused. Update by pulling `:0.1` (or `:0.1.20`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.19:** no database migration and nothing to change.
+
 ### Fixed
-- A "Various Artists" artist tag (also "Various Artists - B", "VA", "Varios Artistas" and the like) is no longer taken as another artist: the check falls through to the album artist and the file name, which may now separate artist and title with a spaced underscore (`THE SADDLE CLUB _ WONDERLAND`).
+- **A "Various Artists" artist tag no longer counts as another artist.** A "Various Artists" artist tag (also "Various Artists - B", "VA", "Varios Artistas" and the like) is no longer taken as another artist: the check falls through to the album artist and the file name, which may now separate artist and title with a spaced underscore (`THE SADDLE CLUB _ WONDERLAND`).
 - **A repeat search no longer downloads a torrent's `.torrent` again.** Wondarr keeps the file list of each `.torrent` it read for 24 hours, so searching the same song every few hours stops showing up as hundreds of grabs in Prowlarr and counting against your tracker account.
 - The docs favicon and the web app now use the orange lightning-bolt icon as an SVG.
 - A failed download of a pushed release now reports the link's status code and reason, never its query.
-- The Deezer and MusicBrainz clients measure an HTTP-date `Retry-After` from the injected clock.
-- The indexer docs say that grabs honour the NZB cool-down as searches do.
 - **A Soulseek peer that slskd cannot reach is skipped, not recorded as a failed download.** When slskd could not find the peer's address (offline or unreachable) it answered the enqueue with a 500, and Wondarr logged a failed download that never started. The grab now leaves no failed item, the file is not blocklisted, the peer's record notes that it was not there, and the search moves on to its next candidate.
 
 ## [0.1.19] — 2026-12-07
