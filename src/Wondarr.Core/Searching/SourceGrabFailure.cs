@@ -15,6 +15,13 @@ public interface ISourceGrabFailure
     /// </summary>
     bool BlocklistCandidate { get; }
 
+    /// <summary>
+    /// True: nothing was started — the source could not reach the peer or host that holds the file — so
+    /// the grab leaves no queue item and no failure behind, the candidate is not blocklisted, and the run
+    /// moves on to its next candidate. Only meaningful together with <see cref="BlocklistCandidate"/> false.
+    /// </summary>
+    bool NeverStarted => false;
+
     /// <summary>The classified reason, recorded on the blocklist row or the failed item.</summary>
     string Message { get; }
 }

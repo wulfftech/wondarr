@@ -92,6 +92,57 @@ public class BotCheckBackoffTests
         blocked[0].BlocklistKey.Should().Be("youtube:abc123");
         blocked[0].Reason.Should().Contain("not made this video available");
     }
+
+    [Fact]
+    public async Task An_unreachable_peer_leaves_no_failed_item_no_blocklist_row_and_the_run_moves_on()
+    {
+        await using var host = await BackoffTestHost.CreateAsync();
+        var songId = await host.SeedSongAsync();
+
+        // The first candidate's peer cannot be reached: nothing started.
+        host.Provider.GrabFailure = new StubGrabFailure(
+            "youtube:abc123",
+            blocklistCandidate: false,
+            "slskd could not reach the peer (500): The wait timed out after 5000 milliseconds")
+        {
+            NeverStarted = true,
+        };
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+        result.Outcome.Should().Be(SearchOutcome.Grabbed, "the run goes straight on to the next candidate");
+        host.Provider.Grabs.Should().HaveCount(2);
+
+        var items = await host.Context.QueueItems.AsNoTracking().ToListAsync(Token);
+        items.Should().ContainSingle("the unreachable peer's grab never started, so it leaves no queue item")
+            .Which.State.Should().NotBe(QueueItemState.Failed);
+
+        (await host.Context.Blocklist.AsNoTracking().ToListAsync(Token))
+            .Should().BeEmpty("the peer may be back later");
+
+        var grabbed = await host.Context.History.AsNoTracking()
+            .Where(entry => entry.EventType == HistoryEventType.Grabbed)
+            .ToListAsync(Token);
+        grabbed.Should().ContainSingle("only the grab that started is announced");
+    }
+
+    [Fact]
+    public async Task Unreachable_peers_spend_none_of_the_attempt_budget()
+    {
+        await using var host = await BackoffTestHost.CreateAsync();
+        var songId = await host.SeedSongAsync();
+
+        // The first four grabs reach nobody (the default budget is four); the fifth one does.
+        host.Provider.UnreachableCandidates = 4;
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+        result.Outcome.Should().Be(SearchOutcome.Grabbed);
+        host.Provider.Grabs.Should().HaveCount(5);
+
+        var items = await host.Context.QueueItems.AsNoTracking().ToListAsync(Token);
+        items.Should().ContainSingle().Which.State.Should().NotBe(QueueItemState.Failed);
+    }
 }
 
 /// <summary>
@@ -178,6 +229,9 @@ internal sealed class BackoffFakeProvider : ISourceProvider
 
     public StubGrabFailure? GrabFailure { get; set; }
 
+    /// <summary>How many of the first grabs fail as unreachable; that many extra candidates are offered too.</summary>
+    public int UnreachableCandidates { get; set; }
+
     public string SourceType => SourceTypes.YouTube;
 
     public Task<(bool Available, string? Reason)> GetAvailabilityAsync(CancellationToken cancellationToken) =>
@@ -189,12 +243,26 @@ internal sealed class BackoffFakeProvider : ISourceProvider
         var first = YouTubeCandidate("youtube:abc123", "abc123");
         var second = YouTubeCandidate("youtube:def456", "def456");
 
-        return Task.FromResult(new SourceSearchResult([first, second], ["aphex twin alpha"]));
+        // Extra candidates for the grabs that fail as "never started"; which one is tried first does not matter.
+        List<Candidate> candidates =
+        [
+            first,
+            second,
+            .. Enumerable.Range(0, UnreachableCandidates).Select(index => YouTubeCandidate($"youtube:extra{index}", $"extra{index}")),
+        ];
+
+        return Task.FromResult(new SourceSearchResult(candidates, ["aphex twin alpha"]));
     }
 
     public Task<GrabHandle> GrabAsync(Candidate candidate, string destination, CancellationToken cancellationToken)
     {
         Grabs.Add(new GrabbedCandidate(candidate, destination));
+
+        if (Grabs.Count <= UnreachableCandidates)
+        {
+            // The first grabs reach nobody: whichever candidates the run ranks first.
+            throw new StubGrabFailure(candidate.BlocklistKey, blocklistCandidate: false, "peer unreachable") { NeverStarted = true };
+        }
 
         if (GrabFailure is { } failure && candidate.BlocklistKey == failure.Key)
         {
@@ -254,4 +322,7 @@ internal sealed class StubGrabFailure : Exception, ISourceGrabFailure
 
     /// <summary>Whether the candidate itself is dead.</summary>
     public bool BlocklistCandidate { get; }
+
+    /// <summary>Whether nothing was started (the peer could not be reached).</summary>
+    public bool NeverStarted { get; init; }
 }

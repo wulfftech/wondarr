@@ -1121,6 +1121,14 @@ public sealed partial class SongSearchService : ISongSearchService
                 // The failed candidate is marked grabbed, so the loop moves on to the next best one.
                 LogGrabFailed(_logger, candidate.Id, exception.Message);
 
+                if (exception.InnerException is ISourceGrabFailure { NeverStarted: true })
+                {
+                    // The peer could not be reached, so nothing was started: no failed item, no blocklist
+                    // row, and the next candidate may be somebody who is online.
+                    // It spends none of the attempt budget: the candidate list bounds the loop.
+                    continue;
+                }
+
                 if (exception.InnerException is ISourceGrabFailure { BlocklistCandidate: false })
                 {
                     // The source's own bad moment — a bot check, a rate limit, a missing tool: the
@@ -1281,6 +1289,32 @@ public sealed partial class SongSearchService : ISongSearchService
 
             throw;
         }
+        catch (Exception exception) when (exception is ISourceGrabFailure { NeverStarted: true })
+        {
+            // Nothing started: the item is dropped rather than failed, so the queue and the notifications
+            // never hear of a download that did not happen. The peer's record notes that it was not there.
+            await DiscardItemAsync(item, record).ConfigureAwait(false);
+
+            if (record.Provider is { Length: > 0 } peer && record.SourceType == SourceTypes.Soulseek)
+            {
+                try
+                {
+                    await _users.RecordFailureAsync(peer, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception writeFailure)
+                {
+                    LogPeerFailureWriteFailed(_logger, record.Id, writeFailure);
+                }
+            }
+
+            throw new GrabFailedException(
+                string.Concat("Grabbing '", record.DisplayName, "' from ", record.SourceType, " failed: ", exception.Message),
+                exception);
+        }
         catch (Exception exception)
         {
             await FailItemAsync(item, record, exception.Message).ConfigureAwait(false);
@@ -1419,6 +1453,26 @@ public sealed partial class SongSearchService : ISongSearchService
             }
 
             LogBundleFailed(_logger, song.Song.Id, grabbed.SongId, exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// Removes a queue item whose grab never started, and marks its candidate tried so the same run does
+    /// not offer it again. Never throws.
+    /// </summary>
+    private async Task DiscardItemAsync(QueueItem item, CandidateRecord record)
+    {
+        record.Grabbed = true;
+        ClearLinks(record);
+        _database.QueueItems.Remove(item);
+
+        try
+        {
+            await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            LogFailWriteFailed(_logger, item.Id, exception);
         }
     }
 
@@ -1910,6 +1964,9 @@ public sealed partial class SongSearchService : ISongSearchService
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Queue item {QueueItemId} could not be marked failed; the poll will correct it")]
     private static partial void LogFailWriteFailed(ILogger logger, long queueItemId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The unreachable peer of candidate {CandidateId} could not be noted in its reputation")]
+    private static partial void LogPeerFailureWriteFailed(ILogger logger, long candidateId, Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Error,
