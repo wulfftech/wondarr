@@ -1125,14 +1125,7 @@ public sealed partial class SongSearchService : ISongSearchService
                 {
                     // The peer could not be reached, so nothing was started: no failed item, no blocklist
                     // row, and the next candidate may be somebody who is online.
-                    failures++;
-
-                    if (failures >= budget)
-                    {
-                        LogBudgetSpent(_logger, searchRunId, attempt, failures);
-                        break;
-                    }
-
+                    // It spends none of the attempt budget: the candidate list bounds the loop.
                     continue;
                 }
 
@@ -1304,7 +1297,18 @@ public sealed partial class SongSearchService : ISongSearchService
 
             if (record.Provider is { Length: > 0 } peer && record.SourceType == SourceTypes.Soulseek)
             {
-                await _users.RecordFailureAsync(peer, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await _users.RecordFailureAsync(peer, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception writeFailure)
+                {
+                    LogPeerFailureWriteFailed(_logger, record.Id, writeFailure);
+                }
             }
 
             throw new GrabFailedException(
@@ -1960,6 +1964,9 @@ public sealed partial class SongSearchService : ISongSearchService
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Queue item {QueueItemId} could not be marked failed; the poll will correct it")]
     private static partial void LogFailWriteFailed(ILogger logger, long queueItemId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The unreachable peer of candidate {CandidateId} could not be noted in its reputation")]
+    private static partial void LogPeerFailureWriteFailed(ILogger logger, long candidateId, Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Error,

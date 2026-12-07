@@ -125,6 +125,25 @@ public class BotCheckBackoffTests
             .ToListAsync(Token);
         grabbed.Should().ContainSingle("only the grab that started is announced");
     }
+
+    [Fact]
+    public async Task Unreachable_peers_spend_none_of_the_attempt_budget()
+    {
+        await using var host = await BackoffTestHost.CreateAsync();
+        var songId = await host.SeedSongAsync();
+
+        // Four unreachable peers ranked first (the default budget is four), then a reachable one.
+        host.Provider.UnreachableCandidates = 4;
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+        result.Outcome.Should().Be(SearchOutcome.Grabbed);
+        host.Provider.Grabs.Should().HaveCount(5);
+        host.Provider.Grabs[^1].Candidate.BlocklistKey.Should().Be("youtube:abc123");
+
+        var items = await host.Context.QueueItems.AsNoTracking().ToListAsync(Token);
+        items.Should().ContainSingle().Which.State.Should().NotBe(QueueItemState.Failed);
+    }
 }
 
 /// <summary>
@@ -211,6 +230,9 @@ internal sealed class BackoffFakeProvider : ISourceProvider
 
     public StubGrabFailure? GrabFailure { get; set; }
 
+    /// <summary>How many unreachable candidates are ranked ahead of the two ordinary ones.</summary>
+    public int UnreachableCandidates { get; set; }
+
     public string SourceType => SourceTypes.YouTube;
 
     public Task<(bool Available, string? Reason)> GetAvailabilityAsync(CancellationToken cancellationToken) =>
@@ -222,12 +244,25 @@ internal sealed class BackoffFakeProvider : ISourceProvider
         var first = YouTubeCandidate("youtube:abc123", "abc123");
         var second = YouTubeCandidate("youtube:def456", "def456");
 
-        return Task.FromResult(new SourceSearchResult([first, second], ["aphex twin alpha"]));
+        // Unreachable peers come first in the list; their grabs always fail as "never started".
+        List<Candidate> candidates =
+        [
+            .. Enumerable.Range(0, UnreachableCandidates).Select(index => YouTubeCandidate($"youtube:down{index}", $"down{index}")),
+            first,
+            second,
+        ];
+
+        return Task.FromResult(new SourceSearchResult(candidates, ["aphex twin alpha"]));
     }
 
     public Task<GrabHandle> GrabAsync(Candidate candidate, string destination, CancellationToken cancellationToken)
     {
         Grabs.Add(new GrabbedCandidate(candidate, destination));
+
+        if (candidate.BlocklistKey.StartsWith("youtube:down", StringComparison.Ordinal))
+        {
+            throw new StubGrabFailure(candidate.BlocklistKey, blocklistCandidate: false, "peer unreachable") { NeverStarted = true };
+        }
 
         if (GrabFailure is { } failure && candidate.BlocklistKey == failure.Key)
         {

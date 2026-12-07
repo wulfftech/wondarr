@@ -144,7 +144,7 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
         {
             var reason = await ReadTextAsync(response, cancellationToken).ConfigureAwait(false);
 
-            if (IsUnreachable(reason))
+            if (IsUnreachable(response.StatusCode, reason))
             {
                 throw new SlskdPeerUnreachableException(response.StatusCode, reason!);
             }
@@ -317,13 +317,23 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
             : body[..SlskdEnqueueException.MaxQuotedMessageLength];
     }
 
-    private static bool IsUnreachable(string? reason) =>
+    /// <summary>
+    /// A 500 is the peer's absence only when slskd's text is the address-lookup timeout; a 404 only when it
+    /// is the user-offline answer. Anything else (a locked database that "timed out") stays an ordinary failure.
+    /// </summary>
+    private static bool IsUnreachable(HttpStatusCode status, string? reason) =>
         reason is not null
-        && (reason.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-            || reason.Contains("TimeoutException", StringComparison.OrdinalIgnoreCase)
-            || reason.Contains("GetUserEndPoint", StringComparison.OrdinalIgnoreCase)
-            || reason.Contains("offline", StringComparison.OrdinalIgnoreCase)
-            || reason.Contains("not online", StringComparison.OrdinalIgnoreCase));
+        && status switch
+        {
+            HttpStatusCode.InternalServerError =>
+                reason.Contains("GetUserEndPoint", StringComparison.OrdinalIgnoreCase)
+                || reason.Contains("TimeoutException", StringComparison.OrdinalIgnoreCase)
+                || reason.Contains("The wait timed out", StringComparison.OrdinalIgnoreCase),
+            HttpStatusCode.NotFound =>
+                reason.Contains("offline", StringComparison.OrdinalIgnoreCase)
+                || reason.Contains("not online", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
 
     private static string TransferPath(string username, Guid id) =>
         $"{DownloadsPath}/{Uri.EscapeDataString(username)}/{id:D}";

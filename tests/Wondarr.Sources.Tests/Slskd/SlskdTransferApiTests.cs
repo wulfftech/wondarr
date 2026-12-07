@@ -143,6 +143,19 @@ public class SlskdTransferApiTests
         ((ISourceGrabFailure)thrown).NeverStarted.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "SQLite Error 5: 'database is locked'. The operation timed out")]
+    [InlineData(HttpStatusCode.NotFound, "Transfer batch not found")]
+    public async Task Keeps_an_unrelated_500_or_404_as_an_ordinary_failure(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler(status, body);
+
+        var act = () => Api(handler).EnqueueAsync(Request(), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.Should().NotBeOfType<SlskdPeerUnreachableException>();
+    }
+
     [Fact]
     public async Task Keeps_any_other_500_as_an_ordinary_failure()
     {
