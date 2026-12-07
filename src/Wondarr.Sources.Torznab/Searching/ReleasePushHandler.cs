@@ -34,6 +34,7 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
     private readonly TimeProvider _time;
     private readonly ILogger<ReleasePushHandler> _logger;
     private readonly NzbCache _nzbCache;
+    private readonly Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?> _build;
 
     /// <summary>Initialises a new instance of the <see cref="ReleasePushHandler"/> class.</summary>
     /// <param name="wanted">The wanted lists a push is matched against.</param>
@@ -47,6 +48,10 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
     /// Keeps the NZB read for the file list so the grab that follows does not download it again; the
     /// host shares one with the searches. A private one when null.
     /// </param>
+    /// <param name="buildCandidate">
+    /// Matches a container's files to a song; <see cref="ContainerCandidates.Build"/> when null. A seam
+    /// for tests that need the matching to fail.
+    /// </param>
     public ReleasePushHandler(
         IWantedService wanted,
         ISongSearchService search,
@@ -55,7 +60,8 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
         IIndexerClientFactory indexers,
         TimeProvider time,
         ILogger<ReleasePushHandler> logger,
-        NzbCache? nzbCache = null)
+        NzbCache? nzbCache = null,
+        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(wanted);
         ArgumentNullException.ThrowIfNull(search);
@@ -73,6 +79,7 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
         _time = time;
         _logger = logger;
         _nzbCache = nzbCache ?? new NzbCache(time);
+        _build = buildCandidate ?? ContainerCandidates.Build;
     }
 
     /// <inheritdoc />
@@ -128,12 +135,11 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
                 return Rejected(null, $"No wanted song matches '{release.Title}' (its file list is not known before the grab)");
             }
 
-            songs = [.. byArtist.Where(match => ContainerCandidates.Build(
+            songs = [.. byArtist.Where(match => TryBuild(
                     known,
                     listing,
                     new ContainerMatchRequest(match.Song.Title, VersionFlagNames.FromNames(match.Song.VersionFlags), null, match.Song.DurationMs, 1, SongArtist: match.Song.ArtistCredit, SongAlbum: SongAlbumNames.Of(match.Song.AlbumContext)),
-                    release.Title,
-                    _time.GetUtcNow()) is not null)];
+                    release.Title) is not null)];
 
             if (songs.Count == 0)
             {
@@ -158,7 +164,7 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
             }
 
             var wanted = new ContainerMatchRequest(song.Title, VersionFlagNames.FromNames(song.VersionFlags), trackNo, song.DurationMs, 1, SongArtist: song.ArtistCredit, SongAlbum: SongAlbumNames.Of(song.AlbumContext));
-            var candidate = ContainerCandidates.Build(known, listing, wanted, release.Title, _time.GetUtcNow());
+            var candidate = TryBuild(known, listing, wanted, release.Title);
 
             if (candidate is null)
             {
@@ -340,12 +346,29 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
         return artist.Length == 0 || name.Length == 0 ? null : (artist, name);
     }
 
+    /// <summary>The song's candidate from the container; a file name whose matching times out is no match.</summary>
+    private Candidate? TryBuild(DownloadProtocol protocol, ContainerListing listing, ContainerMatchRequest wanted, string query)
+    {
+        try
+        {
+            return _build(protocol, listing, wanted, query, _time.GetUtcNow());
+        }
+        catch (RegexMatchTimeoutException exception)
+        {
+            LogMatchTimedOut(_logger, query, exception);
+            return null;
+        }
+    }
+
     private static ReleasePushOutcome Rejected(Song? song, params string[] rejections) =>
         new(false, rejections, song?.Id, song?.Title);
 
     /// <summary>Release-name decorations: <c>[FLAC]</c>, <c>(320)</c>, <c>{WEB}</c>.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"[\[\(\{][^\]\)\}]*[\]\)\}]")]
     private static partial System.Text.RegularExpressions.Regex Bracketed();
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Release push '{Title}': matching a file name timed out; the song counts as not in the release")]
+    private static partial void LogMatchTimedOut(ILogger logger, string title, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Release push '{Title}' ({Protocol}): {Songs} wanted song(s) matched, {Grabbed} grabbed")]
     private static partial void LogPushed(ILogger logger, string title, DownloadProtocol protocol, int songs, int grabbed);

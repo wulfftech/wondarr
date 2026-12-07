@@ -489,7 +489,8 @@ public sealed partial class IndexerSourceProviderTests
         ISecretRegistry? secrets = null,
         TimeProvider? time = null,
         NzbCooldowns? cooldowns = null,
-        ILogger<IndexerSourceProvider>? logger = null)
+        ILogger<IndexerSourceProvider>? logger = null,
+        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null)
     {
         rows = new Rows(
             [.. Enumerable.Range(1, indexerCount).Select(id => new Indexer
@@ -522,7 +523,8 @@ public sealed partial class IndexerSourceProviderTests
             budget,
             nzbCache,
             secrets,
-            nzbCooldowns: cooldowns);
+            nzbCooldowns: cooldowns,
+            buildCandidate: buildCandidate);
     }
 
     private static IndexerRelease Release(

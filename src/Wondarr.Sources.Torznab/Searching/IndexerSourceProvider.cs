@@ -65,6 +65,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
     private readonly NzbCooldowns _nzbCooldowns;
     private readonly ISecretRegistry? _secrets;
     private readonly IOptionsMonitor<SearchOptions>? _search;
+    private readonly Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?> _build;
 
     /// <summary>Initialises a new instance of the <see cref="IndexerSourceProvider"/> class.</summary>
     /// <param name="protocol">Torrents (Torznab) or usenet (Newznab).</param>
@@ -96,6 +97,10 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
     /// Remembers which indexers refused NZB downloads and until when, across searches; the host shares one
     /// across the sources. A private one when null.
     /// </param>
+    /// <param name="buildCandidate">
+    /// Matches a container's files to the song; <see cref="ContainerCandidates.Build"/> when null. A seam
+    /// for tests that need the matching to fail.
+    /// </param>
     public IndexerSourceProvider(
         DownloadProtocol protocol,
         IServiceScopeFactory scopes,
@@ -110,7 +115,8 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         NzbCache? nzbCache = null,
         ISecretRegistry? secrets = null,
         IOptionsMonitor<SearchOptions>? search = null,
-        NzbCooldowns? nzbCooldowns = null)
+        NzbCooldowns? nzbCooldowns = null,
+        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(clients);
@@ -130,6 +136,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         _import = import;
         _time = time;
         _logger = logger;
+        _build = buildCandidate ?? ContainerCandidates.Build;
         _budget = budget ?? DefaultBudget;
         _nzbCache = nzbCache ?? new NzbCache(time);
         _nzbCooldowns = nzbCooldowns ?? new NzbCooldowns(time);
@@ -239,12 +246,24 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
 
             foreach (var container in containers)
             {
-                var candidate = ContainerCandidates.Build(
-                    _protocol,
-                    container,
-                    new ContainerMatchRequest(request.Title, request.VersionFlags, target.TrackNo, request.DurationMs, 1, SongArtist: request.ArtistCredit, SongAlbum: ContextAlbum(request), TargetAlbum: target.Album),
-                    text,
-                    _time.GetUtcNow());
+                Candidate? candidate;
+
+                try
+                {
+                    candidate = _build(
+                        _protocol,
+                        container,
+                        new ContainerMatchRequest(request.Title, request.VersionFlags, target.TrackNo, request.DurationMs, 1, SongArtist: request.ArtistCredit, SongAlbum: ContextAlbum(request), TargetAlbum: target.Album),
+                        text,
+                        _time.GetUtcNow());
+                }
+                catch (RegexMatchTimeoutException exception)
+                {
+                    // One pathological file name: this container is unreadable, the others still count.
+                    LogContainerMatchTimedOut(_logger, container.Release.IndexerName, container.Release.Title, exception);
+                    state.AddUnreadable();
+                    continue;
+                }
 
                 if (candidate is null)
                 {
@@ -541,6 +560,9 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A release from {Indexer} could not be read")]
     private static partial void LogContainerFailed(ILogger logger, string indexer, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Matching the files of '{Release}' from {Indexer} timed out; the release is skipped")]
+    private static partial void LogContainerMatchTimedOut(ILogger logger, string indexer, string release, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "MusicBrainz could not list the song's releases")]
     private static partial void LogMusicBrainzFailed(ILogger logger, Exception exception);
