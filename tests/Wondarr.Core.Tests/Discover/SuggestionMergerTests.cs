@@ -85,7 +85,7 @@ public sealed class SuggestionMergerTests
     }
 
     [Fact]
-    public void A_song_in_the_library_the_seed_and_a_dismissed_song_are_dropped()
+    public void The_seed_and_dismissed_songs_are_dropped_and_library_songs_are_flagged_with_their_id()
     {
         var merged = SuggestionMerger.Merge(
         [
@@ -104,10 +104,10 @@ public sealed class SuggestionMergerTests
 
         List<LibraryRow> library =
         [
-            new(Mbid, null, [], "Something Else", "Someone", "Someone"),
-            new(null, null, [], "owned by name", "Artist Two", "Artist Two"),
-            new(null, 7, [], "Elsewhere", "Nobody", "Nobody"),
-            new(null, null, ["USABC1234567"], "Elsewhere Again", "Nobody Else", "Nobody Else"),
+            new(Mbid, null, [], "Something Else", "Someone", "Someone", 11),
+            new(null, null, [], "owned by name", "Artist Two", "Artist Two", 12),
+            new(null, 7, [], "Elsewhere", "Nobody", "Nobody", 13),
+            new(null, null, ["USABC1234567"], "Elsewhere Again", "Nobody Else", "Nobody Else", 14),
         ];
 
         RecommendationSeed[] seeds = [new(1, "The Seed", "Seed Artist", null, null)];
@@ -120,7 +120,12 @@ public sealed class SuggestionMergerTests
 
         var kept = SuggestionMerger.Filter(merged, library, seeds, dismissals, maxPerArtist: 3);
 
-        kept.Select(item => item.Title).Should().Equal("Keeper");
+        kept.Select(item => (item.Title, item.InLibrary, item.SongId)).Should().Equal(
+            ("Owned By Mbid", true, (long?)11),
+            ("Owned By Name", true, (long?)12),
+            ("Owned By Deezer", true, (long?)13),
+            ("Owned By Isrc", true, (long?)14),
+            ("Keeper", false, (long?)null));
     }
 
     [Fact]
@@ -141,6 +146,26 @@ public sealed class SuggestionMergerTests
         var kept = SuggestionMerger.Filter(merged, [], [], [], maxPerArtist: 3);
 
         kept.Select(item => item.Title).Should().Equal("A1", "A2", "Other", "A3");
+    }
+
+    [Fact]
+    public void A_library_song_does_not_use_up_its_artists_cap()
+    {
+        var merged = SuggestionMerger.Merge(
+        [
+            Run(
+                "listenbrainz",
+                1.0,
+                new RecommendationCandidate("Owned", "Same Artist"),
+                new RecommendationCandidate("N1", "Same Artist"),
+                new RecommendationCandidate("N2", "Same Artist")),
+        ]);
+
+        List<LibraryRow> library = [new(null, null, [], "Owned", "Same Artist", "Same Artist", 5)];
+
+        var kept = SuggestionMerger.Filter(merged, library, [], [], maxPerArtist: 2);
+
+        kept.Select(item => item.Title).Should().Equal("Owned", "N1", "N2");
     }
 
     [Fact]
@@ -195,7 +220,8 @@ public sealed class SuggestionMergerTests
         var byMbid = SuggestionMerger.Merge([Run("a", 1.0, new RecommendationCandidate("???", "Same Artist", MbRecordingId: Mbid))]);
         List<LibraryRow> owned = [new(Mbid, null, [], "Anything", "Anybody", "Anybody")];
 
-        SuggestionMerger.Filter(byMbid, owned, [], [], maxPerArtist: 5).Should().BeEmpty("an MBID still matches");
+        SuggestionMerger.Filter(byMbid, owned, [], [], maxPerArtist: 5).Should().ContainSingle()
+            .Which.InLibrary.Should().BeTrue("an MBID still matches");
     }
 
     private static SourceRun Run(string name, double weight, params RecommendationCandidate[] candidates) =>

@@ -9,6 +9,7 @@ using Wondarr.Core.Discover;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Metadata.LastFm;
 using Wondarr.Core.Metadata.ListenBrainz;
+using Wondarr.Core.Paging;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Tests.Lyrics;
 using Wondarr.Core.Tests.Media;
@@ -28,11 +29,11 @@ public sealed class DiscoverServiceTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public async Task The_same_recording_from_two_sources_is_one_suggestion_and_the_library_seed_and_dismissed_are_left_out()
+    public async Task The_same_recording_from_two_sources_is_one_suggestion_and_the_seed_and_dismissed_are_left_out_and_the_library_is_flagged()
     {
         await using var context = await OpenAsync();
         var seed = await AddSongAsync(context, "Angel", "Massive Attack", mbid: "11111111-1111-1111-1111-111111111111");
-        await AddSongAsync(context, "Owned Already", "Portishead", mbid: "22222222-2222-2222-2222-222222222222");
+        var owned = await AddSongAsync(context, "Owned Already", "Portishead", mbid: "22222222-2222-2222-2222-222222222222");
 
         var listenBrainz = new ScriptedSource("listenbrainz", 1.0, _ => Answer(
             new RecommendationCandidate("Teardrop", "Massive Attack", "Mezzanine", TeardropMbid),
@@ -53,7 +54,12 @@ public sealed class DiscoverServiceTests : IDisposable
         result.Should().NotBeNull();
         result!.Mode.Should().Be("radio");
         result.MixSeed.Should().BeNull();
-        result.Suggestions.Select(item => item.Title).Should().Equal("Teardrop", "Glory Box");
+        result.Suggestions.Select(item => item.Title).Should().Equal("Teardrop", "Glory Box", "Owned Already");
+
+        result.Suggestions[2].InLibrary.Should().BeTrue();
+        result.Suggestions[2].SongId.Should().Be(owned.Id);
+        result.Suggestions[0].InLibrary.Should().BeFalse();
+        result.Suggestions[0].SongId.Should().BeNull();
 
         var teardrop = result.Suggestions[0];
         teardrop.Sources.Should().Equal("listenbrainz", "lastfm");
@@ -64,6 +70,114 @@ public sealed class DiscoverServiceTests : IDisposable
         result.Sources.Select(source => (source.Name, source.Status)).Should().Equal(
             ("listenbrainz", "answered"),
             ("lastfm", "answered"));
+    }
+
+    [Fact]
+    public async Task A_suggestion_with_no_mbid_matches_a_library_song_by_artist_and_title()
+    {
+        await using var context = await OpenAsync();
+        var seed = await AddSongAsync(context, "Seed", "Seed Artist");
+        var owned = await AddSongAsync(context, "Glory Box", "Portishead");
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer(
+            new RecommendationCandidate("glory box", "The Portishead"),
+            new RecommendationCandidate("Roads", "Portishead")));
+
+        var result = await Service(context, source).GetRadioAsync(seed.Id, 50, CancellationToken.None);
+
+        result!.Suggestions.Select(item => (item.Title, item.InLibrary, item.SongId)).Should().Equal(
+            ("Roads", false, (long?)null),
+            ("glory box", true, (long?)owned.Id));
+    }
+
+    [Fact]
+    public async Task The_seed_is_never_suggested_back_even_when_only_its_isrc_matches()
+    {
+        await using var context = await OpenAsync();
+        var seed = await AddSongAsync(context, "Seed Song", "Seed Artist");
+        seed.Isrcs = ["USABC1234567"];
+        await context.SaveChangesAsync();
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer(
+            new RecommendationCandidate("Seed Song (Remastered)", "Somebody Else", Isrc: "usabc1234567"),
+            new RecommendationCandidate("Other", "Another Artist")));
+
+        var result = await Service(context, source).GetRadioAsync(seed.Id, 50, CancellationToken.None);
+
+        result!.Suggestions.Select(item => item.Title).Should().Equal("Other");
+    }
+
+    [Fact]
+    public async Task New_songs_come_first_and_only_they_count_against_the_limit()
+    {
+        await using var context = await OpenAsync();
+        var seed = await AddSongAsync(context, "Seed", "Seed Artist");
+
+        var candidates = new List<RecommendationCandidate>();
+        for (var index = 0; index < 6; index++)
+        {
+            await AddSongAsync(context, $"Owned {index}", $"Owner {index}");
+            candidates.Add(new RecommendationCandidate($"Owned {index}", $"Owner {index}"));
+        }
+
+        for (var index = 0; index < 4; index++)
+        {
+            candidates.Add(new RecommendationCandidate($"New {index}", $"Newcomer {index}"));
+        }
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer([.. candidates]));
+
+        var result = await Service(context, source).GetRadioAsync(seed.Id, 3, CancellationToken.None);
+
+        result!.TotalBeforeLimit.Should().Be(4, "only new songs are counted");
+        result.Suggestions.Take(3).Select(item => item.Title).Should().Equal("New 0", "New 1", "New 2");
+        result.Suggestions.Take(3).Should().OnlyContain(item => !item.InLibrary);
+        result.Suggestions.Skip(3).Should().OnlyContain(item => item.InLibrary);
+    }
+
+    [Fact]
+    public async Task The_seed_carries_its_cover_when_the_song_has_one_and_null_when_it_has_none()
+    {
+        await using var context = await OpenAsync();
+        var covered = await AddSongAsync(context, "Covered", "Artist One");
+        covered.AlbumContext!.CoverUrl = "https://coverartarchive.org/release/abc/front-250";
+        var bare = await AddSongAsync(context, "Bare", "Artist Two");
+        await context.SaveChangesAsync();
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer());
+        var service = Service(context, source);
+
+        var withCover = await service.GetRadioAsync(covered.Id, 50, CancellationToken.None);
+        var withoutCover = await service.GetRadioAsync(bare.Id, 50, CancellationToken.None);
+
+        withCover!.Seeds.Should().ContainSingle().Which.CoverUrl.Should().Be("https://coverartarchive.org/release/abc/front-250");
+        withoutCover!.Seeds.Should().ContainSingle().Which.CoverUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Dismissals_come_a_page_at_a_time_newest_first_with_the_total()
+    {
+        await using var context = await OpenAsync();
+        var service = Service(context, new ScriptedSource("listenbrainz", 1.0, _ => Answer()));
+
+        for (var index = 1; index <= 7; index++)
+        {
+            await service.DismissAsync(new DiscoverDismissalInput(null, $"Artist {index}", $"Title {index}"), CancellationToken.None);
+        }
+
+        var second = await service.ListDismissalsAsync(new PagingSpec(2, 3, null, descending: true), CancellationToken.None);
+
+        second.TotalRecords.Should().Be(7);
+        second.Records.Select(row => row.Title).Should().Equal("Title 4", "Title 3", "Title 2");
+
+        var last = await service.ListDismissalsAsync(new PagingSpec(3, 3, null, descending: true), CancellationToken.None);
+        last.Records.Select(row => row.Title).Should().Equal("Title 1");
+
+        var oldestFirst = await service.ListDismissalsAsync(new PagingSpec(1, 2, "date", descending: false), CancellationToken.None);
+        oldestFirst.Records.Select(row => row.Title).Should().Equal("Title 1", "Title 2");
+
+        var byArtist = await service.ListDismissalsAsync(new PagingSpec(1, 2, "artist", descending: false), CancellationToken.None);
+        byArtist.Records.Select(row => row.Artist).Should().Equal("Artist 1", "Artist 2");
     }
 
     [Fact]
@@ -280,7 +394,7 @@ public sealed class DiscoverServiceTests : IDisposable
         one.ArtistKey.Should().Be("massive attack");
         one.TitleKey.Should().Be("teardrop");
         two.Id.Should().Be(one.Id, "the same song is not dismissed twice");
-        (await service.ListDismissalsAsync(CancellationToken.None)).Should().ContainSingle();
+        (await service.ListDismissalsAsync(new PagingSpec(1, 20, null, descending: true), CancellationToken.None)).Records.Should().ContainSingle();
 
         var noArtist = () => service.DismissAsync(new DiscoverDismissalInput(null, " ", "Title"), CancellationToken.None);
         await noArtist.Should().ThrowAsync<DiscoverValidationException>();

@@ -32,11 +32,11 @@ A **radio** is seeded by one song. Start one from:
 
 Discover works with no keys at all. When a source is off or did not answer, a notice above the list says so. Suggestions from several sources are merged into one row, and each row shows which sources it came from.
 
-Suggestions you already have are dropped: every song Wondarr knows (including reference-library files it has identified), the seed itself, and anything you turned down. A reference file still waiting in **Match** is not known yet. A radio shows at most three songs per artist. Results are kept for six hours per seed. **Show more** raises the list from 50 up to 200 rows.
+The seed itself and anything you turned down are dropped. A song you already have stays in the list and reads **In library** instead of **Add**, with a link to it; Wondarr matches on the MusicBrainz, Deezer or ISRC id, else on artist and title, and counts every song it knows (including reference-library files it has identified, but not one still waiting in **Match**). Songs you already have do not count towards the limit of three songs per artist, which applies to the new ones. Results are kept for six hours per seed. **Show more** raises the list from 50 up to 200 rows.
 
 ## What you can do with a suggestion
 
-Each row shows the cover, title, artist, album and length.
+Each row shows the cover, title, artist, album and length. A radio's heading shows the seed song's cover.
 
 - **Preview** plays a short clip. Only one plays at a time. Wondarr looks the link up when you press the button and never stores it.
 - **Add** adds the song with the **Quality profile** and **Library** chosen above the list. If the suggestion carries a MusicBrainz or Deezer id it is added at once. If it carries neither, Wondarr searches for `Artist - Title` and you pick the right recording. The row then reads **Added**, with a link to the song.
@@ -47,4 +47,4 @@ Wondarr asks MusicBrainz nothing until you press **Add**, so browsing costs it n
 
 ## Not interested
 
-**Not interested (n)** at the top of the page opens the list of songs you turned down. **Undo** on a row lets that song come up again.
+**Not interested (n)** at the top of the page opens the list of songs you turned down, newest first, 20 to a page. **Undo** on a row lets that song come up again.

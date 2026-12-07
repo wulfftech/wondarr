@@ -23,7 +23,8 @@ public sealed record DiscoverResource(
 /// <param name="SongId">The song id.</param>
 /// <param name="Title">The title.</param>
 /// <param name="Artist">The main artist.</param>
-public sealed record DiscoverSeedResource(long SongId, string Title, string Artist);
+/// <param name="CoverUrl">The song's cover, the same one the library lists, or <see langword="null"/> when it has none.</param>
+public sealed record DiscoverSeedResource(long SongId, string Title, string Artist, string? CoverUrl);
 
 /// <summary>Whether one source contributed to a result.</summary>
 /// <param name="Name"><c>listenbrainz</c>, <c>lastfm</c> or <c>deezer</c>.</param>
@@ -41,6 +42,8 @@ public sealed record DiscoverSourceResource(string Name, string Status);
 /// <param name="DurationMs">The duration in milliseconds, or <see langword="null"/>.</param>
 /// <param name="Sources">The sources that suggested it.</param>
 /// <param name="Score">The summed, weighted rank score; higher is better.</param>
+/// <param name="InLibrary">Whether the library already holds this song; the page then offers the song instead of Add.</param>
+/// <param name="SongId">The library song it matches (by MBID, ISRC, Deezer id, or artist and title), or <see langword="null"/> when <paramref name="InLibrary"/> is false.</param>
 public sealed record DiscoverSuggestionResource(
     string Title,
     string Artist,
@@ -51,7 +54,9 @@ public sealed record DiscoverSuggestionResource(
     long? DeezerId,
     int? DurationMs,
     IReadOnlyList<string> Sources,
-    double Score);
+    double Score,
+    bool InLibrary,
+    long? SongId);
 
 /// <summary>A suggestion the user turned down.</summary>
 /// <param name="Id">The dismissal id; delete it to undo.</param>
@@ -90,7 +95,7 @@ internal static class DiscoverResourceExtensions
             result.MixSeed,
             result.Limit,
             result.TotalBeforeLimit,
-            [.. result.Seeds.Select(seed => new DiscoverSeedResource(seed.SongId, seed.Title, seed.Artist))],
+            [.. result.Seeds.Select(seed => new DiscoverSeedResource(seed.SongId, seed.Title, seed.Artist, seed.CoverUrl))],
             [.. result.Sources.Select(source => new DiscoverSourceResource(source.Name, source.Status))],
             [
                 .. result.Suggestions.Select(suggestion => new DiscoverSuggestionResource(
@@ -103,7 +108,9 @@ internal static class DiscoverResourceExtensions
                     suggestion.DeezerId,
                     suggestion.DurationMs,
                     suggestion.Sources,
-                    suggestion.Score)),
+                    suggestion.Score,
+                    suggestion.InLibrary,
+                    suggestion.SongId)),
             ]);
     }
 
