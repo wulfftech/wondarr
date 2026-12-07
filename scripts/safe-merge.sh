@@ -219,6 +219,56 @@ run_check() {
     scripts/remote-run.sh bash scripts/safe-merge.sh "${arguments[@]}"
 }
 
+# --- the image check ------------------------------------------------------------------------------
+# The test host has no Docker, so a branch that touches docker/ or .dockerignore has its image built on
+# GitHub (.github/workflows/image-check.yml): the branch tip is pushed to a temporary image-check/<branch>
+# branch, the workflow is dispatched on it and watched, and the temporary branch is deleted again. Only that
+# workflow runs on such a branch (CI runs on main and pull requests). SAFE_MERGE_SKIP_IMAGE_CHECK=1 skips it.
+image_check_needed() {
+    ! git diff --quiet "HEAD...$1" -- docker/ .dockerignore
+}
+
+image_check() {
+    local branch="$1" remote_branch sha run_id attempt status=0
+    if [[ "${SAFE_MERGE_SKIP_IMAGE_CHECK:-0}" == "1" ]]; then
+        echo "safe-merge: SAFE_MERGE_SKIP_IMAGE_CHECK=1; the image build is not checked" >&2
+        return 0
+    fi
+    if ! command -v gh >/dev/null 2>&1; then
+        echo "safe-merge: the branch touches docker/ or .dockerignore and gh is not installed to check the image build (SAFE_MERGE_SKIP_IMAGE_CHECK=1 to skip)" >&2
+        return 1
+    fi
+
+    remote_branch="image-check/${branch//[^A-Za-z0-9._\/-]/-}"
+    sha="$(git rev-parse "${branch}^{commit}")"
+    echo "safe-merge: checking the image build of ${branch} (${sha:0:8}) on GitHub"
+    git push --force --quiet origin "${sha}:refs/heads/${remote_branch}" || return 1
+
+    if gh workflow run image-check.yml --ref "${remote_branch}" >/dev/null; then
+        # The dispatched run shows up after a few seconds; match it by its commit.
+        for attempt in $(seq 1 30); do
+            run_id="$(gh run list --workflow image-check.yml --branch "${remote_branch}" --limit 5 \
+                --json databaseId,headSha --jq "map(select(.headSha == \"${sha}\")) | .[0].databaseId // empty")"
+            [[ -n "${run_id}" ]] && break
+            sleep 4
+        done
+        if [[ -z "${run_id:-}" ]]; then
+            echo "safe-merge: the image-check run did not start" >&2
+            status=1
+        elif ! gh run watch "${run_id}" --exit-status --interval 15 >/dev/null; then
+            echo "safe-merge: the image build failed: gh run view ${run_id} --log-failed" >&2
+            status=1
+        else
+            echo "safe-merge: the image builds and starts healthy (run ${run_id})"
+        fi
+    else
+        status=1
+    fi
+
+    git push --quiet origin --delete "${remote_branch}" || echo "safe-merge: could not delete origin/${remote_branch}" >&2
+    return "${status}"
+}
+
 main() {
     local branch message root marker head_before
     branch="${1:?usage: scripts/safe-merge.sh <branch> [message]}"
@@ -251,6 +301,11 @@ main() {
             echo "safe-merge: refusing — the current tree is red; fix it before merging" >&2
             exit 1
         fi
+    fi
+
+    if image_check_needed "${branch}" && ! image_check "${branch}"; then
+        echo "safe-merge: refusing — the branch's image does not build or start healthy" >&2
+        exit 1
     fi
 
     if ! git merge --no-ff --no-commit "${branch}"; then

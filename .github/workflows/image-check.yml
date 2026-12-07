@@ -1,0 +1,50 @@
+# Builds the image from a branch and starts it until its health check passes, without pushing anything.
+# scripts/safe-merge.sh dispatches it for a branch that touches docker/ or .dockerignore, because the test
+# host has no Docker: a broken image build would otherwise only show in CI after the push to main.
+name: Image check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: wondarr:image-check
+          build-args: VERSION=0.0.0-check.${{ github.run_number }}
+          cache-from: type=gha
+      - name: Start the image and wait for its health check
+        run: |
+          docker run -d --name wondarr -p 1077:1077 -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC wondarr:image-check
+          for i in $(seq 1 60); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' wondarr 2>/dev/null || echo missing)"
+            echo "health: ${status}"
+            if [ "${status}" = healthy ]; then
+              curl -fsS http://localhost:1077/ping
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' wondarr)" != true ]; then
+              break
+            fi
+            sleep 5
+          done
+          docker logs wondarr 2>&1 | tail -n 80
+          exit 1
