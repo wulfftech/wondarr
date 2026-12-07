@@ -445,32 +445,43 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
             await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var stuck = await database.QueueItems
-            .Include(entry => entry.Candidate)
+        var stuckIds = await database.QueueItems
             .Where(entry => entry.State == QueueItemState.Importing)
+            .Select(entry => entry.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        if (stuck.Count == 0)
+        if (stuckIds.Count == 0)
         {
             return;
         }
 
         var probe = scope.ServiceProvider.GetService<IMediaProbe>();
+        var songFileLock = scope.ServiceProvider.GetService<ISongFileLock>();
         var recorded = 0;
 
-        foreach (var item in stuck)
+        // One item at a time, each saved on its own: a failure on one never loses another's outcome.
+        foreach (var itemId in stuckIds)
         {
+            var item = await LoadStuckItemAsync(database, itemId, cancellationToken).ConfigureAwait(false);
+
+            if (item is null)
+            {
+                continue;
+            }
+
             // The file may already be where the import was taking it. Anything that goes wrong in
             // looking is "unsure", and an unsure item is reset like any other.
             try
             {
                 if (probe is not null
+                    && songFileLock is not null
                     && await ImportRecovery.FindLandedFileAsync(database, item, _logger, cancellationToken)
                         .ConfigureAwait(false) is { } landed
                     && await ImportRecovery.RecordLandedFileAsync(
                             database,
                             probe,
+                            songFileLock,
                             item,
                             landed,
                             now,
@@ -487,6 +498,15 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 LogRecoveryCheckFailed(_logger, item.Id, exception);
+
+                // Whatever the failed record left half-tracked is dropped; the item is read again to reset it.
+                database.ChangeTracker.Clear();
+                item = await LoadStuckItemAsync(database, itemId, cancellationToken).ConfigureAwait(false);
+
+                if (item is null)
+                {
+                    continue;
+                }
             }
 
             item.State = QueueItemState.Completed;
@@ -501,12 +521,18 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                 SourceInstanceId = item.SourceInstanceId,
                 Data = JsonSerializer.Serialize(new RecoveryHistoryData(RecoveredAfterRestart, item.Attempt), Json),
             });
+
+            await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        LogRecovered(_logger, stuck.Count - recorded);
+        LogRecovered(_logger, stuckIds.Count - recorded);
     }
+
+    /// <summary>One item recovery found importing, with its candidate, or <see langword="null"/> when it is no longer importing.</summary>
+    private static Task<QueueItem?> LoadStuckItemAsync(WondarrDbContext database, long queueItemId, CancellationToken cancellationToken) =>
+        database.QueueItems
+            .Include(entry => entry.Candidate)
+            .FirstOrDefaultAsync(entry => entry.Id == queueItemId && entry.State == QueueItemState.Importing, cancellationToken);
 
     /// <summary>Hands one finished download to the import service, in a scope of its own.</summary>
     /// <param name="queueItemId">The item to import.</param>

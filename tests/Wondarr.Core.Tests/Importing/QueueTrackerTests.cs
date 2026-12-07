@@ -817,6 +817,7 @@ internal sealed class QueueTestHost : IAsyncDisposable
         services.AddSingleton<IEventAggregator>(events);
         var probe = new FakeMediaProbe();
         services.AddSingleton<IMediaProbe>(probe);
+        services.AddSingleton<ISongFileLock>(new SongFileLock());
         services.AddDbContext<WondarrDbContext>(builder => builder
             .UseSqlite($"Data Source={database.FilePath}")
             .UseSnakeCaseNamingConvention());

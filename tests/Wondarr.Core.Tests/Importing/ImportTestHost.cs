@@ -790,15 +790,23 @@ internal sealed class FakeMediaProbe : IMediaProbe
     /// <summary>Every file the probe was asked about.</summary>
     public List<string> Requests { get; } = [];
 
+    /// <summary>Runs on each probe, so a test can change the database between a read and a record.</summary>
+    public Func<string, Task>? OnProbe { get; set; }
+
     /// <summary>A lossless FLAC, 44.1 kHz 16-bit, as ffprobe would have measured it.</summary>
     public static MediaInfo Flac() => new("flac", "flac", 1000, 44_100, 16, 2, 369_000, true, 30_000_000);
 
     /// <inheritdoc />
-    public Task<MediaProbeResult> ProbeAsync(string path, CancellationToken cancellationToken)
+    public async Task<MediaProbeResult> ProbeAsync(string path, CancellationToken cancellationToken)
     {
         Requests.Add(path);
 
-        return Task.FromResult(Result);
+        if (OnProbe is not null)
+        {
+            await OnProbe(path);
+        }
+
+        return Result;
     }
 }
 

@@ -972,7 +972,7 @@ public sealed partial class ImportService : IImportService
                 .BeginTransactionAsync(CancellationToken.None)
                 .ConfigureAwait(false);
 
-            var heldNow = await ReadFileForRecordAsync(song).ConfigureAwait(false);
+            var heldNow = await ReadFileForRecordAsync(_database, song).ConfigureAwait(false);
             var previousPath = heldNow?.Path;
 
             upgraded = heldNow is not null;
@@ -1285,11 +1285,12 @@ public sealed partial class ImportService : IImportService
     /// to a song that had none (taken over, as any grab replaces a reference file). A library file the
     /// import did not read is not taken over, and the save then refuses a second file for the song.
     /// </summary>
+    /// <param name="database">The database the record step writes through; its write lock is already held.</param>
     /// <param name="song">The song being imported, with the file read at the start.</param>
     /// <returns>The row the import records over, or <see langword="null"/> to add one.</returns>
-    private async Task<SongFile?> ReadFileForRecordAsync(Song song)
+    internal static async Task<SongFile?> ReadFileForRecordAsync(WondarrDbContext database, Song song)
     {
-        var current = await _database.SongFiles
+        var current = await database.SongFiles
             .AsNoTracking()
             .Where(candidate => candidate.SongId == song.Id)
             .Select(candidate => new { candidate.Id, candidate.SourceType })
@@ -1300,18 +1301,18 @@ public sealed partial class ImportService : IImportService
         {
             if (current?.Id == read.Id)
             {
-                await _database.Entry(read).ReloadAsync(CancellationToken.None).ConfigureAwait(false);
+                await database.Entry(read).ReloadAsync(CancellationToken.None).ConfigureAwait(false);
 
                 return read;
             }
 
-            _database.Entry(read).State = EntityState.Detached;
+            database.Entry(read).State = EntityState.Detached;
             song.File = null;
         }
 
         if (current is { } linked && linked.SourceType == SourceTypes.Reference)
         {
-            return await _database.SongFiles
+            return await database.SongFiles
                 .FirstAsync(candidate => candidate.Id == linked.Id, CancellationToken.None)
                 .ConfigureAwait(false);
         }
