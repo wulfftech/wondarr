@@ -54,10 +54,10 @@ public sealed class DiscoverServiceTests : IDisposable
         result.Should().NotBeNull();
         result!.Mode.Should().Be("radio");
         result.MixSeed.Should().BeNull();
-        result.Suggestions.Select(item => item.Title).Should().Equal("Teardrop", "Owned Already", "Glory Box");
+        result.Suggestions.Select(item => item.Title).Should().Equal("Teardrop", "Glory Box", "Owned Already");
 
-        result.Suggestions[1].InLibrary.Should().BeTrue();
-        result.Suggestions[1].SongId.Should().Be(owned.Id);
+        result.Suggestions[2].InLibrary.Should().BeTrue();
+        result.Suggestions[2].SongId.Should().Be(owned.Id);
         result.Suggestions[0].InLibrary.Should().BeFalse();
         result.Suggestions[0].SongId.Should().BeNull();
 
@@ -86,8 +86,53 @@ public sealed class DiscoverServiceTests : IDisposable
         var result = await Service(context, source).GetRadioAsync(seed.Id, 50, CancellationToken.None);
 
         result!.Suggestions.Select(item => (item.Title, item.InLibrary, item.SongId)).Should().Equal(
-            ("glory box", true, (long?)owned.Id),
-            ("Roads", false, (long?)null));
+            ("Roads", false, (long?)null),
+            ("glory box", true, (long?)owned.Id));
+    }
+
+    [Fact]
+    public async Task The_seed_is_never_suggested_back_even_when_only_its_isrc_matches()
+    {
+        await using var context = await OpenAsync();
+        var seed = await AddSongAsync(context, "Seed Song", "Seed Artist");
+        seed.Isrcs = ["USABC1234567"];
+        await context.SaveChangesAsync();
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer(
+            new RecommendationCandidate("Seed Song (Remastered)", "Somebody Else", Isrc: "usabc1234567"),
+            new RecommendationCandidate("Other", "Another Artist")));
+
+        var result = await Service(context, source).GetRadioAsync(seed.Id, 50, CancellationToken.None);
+
+        result!.Suggestions.Select(item => item.Title).Should().Equal("Other");
+    }
+
+    [Fact]
+    public async Task New_songs_come_first_and_only_they_count_against_the_limit()
+    {
+        await using var context = await OpenAsync();
+        var seed = await AddSongAsync(context, "Seed", "Seed Artist");
+
+        var candidates = new List<RecommendationCandidate>();
+        for (var index = 0; index < 6; index++)
+        {
+            await AddSongAsync(context, $"Owned {index}", $"Owner {index}");
+            candidates.Add(new RecommendationCandidate($"Owned {index}", $"Owner {index}"));
+        }
+
+        for (var index = 0; index < 4; index++)
+        {
+            candidates.Add(new RecommendationCandidate($"New {index}", $"Newcomer {index}"));
+        }
+
+        var source = new ScriptedSource("listenbrainz", 1.0, _ => Answer([.. candidates]));
+
+        var result = await Service(context, source).GetRadioAsync(seed.Id, 3, CancellationToken.None);
+
+        result!.TotalBeforeLimit.Should().Be(4, "only new songs are counted");
+        result.Suggestions.Take(3).Select(item => item.Title).Should().Equal("New 0", "New 1", "New 2");
+        result.Suggestions.Take(3).Should().OnlyContain(item => !item.InLibrary);
+        result.Suggestions.Skip(3).Should().OnlyContain(item => item.InLibrary);
     }
 
     [Fact]

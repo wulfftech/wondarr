@@ -157,6 +157,7 @@ internal static class SuggestionMerger
         }
 
         // The seeds are songs of the library too, but a result is never about its own seed.
+        var seedSongIds = seeds.Select(seed => seed.SongId).ToHashSet();
         var seedMbids = new HashSet<string>(StringComparer.Ordinal);
         var seedDeezer = new HashSet<long>();
         var seedText = new HashSet<string>(StringComparer.Ordinal);
@@ -226,6 +227,12 @@ internal static class SuggestionMerger
 
             if (ownedId is { } songId)
             {
+                // A candidate that resolves to a seed's own library row (by ISRC, or by credit and title) is the seed.
+                if (seedSongIds.Contains(songId))
+                {
+                    continue;
+                }
+
                 kept.Add(suggestion with { InLibrary = true, SongId = songId });
                 continue;
             }

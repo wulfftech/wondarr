@@ -442,7 +442,15 @@ function DismissedDrawer() {
         Not interested ({total})
       </Button>
 
-      <Drawer opened={opened} onClose={() => setOpened(false)} position="right" title="Not interested">
+      <Drawer
+        opened={opened}
+        onClose={() => {
+          setOpened(false);
+          setPage(1);
+        }}
+        position="right"
+        title="Not interested"
+      >
         <Stack gap="xs">
           {dismissals.error !== null && (
             <Alert color="red" icon={<CircleAlert size={16} />}>
@@ -477,6 +485,7 @@ function DismissedDrawer() {
 
                       void queryClient.invalidateQueries({ queryKey: DISCOVER_QUERY_KEY });
                     },
+                    onError: (error) => notifications.show({ message: error.message, color: 'red' }),
                   })
                 }
               >

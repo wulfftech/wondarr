@@ -542,18 +542,26 @@ public sealed partial class DiscoverService : IDiscoverService
 
         var shown = Math.Clamp(limit, 1, MaxLimit);
 
+        // New songs come first and are the only ones the limit and the total count: a library full of
+        // high-scoring songs must not push the new ones off the first page. The songs the library already
+        // has follow, as far down the ranking as the last new song shown (all of them when the list is short).
+        var fresh = suggestions.Where(suggestion => !suggestion.InLibrary).ToList();
+        var page = fresh.Take(shown).ToList();
+        var cutoff = fresh.Count > shown ? page[^1].Score : double.NegativeInfinity;
+        page.AddRange(suggestions.Where(suggestion => suggestion.InLibrary && suggestion.Score >= cutoff));
+
         return new DiscoverResult(
             mode,
             mixSeed,
             shown,
-            suggestions.Count,
+            fresh.Count,
             [.. run.Seeds.Select(seed => new DiscoverSeedInfo(
                 seed.SongId,
                 seed.Title,
                 seed.Artist,
                 covers.TryGetValue(seed.SongId, out var cover) && !string.IsNullOrWhiteSpace(cover) ? cover : null))],
             run.Sources,
-            [.. suggestions.Take(shown)]);
+            page);
     }
 
     private static string StatusName(RecommendationSourceStatus status) => status switch

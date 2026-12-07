@@ -178,12 +178,12 @@ public sealed class DiscoverApiTests
 
         body.GetProperty("seeds")[0].GetProperty("coverUrl").GetString().Should().Be("https://coverartarchive.org/release/abc/front-250");
 
-        var teardrop = body.GetProperty("suggestions")[0];
+        var teardrop = body.GetProperty("suggestions")[1];
         teardrop.GetProperty("title").GetString().Should().Be("Teardrop");
         teardrop.GetProperty("inLibrary").GetBoolean().Should().BeTrue();
         teardrop.GetProperty("songId").GetInt64().Should().Be(owned);
 
-        var glory = body.GetProperty("suggestions")[1];
+        var glory = body.GetProperty("suggestions")[0];
         glory.GetProperty("inLibrary").GetBoolean().Should().BeFalse();
         glory.GetProperty("songId").ValueKind.Should().Be(JsonValueKind.Null);
     }
