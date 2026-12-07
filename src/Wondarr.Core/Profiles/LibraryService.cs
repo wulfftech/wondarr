@@ -437,7 +437,7 @@ public sealed partial class LibraryService : ILibraryService
         {
             var bin = _importOptions.CurrentValue.ResolveRecycleBinPath(_paths);
 
-            if (PathRules.IsInside(bin, rootPath) || PathRules.IsInside(rootPath, bin))
+            if (PathRules.Overlaps(bin, rootPath))
             {
                 errors.Add((
                     "rootPath",

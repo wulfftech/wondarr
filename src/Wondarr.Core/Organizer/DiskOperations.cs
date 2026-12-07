@@ -341,6 +341,86 @@ public static class PathRules
     public static bool AreEqual(string first, string second) =>
         string.Equals(Normalize(first), Normalize(second), Comparison);
 
+    /// <summary>
+    /// Like <see cref="IsInside"/>, but both paths are first resolved through symbolic links and junctions
+    /// (see <see cref="Resolve"/>), so a root that is a link into another root is seen as inside it. For
+    /// comparing roots with each other; per-file checks on hot paths stay on <see cref="IsInside"/>.
+    /// </summary>
+    public static bool IsInsideResolved(string root, string candidate) =>
+        IsInside(Resolve(root), Resolve(candidate));
+
+    /// <summary>Whether two roots are the same place or one holds the other, once links are resolved.</summary>
+    public static bool Overlaps(string first, string second)
+    {
+        var resolvedFirst = Resolve(first);
+        var resolvedSecond = Resolve(second);
+
+        return IsInside(resolvedSecond, resolvedFirst) || IsInside(resolvedFirst, resolvedSecond);
+    }
+
+    /// <summary>
+    /// The absolute path with every link on its existing part followed: the longest existing ancestor is
+    /// resolved and the not-yet-existing tail is appended unchanged. A path that cannot be resolved
+    /// (access denied, a link loop, an I/O error) comes back in its lexical form; only a path that is not
+    /// a path at all throws, as <see cref="Path.GetFullPath(string)"/> does.
+    /// </summary>
+    public static string Resolve(string path)
+    {
+        var full = Path.GetFullPath(path);
+
+        try
+        {
+            return ResolveLinks(full, 0);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return full;
+        }
+    }
+
+    private static string ResolveLinks(string full, int depth)
+    {
+        const int MaxLinkDepth = 40;
+
+        if (depth > MaxLinkDepth)
+        {
+            throw new IOException("Too many levels of symbolic links");
+        }
+
+        var root = Path.GetPathRoot(full) ?? string.Empty;
+        var segments = Path.GetRelativePath(root, full)
+            .Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+        var current = root;
+
+        for (var index = 0; index < segments.Length; index++)
+        {
+            var next = Path.Combine(current, segments[index]);
+            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+
+            if (!info.Exists)
+            {
+                // Nothing from here down exists yet: keep the rest as written.
+                return Path.Combine(current, string.Join(Path.DirectorySeparatorChar, segments[index..]));
+            }
+
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+
+            if (target is null)
+            {
+                current = next;
+                continue;
+            }
+
+            // The target's own parents may be links too, so resolve the whole new path again.
+            var rest = segments[(index + 1)..];
+            var redirected = rest.Length == 0 ? target.FullName : Path.Combine(target.FullName, string.Join(Path.DirectorySeparatorChar, rest));
+
+            return ResolveLinks(Path.GetFullPath(redirected), depth + 1);
+        }
+
+        return current;
+    }
+
     /// <summary>An absolute path without a trailing separator, so comparisons line up.</summary>
     private static string Normalize(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));

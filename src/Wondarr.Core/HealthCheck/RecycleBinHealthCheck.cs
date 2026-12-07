@@ -57,7 +57,7 @@ public sealed class RecycleBinHealthCheck : IHealthCheck
         {
             try
             {
-                if (PathRules.IsInside(bin, root.RootPath) || PathRules.IsInside(root.RootPath, bin))
+                if (PathRules.Overlaps(bin, root.RootPath))
                 {
                     return new HealthCheck(
                         Name,

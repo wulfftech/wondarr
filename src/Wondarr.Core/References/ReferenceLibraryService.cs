@@ -775,7 +775,7 @@ public sealed class ReferenceLibraryService : IReferenceLibraryService
         // The bin that is really used: the configured one made absolute, or <config>/recycle.
         var bin = _importOptions.CurrentValue.ResolveRecycleBinPath(_paths);
 
-        if (PathRules.IsInside(bin, rootPath) || PathRules.IsInside(rootPath, bin))
+        if (PathRules.Overlaps(bin, rootPath))
         {
             throw new ReferenceLibraryValidationException(
                 "rootPath",
