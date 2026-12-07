@@ -52,7 +52,7 @@ public sealed class PathRulesResolvedTests : IDisposable
     }
 
     [SymlinkFact]
-    public void A_link_loop_falls_back_to_the_lexical_path()
+    public void A_link_loop_is_left_as_written_and_never_throws()
     {
         Directory.CreateSymbolicLink(_temp.Full("a"), _temp.Full("b"));
         Directory.CreateSymbolicLink(_temp.Full("b"), _temp.Full("a"));
@@ -61,6 +61,36 @@ public sealed class PathRulesResolvedTests : IDisposable
 
         resolve.Should().NotThrow();
         resolve().Should().Be(_temp.Full("a/child"));
+    }
+
+    [SymlinkFact]
+    public void A_relative_link_target_is_followed()
+    {
+        Directory.CreateDirectory(_temp.Full("library/inner"));
+        Directory.CreateDirectory(_temp.Full("elsewhere"));
+        Directory.CreateSymbolicLink(_temp.Full("elsewhere/rel"), Path.Combine("..", "library", "inner"));
+
+        PathRules.Resolve(_temp.Full("elsewhere/rel/new")).Should().Be(Path.Combine(PathRules.Resolve(_temp.Full("library")), "inner", "new"));
+        PathRules.Overlaps(_temp.Full("library"), _temp.Full("elsewhere/rel")).Should().BeTrue();
+    }
+
+    [SymlinkFact]
+    public void A_chain_of_links_is_followed_to_the_end()
+    {
+        Directory.CreateDirectory(_temp.Full("library"));
+        Directory.CreateDirectory(_temp.Full("hop"));
+        Directory.CreateSymbolicLink(_temp.Full("hop/second"), _temp.Full("library"));
+        Directory.CreateSymbolicLink(_temp.Full("hop/first"), _temp.Full("hop/second"));
+
+        PathRules.Overlaps(_temp.Full("library"), _temp.Full("hop/first/x")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_root_resolves_without_a_dot_segment()
+    {
+        var root = Path.GetPathRoot(Path.GetFullPath(_temp.Root))!;
+
+        PathRules.Resolve(root).Should().Be(root);
     }
 
     [Fact]

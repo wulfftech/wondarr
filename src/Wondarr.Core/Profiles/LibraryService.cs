@@ -379,7 +379,7 @@ public sealed partial class LibraryService : ILibraryService
 
         foreach (var library in libraries)
         {
-            if (RootsOverlap(normalized, NormalizedRoot(library.RootPath)))
+            if (PathRules.Overlaps(normalized, library.RootPath))
             {
                 errors.Add(("rootPath", $"rootPath overlaps the library '{library.Name}'."));
             }
@@ -393,7 +393,7 @@ public sealed partial class LibraryService : ILibraryService
 
         foreach (var reference in references)
         {
-            if (RootsOverlap(normalized, NormalizedRoot(reference.RootPath)))
+            if (PathRules.Overlaps(normalized, reference.RootPath))
             {
                 errors.Add(("rootPath", $"rootPath overlaps the reference library '{reference.Name}'."));
             }
@@ -452,15 +452,6 @@ public sealed partial class LibraryService : ILibraryService
 
         return errors;
     }
-
-    /// <summary>Whether two roots are the same folder, or one holds the other.</summary>
-    private static bool RootsOverlap(string first, string second) =>
-        first.StartsWith(second, PathComparison)
-        || second.StartsWith(first, PathComparison);
-
-    /// <summary>Paths compare as the platform does: case-insensitive on Windows, exact elsewhere.</summary>
-    private static StringComparison PathComparison =>
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>A full path with a trailing separator, so a prefix comparison cannot bite a sibling.</summary>
     private static string NormalizedRoot(string path) =>

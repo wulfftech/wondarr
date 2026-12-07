@@ -114,7 +114,7 @@ public sealed class RecycleBin : IRecycleBin
         // A bin inside the library — or holding it — would recycle a file into the tree it is being
         // moved within, and the cleanup pass would walk the library. Refuse outright.
         if (!string.IsNullOrWhiteSpace(libraryRoot)
-            && PathRules.Overlaps(root, libraryRoot))
+            && (PathRules.IsInside(root, libraryRoot) || PathRules.IsInside(libraryRoot, root)))
         {
             throw new InvalidOperationException("The recycle bin must be outside the library");
         }
@@ -292,8 +292,9 @@ public sealed class RecycleBin : IRecycleBin
             return 0;
         }
 
-        // A root inside the bin (or the bin holding one) is skipped directory by directory.
-        var skipped = protectedRoots.Where(libraryRoot => PathRules.IsInsideResolved(root, libraryRoot)).ToList();
+        // A root inside the bin (or the bin holding one) is skipped directory by directory. Lexical on
+        // purpose: the walk below is lexical too, and nothing is resolved per file.
+        var skipped = protectedRoots.Where(libraryRoot => PathRules.IsInside(root, libraryRoot)).ToList();
 
         var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-days);
         var deleted = 0;

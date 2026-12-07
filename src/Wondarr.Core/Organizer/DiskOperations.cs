@@ -389,7 +389,9 @@ public static class PathRules
 
         var root = Path.GetPathRoot(full) ?? string.Empty;
         var segments = Path.GetRelativePath(root, full)
-            .Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+            .Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries)
+            .Where(segment => segment != ".")
+            .ToArray();
         var current = root;
 
         for (var index = 0; index < segments.Length; index++)

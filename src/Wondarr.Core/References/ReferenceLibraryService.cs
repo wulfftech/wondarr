@@ -821,16 +821,14 @@ public sealed class ReferenceLibraryService : IReferenceLibraryService
 
         foreach (var library in managed)
         {
-            var managedRoot = Normalized(library.RootPath);
-
-            if (normalized.StartsWith(managedRoot, StringComparison.OrdinalIgnoreCase))
+            if (PathRules.IsInsideResolved(library.RootPath, normalized))
             {
                 throw new ReferenceLibraryValidationException(
                     "rootPath",
                     string.Concat("rootPath is inside the managed library '", library.Name, "'."));
             }
 
-            if (managedRoot.StartsWith(normalized, StringComparison.OrdinalIgnoreCase))
+            if (PathRules.IsInsideResolved(normalized, library.RootPath))
             {
                 throw new ReferenceLibraryValidationException(
                     "rootPath",
