@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -262,7 +263,41 @@ public sealed class ReleasePushHandlerTests
         outcome.Rejections.Should().Equal("Format not allowed: FLAC");
     }
 
-    private ReleasePushHandler Handler(NzbCache? nzbCache = null)
+    [Fact]
+    public async Task A_song_whose_matching_times_out_is_not_in_the_release_and_the_other_songs_still_go()
+    {
+        var outcome = await Handler(buildCandidate: (protocol, listing, wanted, query, now) =>
+            wanted.Title == "Digital Love"
+                ? throw new RegexMatchTimeoutException()
+                : ContainerCandidates.Build(protocol, listing, wanted, query, now))
+            .PushAsync(Push("torrent", "https://tracker.example/dl/1"), CancellationToken.None);
+
+        outcome.Approved.Should().BeTrue();
+        _judged.Select(judged => judged.SongId).Should().Equal([2L]);
+    }
+
+    [Fact]
+    public async Task Matching_that_times_out_for_every_song_rejects_the_push_instead_of_throwing()
+    {
+        var outcome = await Handler(buildCandidate: (_, _, _, _, _) => throw new RegexMatchTimeoutException())
+            .PushAsync(Push("torrent", "https://tracker.example/dl/1"), CancellationToken.None);
+
+        outcome.Approved.Should().BeFalse();
+        _judged.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_cancellation_while_matching_still_propagates()
+    {
+        var push = Handler(buildCandidate: (_, _, _, _, _) => throw new OperationCanceledException())
+            .PushAsync(Push("torrent", "https://tracker.example/dl/1"), CancellationToken.None);
+
+        await push.Awaiting(task => task).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    private ReleasePushHandler Handler(
+        NzbCache? nzbCache = null,
+        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null)
     {
         var handler = new RecordingHandler(request =>
         {
@@ -272,7 +307,7 @@ public sealed class ReleasePushHandlerTests
         });
         var factory = TorznabTest.Factory(handler);
 
-        return new ReleasePushHandler(_wanted, _search, _queue, _clients, factory, TimeProvider.System, NullLogger<ReleasePushHandler>.Instance, nzbCache);
+        return new ReleasePushHandler(_wanted, _search, _queue, _clients, factory, TimeProvider.System, NullLogger<ReleasePushHandler>.Instance, nzbCache, buildCandidate);
     }
 
     private static PushedRelease Push(string protocol, string? url, string title = Album, string? magnet = null) =>
