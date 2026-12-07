@@ -51,12 +51,12 @@ public static class ProtectedPaths
                 return "is Wondarr's data directory";
             }
 
-            if (PathRules.IsInside(paths.ConfigDir, full))
+            if (PathRules.IsInsideResolved(paths.ConfigDir, full))
             {
                 return "is inside Wondarr's data directory";
             }
 
-            return includeParents && PathRules.IsInside(full, paths.ConfigDir) ? "contains Wondarr's data directory" : null;
+            return includeParents && PathRules.IsInsideResolved(full, paths.ConfigDir) ? "contains Wondarr's data directory" : null;
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {

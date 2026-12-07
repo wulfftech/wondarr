@@ -308,7 +308,7 @@ public sealed partial class SlskdShareRescanner : BackgroundService, IHandle<Son
         foreach (var library in libraries)
         {
             var overlaps = options.SharedFolders.Any(folder =>
-                PathRules.IsInside(folder, library.RootPath) || PathRules.IsInside(library.RootPath, folder));
+                PathRules.Overlaps(folder, library.RootPath));
 
             if (!overlaps)
             {

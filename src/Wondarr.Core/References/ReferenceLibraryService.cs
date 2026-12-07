@@ -775,7 +775,7 @@ public sealed class ReferenceLibraryService : IReferenceLibraryService
         // The bin that is really used: the configured one made absolute, or <config>/recycle.
         var bin = _importOptions.CurrentValue.ResolveRecycleBinPath(_paths);
 
-        if (PathRules.IsInside(bin, rootPath) || PathRules.IsInside(rootPath, bin))
+        if (PathRules.Overlaps(bin, rootPath))
         {
             throw new ReferenceLibraryValidationException(
                 "rootPath",
@@ -821,16 +821,14 @@ public sealed class ReferenceLibraryService : IReferenceLibraryService
 
         foreach (var library in managed)
         {
-            var managedRoot = Normalized(library.RootPath);
-
-            if (normalized.StartsWith(managedRoot, StringComparison.OrdinalIgnoreCase))
+            if (PathRules.IsInsideResolved(library.RootPath, normalized))
             {
                 throw new ReferenceLibraryValidationException(
                     "rootPath",
                     string.Concat("rootPath is inside the managed library '", library.Name, "'."));
             }
 
-            if (managedRoot.StartsWith(normalized, StringComparison.OrdinalIgnoreCase))
+            if (PathRules.IsInsideResolved(normalized, library.RootPath))
             {
                 throw new ReferenceLibraryValidationException(
                     "rootPath",

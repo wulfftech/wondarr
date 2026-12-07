@@ -46,7 +46,7 @@ public static class MusicVideoRootRules
     {
         try
         {
-            return PathRules.IsInside(second, first) || PathRules.IsInside(first, second);
+            return PathRules.Overlaps(first, second);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
