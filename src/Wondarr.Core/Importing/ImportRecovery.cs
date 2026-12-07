@@ -202,10 +202,14 @@ internal static partial class ImportRecovery
 
     /// <summary>
     /// Records a file a stopped import placed: the song's file row points at it, the item is imported,
-    /// and the history says what happened. Nothing is saved when the file does not probe as audio.
+    /// and the history says what happened. Nothing is saved when the file does not probe as audio. Like the
+    /// import's record step it holds the song's lock and re-reads the song's file under the database's write
+    /// lock, because a reference scan may have released or linked it since the queue was read, and it saves
+    /// before it returns, so one item's failure cannot take the others with it.
     /// </summary>
-    /// <param name="database">The database the rows are written through; the caller saves.</param>
+    /// <param name="database">The database the rows are written through; saved here, in one transaction per item.</param>
     /// <param name="probe">Measures the landed file.</param>
+    /// <param name="songFileLock">The per-song lock the import's own record step holds; recovery takes it too.</param>
     /// <param name="item">The item that was importing.</param>
     /// <param name="landedPath">The file <see cref="FindLandedFileAsync"/> found.</param>
     /// <param name="now">The recovery's time.</param>
@@ -215,10 +219,11 @@ internal static partial class ImportRecovery
     /// replaced, in the same folder, is moved beside the landed file; a crash during a rename across folders leaves
     /// the video where it was.
     /// </param>
-    /// <returns><see langword="true"/> when the item was marked imported.</returns>
+    /// <returns><see langword="true"/> when the item was marked imported and saved.</returns>
     internal static async Task<bool> RecordLandedFileAsync(
         WondarrDbContext database,
         IMediaProbe probe,
+        ISongFileLock songFileLock,
         QueueItem item,
         string landedPath,
         DateTime now,
@@ -232,14 +237,22 @@ internal static partial class ImportRecovery
             return false;
         }
 
+        await using var held = await songFileLock.AcquireAsync(item.SongId, cancellationToken).ConfigureAwait(false);
+
         var song = await database.Songs
             .Include(candidate => candidate.File)
             .FirstAsync(candidate => candidate.Id == item.SongId, cancellationToken)
             .ConfigureAwait(false);
 
-        var upgraded = song.File is not null;
-        var previousPath = song.File?.Path;
-        var file = song.File ?? new SongFile { SongId = song.Id };
+        // The database's write lock is held from the read of the song's file to the commit, as in the import.
+        await using var record = await database.Database
+            .BeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var heldNow = await ImportService.ReadFileForRecordAsync(database, song).ConfigureAwait(false);
+        var upgraded = heldNow is not null;
+        var previousPath = heldNow?.Path;
+        var file = heldNow ?? new SongFile { SongId = song.Id };
 
         file.Path = landedPath;
         file.Size = media.SizeBytes > 0 ? media.SizeBytes : new FileInfo(landedPath).Length;
@@ -310,6 +323,9 @@ internal static partial class ImportRecovery
         item.Progress = 1;
         item.NextCheckAt = null;
         item.Message = "recovered after restart: the file had already been placed in the library";
+
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await record.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         return true;
     }
