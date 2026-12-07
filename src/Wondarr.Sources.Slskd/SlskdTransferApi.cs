@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Wondarr.Core.Searching;
 
 namespace Wondarr.Sources.Slskd;
 
@@ -27,6 +28,32 @@ public sealed class SlskdEnqueueException : Exception
 
     /// <summary>The status slskd answered with.</summary>
     public HttpStatusCode StatusCode { get; }
+}
+
+/// <summary>
+/// slskd could not reach the peer, so the download never started: the peer is offline, or its address
+/// could not be resolved in time. The file is fine and the peer may be back later, so the candidate is
+/// not blocklisted, and the search service drops the grab without a failed queue item.
+/// </summary>
+public sealed class SlskdPeerUnreachableException : Exception, ISourceGrabFailure
+{
+    /// <summary>Initialises a new instance of the <see cref="SlskdPeerUnreachableException"/> class.</summary>
+    /// <param name="statusCode">The status slskd answered with.</param>
+    /// <param name="reason">slskd's own text, already bounded.</param>
+    public SlskdPeerUnreachableException(HttpStatusCode statusCode, string reason)
+        : base($"slskd could not reach the peer ({(int)statusCode}): {reason}")
+    {
+        StatusCode = statusCode;
+    }
+
+    /// <summary>The status slskd answered with.</summary>
+    public HttpStatusCode StatusCode { get; }
+
+    /// <inheritdoc />
+    bool ISourceGrabFailure.BlocklistCandidate => false;
+
+    /// <inheritdoc />
+    bool ISourceGrabFailure.NeverStarted => true;
 }
 
 /// <summary>
@@ -107,6 +134,20 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
         {
             throw new SlskdEnqueueException(response.StatusCode, await ReadReasonAsync(response, cancellationToken).ConfigureAwait(false));
+        }
+
+        // slskd's TransfersController.EnqueueBatchAsync answers 404 (UserOfflineException) for a peer it
+        // knows is offline and 500 (the exception's message) for any other failure, which includes the
+        // "wait timed out" when the peer's address cannot be resolved. Only those two are the peer's
+        // absence; any other 404 or 500 stays an ordinary failure.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.InternalServerError)
+        {
+            var reason = await ReadTextAsync(response, cancellationToken).ConfigureAwait(false);
+
+            if (IsUnreachable(reason))
+            {
+                throw new SlskdPeerUnreachableException(response.StatusCode, reason!);
+            }
         }
 
         // 201: everything enqueued. 207: some of it. 200: none of it — the caller reads Failures.
@@ -245,6 +286,44 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
             return "the request was rejected";
         }
     }
+
+    /// <summary>
+    /// slskd's text for a failed enqueue: a JSON string or plain text (ASP.NET writes a string result as
+    /// <c>text/plain</c>), cut to <see cref="SlskdEnqueueException.MaxQuotedMessageLength"/>; <c>null</c> when empty.
+    /// </summary>
+    private static async Task<string?> ReadTextAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = (await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)).Trim();
+
+        if (body.Length == 0)
+        {
+            return null;
+        }
+
+        if (body[0] == '"')
+        {
+            try
+            {
+                body = JsonSerializer.Deserialize<string>(body, SerializerOptions) ?? body;
+            }
+            catch (JsonException)
+            {
+                // Not a JSON string after all: keep the raw text.
+            }
+        }
+
+        return body.Length <= SlskdEnqueueException.MaxQuotedMessageLength
+            ? body
+            : body[..SlskdEnqueueException.MaxQuotedMessageLength];
+    }
+
+    private static bool IsUnreachable(string? reason) =>
+        reason is not null
+        && (reason.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+            || reason.Contains("TimeoutException", StringComparison.OrdinalIgnoreCase)
+            || reason.Contains("GetUserEndPoint", StringComparison.OrdinalIgnoreCase)
+            || reason.Contains("offline", StringComparison.OrdinalIgnoreCase)
+            || reason.Contains("not online", StringComparison.OrdinalIgnoreCase));
 
     private static string TransferPath(string username, Guid id) =>
         $"{DownloadsPath}/{Uri.EscapeDataString(username)}/{id:D}";

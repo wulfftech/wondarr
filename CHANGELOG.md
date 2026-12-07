@@ -4,6 +4,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **A Soulseek peer that slskd cannot reach is skipped, not recorded as a failed download.** When slskd could not find the peer's address (offline or unreachable) it answered the enqueue with a 500, and Wondarr logged a failed download that never started. The grab now leaves no failed item, the file is not blocklisted, the peer's record notes that it was not there, and the search moves on to its next candidate.
+
 ## [0.1.19] — 2026-12-07
 
 Two new features, **Discover** and **music videos**, artist posters and columns on the Library page, Wondarr refusing to fill an unmounted share, and a Prowlarr row that keeps the answers of its good indexers when one is slow. Update by pulling `:0.1` (or `:0.1.19`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

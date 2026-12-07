@@ -92,6 +92,39 @@ public class BotCheckBackoffTests
         blocked[0].BlocklistKey.Should().Be("youtube:abc123");
         blocked[0].Reason.Should().Contain("not made this video available");
     }
+
+    [Fact]
+    public async Task An_unreachable_peer_leaves_no_failed_item_no_blocklist_row_and_the_run_moves_on()
+    {
+        await using var host = await BackoffTestHost.CreateAsync();
+        var songId = await host.SeedSongAsync();
+
+        // The first candidate's peer cannot be reached: nothing started.
+        host.Provider.GrabFailure = new StubGrabFailure(
+            "youtube:abc123",
+            blocklistCandidate: false,
+            "slskd could not reach the peer (500): The wait timed out after 5000 milliseconds")
+        {
+            NeverStarted = true,
+        };
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+        result.Outcome.Should().Be(SearchOutcome.Grabbed, "the run goes straight on to the next candidate");
+        host.Provider.Grabs.Should().HaveCount(2);
+
+        var items = await host.Context.QueueItems.AsNoTracking().ToListAsync(Token);
+        items.Should().ContainSingle("the unreachable peer's grab never started, so it leaves no queue item")
+            .Which.State.Should().NotBe(QueueItemState.Failed);
+
+        (await host.Context.Blocklist.AsNoTracking().ToListAsync(Token))
+            .Should().BeEmpty("the peer may be back later");
+
+        var grabbed = await host.Context.History.AsNoTracking()
+            .Where(entry => entry.EventType == HistoryEventType.Grabbed)
+            .ToListAsync(Token);
+        grabbed.Should().ContainSingle("only the grab that started is announced");
+    }
 }
 
 /// <summary>
@@ -254,4 +287,7 @@ internal sealed class StubGrabFailure : Exception, ISourceGrabFailure
 
     /// <summary>Whether the candidate itself is dead.</summary>
     public bool BlocklistCandidate { get; }
+
+    /// <summary>Whether nothing was started (the peer could not be reached).</summary>
+    public bool NeverStarted { get; init; }
 }

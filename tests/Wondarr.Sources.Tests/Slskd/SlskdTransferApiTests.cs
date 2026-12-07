@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Wondarr.Core.Logging;
+using Wondarr.Core.Searching;
 using Wondarr.Sources.Slskd;
 using FluentAssertions;
 using NSubstitute;
@@ -124,6 +125,33 @@ public class SlskdTransferApiTests
 
         (await act.Should().ThrowAsync<SlskdEnqueueException>())
             .Which.Message.Should().Be("slskd refused the enqueue (TooManyRequests): slskd is rate limiting enqueues");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "The wait timed out after 5000 milliseconds")]
+    [InlineData(HttpStatusCode.InternalServerError, "\"The wait timed out after 5000 milliseconds\"")]
+    [InlineData(HttpStatusCode.NotFound, "User Rytersskrampp4 appears to be offline")]
+    public async Task Reports_an_unreachable_peer_as_a_failure_that_is_not_blocklisted(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler(status, body);
+
+        var act = () => Api(handler).EnqueueAsync(Request(), CancellationToken.None);
+
+        var thrown = (await act.Should().ThrowAsync<SlskdPeerUnreachableException>()).Which;
+        thrown.StatusCode.Should().Be(status);
+        thrown.Should().BeAssignableTo<ISourceGrabFailure>().Which.BlocklistCandidate.Should().BeFalse();
+        ((ISourceGrabFailure)thrown).NeverStarted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Keeps_any_other_500_as_an_ordinary_failure()
+    {
+        var handler = new StubHttpMessageHandler(HttpStatusCode.InternalServerError, "Object reference not set to an instance of an object");
+
+        var act = () => Api(handler).EnqueueAsync(Request(), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.Should().NotBeOfType<SlskdPeerUnreachableException>();
     }
 
     [Fact]
