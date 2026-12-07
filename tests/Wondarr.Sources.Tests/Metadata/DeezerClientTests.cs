@@ -387,6 +387,30 @@ public sealed class DeezerClientTests
         return new ClockedServiceProvider(services.BuildServiceProvider(), time);
     }
 
+    [Fact]
+    public async Task An_http_date_retry_after_is_measured_from_the_injected_clock()
+    {
+        var now = new DateTimeOffset(2026, 10, 13, 12, 0, 0, TimeSpan.Zero);
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        var handler = new FixtureHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(now.AddSeconds(90));
+            return response;
+        });
+        var client = new DeezerClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.deezer.com/") },
+            new InMemoryMetadataCache(),
+            timeProvider: time);
+
+        var thrown = await FluentActions
+            .Awaiting(() => client.GetTrackAsync(3135556))
+            .Should().ThrowAsync<MetadataProviderException>();
+
+        // The system clock is long past the header's date, so only the fake clock yields this wait.
+        thrown.Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(90));
+    }
+
     private static (DeezerClient Client, FixtureHttpMessageHandler Handler, InMemoryMetadataCache Cache) CreateClient(
         Func<HttpRequestMessage, HttpResponseMessage> responder)
     {

@@ -287,8 +287,24 @@ public sealed class NzbDownloadRetryTests
         var pending = client.DownloadAsync(PushedReleaseClient.Row("Pushed Indexer", DownloadProtocol.Usenet), Release(DownloadProtocol.Usenet), CancellationToken.None);
         await DriveAsync(time, pending);
 
-        await FluentActions.Awaiting(() => pending).Should().ThrowAsync<IndexerException>().WithMessage("The pushed release's link answered 429.");
+        await FluentActions.Awaiting(() => pending).Should().ThrowAsync<IndexerException>().WithMessage("The pushed release's link answered 429 Too Many Requests.");
         handler.Requests.Should().ContainSingle("a retry is another doomed download, and the Retry-After would outlast the request timeout");
+    }
+
+    [Fact]
+    public async Task A_pushed_release_link_that_answers_502_reports_the_status_code_and_reason_but_not_the_query()
+    {
+        var time = new TrackingTimeProvider(Start);
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
+        await using var provider = BuildProvider(time, handler);
+        var client = provider.GetRequiredService<PushedReleaseClient>();
+
+        var pending = client.DownloadAsync(PushedReleaseClient.Row("Pushed Indexer", DownloadProtocol.Torrent), Release(DownloadProtocol.Torrent), CancellationToken.None);
+        await DriveAsync(time, pending);
+
+        var thrown = await FluentActions.Awaiting(() => pending).Should().ThrowAsync<IndexerException>();
+        thrown.Which.Message.Should().Be("The pushed release's link answered 502 Bad Gateway.");
+        thrown.Which.Message.Should().NotContain(TorznabFixtures.ApiKey);
     }
 
     [Fact]

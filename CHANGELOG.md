@@ -7,6 +7,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 ### Fixed
 - A "Various Artists" artist tag (also "Various Artists - B", "VA", "Varios Artistas" and the like) is no longer taken as another artist: the check falls through to the album artist and the file name, which may now separate artist and title with a spaced underscore (`THE SADDLE CLUB _ WONDERLAND`).
 - **A repeat search no longer downloads a torrent's `.torrent` again.** Wondarr keeps the file list of each `.torrent` it read for 24 hours, so searching the same song every few hours stops showing up as hundreds of grabs in Prowlarr and counting against your tracker account.
+- The docs favicon and the web app now use the orange lightning-bolt icon as an SVG.
+- A failed download of a pushed release now reports the link's status code and reason, never its query.
+- The Deezer and MusicBrainz clients measure an HTTP-date `Retry-After` from the injected clock.
+- The indexer docs say that grabs honour the NZB cool-down as searches do.
 
 ## [0.1.19] — 2026-12-07
 

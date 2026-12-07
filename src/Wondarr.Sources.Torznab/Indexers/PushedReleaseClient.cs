@@ -88,7 +88,11 @@ public sealed partial class PushedReleaseClient : IIndexerClient
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new IndexerException($"The pushed release's link answered {(int)response.StatusCode}.");
+            // The status line only: the URL, and so its query (a passkey), stays out of the message.
+            var status = string.IsNullOrWhiteSpace(response.ReasonPhrase)
+                ? ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : $"{(int)response.StatusCode} {response.ReasonPhrase}";
+            throw new IndexerException($"The pushed release's link answered {status}.");
         }
 
         return new IndexerDownload(await IndexerHttp.ReadCappedAsync(response, cancellationToken).ConfigureAwait(false), null);
