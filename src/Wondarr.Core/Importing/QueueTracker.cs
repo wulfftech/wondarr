@@ -457,7 +457,7 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
         }
 
         var probe = scope.ServiceProvider.GetService<IMediaProbe>();
-        var songFileLock = scope.ServiceProvider.GetService<ISongFileLock>();
+        var songFileLock = scope.ServiceProvider.GetRequiredService<ISongFileLock>();
         var recorded = 0;
 
         // One item at a time, each saved on its own: a failure on one never loses another's outcome.
@@ -475,7 +475,6 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
             try
             {
                 if (probe is not null
-                    && songFileLock is not null
                     && await ImportRecovery.FindLandedFileAsync(database, item, _logger, cancellationToken)
                         .ConfigureAwait(false) is { } landed
                     && await ImportRecovery.RecordLandedFileAsync(

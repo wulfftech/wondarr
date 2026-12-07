@@ -534,6 +534,76 @@ public sealed class QueueTrackerTests
     }
 
     [Fact]
+    public async Task Records_the_landed_file_over_a_reference_file_linked_after_the_queue_was_read()
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options =>
+        {
+            options.State = QueueItemState.Importing;
+            options.WithDownloadPath = true;
+            options.WithAlbum = true;
+        });
+
+        var landed = await host.LandFileAsync(seed, "flac");
+        File.SetLastWriteTimeUtc(landed, host.Time.GetUtcNow().UtcDateTime.AddMinutes(1));
+
+        // The song had no file when recovery read it; a reference scan links one before the record.
+        var userFile = Path.Combine(Path.GetTempPath(), $"wondarr-rip-{Guid.NewGuid():N}.mp3");
+        host.Probe.OnProbe = _ => host.AddSongFileAsync(seed.SongId, userFile, SourceTypes.Reference, SeedData.Opus160QualityId);
+
+        await host.Tracker.RecoverAsync(CancellationToken.None);
+
+        (await host.ItemAsync(seed.QueueItemId)).State.Should().Be(QueueItemState.Imported);
+
+        var file = await host.SongFileAsync(seed.SongId);
+        file!.Path.Should().Be(landed, "the reference file the scan linked is taken over, as any grab replaces it");
+        file.SourceType.Should().Be(SourceTypes.Soulseek);
+
+        (await host.HistoryAsync()).Should().ContainSingle().Which.EventType.Should().Be(HistoryEventType.Upgraded);
+    }
+
+    [Fact]
+    public async Task One_item_failing_to_record_does_not_stop_the_next_being_recovered()
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var first = await host.SeedAsync(options =>
+        {
+            options.State = QueueItemState.Importing;
+            options.WithDownloadPath = true;
+            options.WithAlbum = true;
+        });
+        var second = await host.SeedAsync(options =>
+        {
+            options.State = QueueItemState.Importing;
+            options.WithDownloadPath = true;
+            options.WithAlbum = true;
+        });
+
+        var landed = await host.LandFileAsync(first, "flac");
+        File.SetLastWriteTimeUtc(landed, host.Time.GetUtcNow().UtcDateTime.AddMinutes(1));
+
+        // The first record breaks partway (the probe is the first thing it does); recovery must reset
+        // that item and still go on to the second.
+        var calls = 0;
+        host.Probe.OnProbe = _ => ++calls == 1
+            ? throw new IOException("the share went away")
+            : Task.CompletedTask;
+
+        await host.Tracker.RecoverAsync(CancellationToken.None);
+
+        var failed = await host.ItemAsync(first.QueueItemId);
+        failed.State.Should().Be(QueueItemState.Completed, "an item whose record failed is reset like any other");
+        failed.Message.Should().Be("recovered after restart");
+        (await host.SongFileAsync(first.SongId)).Should().BeNull();
+
+        (await host.ItemAsync(second.QueueItemId)).State.Should().Be(QueueItemState.Imported);
+        (await host.SongFileAsync(second.SongId))!.Path.Should().Be(landed);
+
+        (await host.HistoryAsync()).Select(entry => entry.EventType)
+            .Should().BeEquivalentTo([HistoryEventType.Failed, HistoryEventType.Imported]);
+    }
+
+    [Fact]
     public async Task Records_an_upgrade_that_landed_at_the_path_the_songs_own_file_row_names()
     {
         await using var host = await QueueTestHost.CreateAsync();
