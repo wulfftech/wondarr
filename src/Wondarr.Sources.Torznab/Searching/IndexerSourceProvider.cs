@@ -62,6 +62,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
     private readonly ILogger<IndexerSourceProvider> _logger;
     private readonly TimeSpan _budget;
     private readonly NzbCache _nzbCache;
+    private readonly TorrentListingCache _torrentListings;
     private readonly NzbCooldowns _nzbCooldowns;
     private readonly ISecretRegistry? _secrets;
     private readonly IOptionsMonitor<SearchOptions>? _search;
@@ -116,7 +117,8 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         ISecretRegistry? secrets = null,
         IOptionsMonitor<SearchOptions>? search = null,
         NzbCooldowns? nzbCooldowns = null,
-        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null)
+        Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null,
+        TorrentListingCache? torrentListings = null)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(clients);
@@ -139,6 +141,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         _build = buildCandidate ?? ContainerCandidates.Build;
         _budget = budget ?? DefaultBudget;
         _nzbCache = nzbCache ?? new NzbCache(time);
+        _torrentListings = torrentListings ?? new TorrentListingCache(time);
         _nzbCooldowns = nzbCooldowns ?? new NzbCooldowns(time);
         _secrets = secrets;
         _search = search;
@@ -465,22 +468,39 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
             return await ReadNzbAsync(indexer, release, hash, state, token).ConfigureAwait(false);
         }
 
+        var torrentKey = TorrentListingCache.KeyOf(release.IndexerId, hash, release.ReleaseId, release.DownloadUrl);
+
+        if (_torrentListings.TryGet(torrentKey, out var kept))
+        {
+            return FromTorrentListing(release, kept);
+        }
+
         var download = await _clients.GetClient(indexer).DownloadAsync(indexer, release, token).ConfigureAwait(false);
 
         if (download.Content is not { } content)
         {
-            var magnet = release with { MagnetUrl = download.MagnetUrl ?? release.MagnetUrl };
-            return new ContainerListing(magnet, null, hash ?? InfoHashOf(download.MagnetUrl), null);
+            var redirect = new TorrentListing(null, hash ?? InfoHashOf(download.MagnetUrl), null, download.MagnetUrl ?? release.MagnetUrl);
+            _torrentListings.Put(torrentKey, redirect);
+
+            return FromTorrentListing(release, redirect);
         }
 
         var metainfo = TorrentMetainfo.Parse(content);
-
-        return new ContainerListing(
-            release,
+        var read = new TorrentListing(
             [.. metainfo.Files.Select(file => new ContainerFile(file.Index, file.Path, file.Size))],
             metainfo.InfoHash,
-            metainfo.TotalSize);
+            metainfo.TotalSize,
+            null);
+        _torrentListings.Put(torrentKey, read);
+
+        return FromTorrentListing(release, read);
     }
+
+    /// <summary>A kept torrent listing as the container of the release being searched now.</summary>
+    private static ContainerListing FromTorrentListing(IndexerRelease release, TorrentListing kept) =>
+        kept.Files is null
+            ? new ContainerListing(release with { MagnetUrl = kept.MagnetUrl }, null, kept.InfoHash, null)
+            : new ContainerListing(release, kept.Files, kept.InfoHash, kept.TotalSize);
 
     /// <summary>The audio files of an NZB's post when every name in it is plain; none yet otherwise.</summary>
     private static ContainerListing ListNzb(IndexerRelease release, byte[] content)

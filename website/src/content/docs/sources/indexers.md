@@ -11,7 +11,7 @@ An indexer cannot be searched for a recording directly, so Wondarr works through
 
 1. From MusicBrainz it takes the releases the recording appears on: the album it is filed under first, then official albums, singles and compilations, at most three.
 2. For each indexer and release it searches by artist and album (`t=music&artist=&album=` when the indexer's capabilities support it, otherwise a text search of "artist album"), in category 3000 (Audio) unless you list others.
-3. When a release looks right, Wondarr reads its file list and looks for the wanted track inside it, by track number, title and a size window. Only then does the release become a candidate. For a torrent, only that file is downloaded.
+3. When a release looks right, Wondarr reads its file list and looks for the wanted track inside it, by track number, title and a size window. Only then does the release become a candidate. For a torrent, only that file is downloaded. Reading a torrent's file list means downloading its `.torrent`, which Prowlarr and some trackers count as a grab, so Wondarr keeps each file list it read for 24 hours and a repeat search does not download it again.
 
 A release whose file list does not contain the song is rejected and blocklisted.
 
