@@ -4,6 +4,11 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+- The docs favicon and the web app now use the orange lightning-bolt icon as an SVG.
+- A failed download of a pushed release now reports the link's status code and reason, never its query.
+- The Deezer and MusicBrainz clients measure an HTTP-date `Retry-After` from the injected clock.
+- The indexer docs say that grabs honour the NZB cool-down as searches do.
+
 ## [0.1.19] — 2026-12-07
 
 Two new features, **Discover** and **music videos**, artist posters and columns on the Library page, Wondarr refusing to fill an unmounted share, and a Prowlarr row that keeps the answers of its good indexers when one is slow. Update by pulling `:0.1` (or `:0.1.19`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

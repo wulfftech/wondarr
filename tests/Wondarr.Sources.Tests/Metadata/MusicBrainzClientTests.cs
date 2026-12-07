@@ -286,6 +286,30 @@ public sealed class MusicBrainzClientTests
         exception.Which.StatusCode.Should().Be(HttpStatusCode.BadGateway);
     }
 
+    [Fact]
+    public async Task An_http_date_retry_after_is_measured_from_the_injected_clock()
+    {
+        var now = new DateTimeOffset(2026, 10, 13, 12, 0, 0, TimeSpan.Zero);
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        var handler = new FixtureHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(now.AddSeconds(90));
+            return response;
+        });
+        var client = new MusicBrainzClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://musicbrainz.org/ws/2/") },
+            new InMemoryMetadataCache(),
+            timeProvider: time);
+
+        var thrown = await FluentActions
+            .Awaiting(() => client.GetRecordingAsync("b1a9c0e9-d987-4042-ae91-78d6a3267d69"))
+            .Should().ThrowAsync<MetadataProviderException>();
+
+        // The system clock is long past the header's date, so only the fake clock yields this wait.
+        thrown.Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(90));
+    }
+
     private static (MusicBrainzClient Client, FixtureHttpMessageHandler Handler, InMemoryMetadataCache Cache) CreateClient(
         Func<HttpRequestMessage, HttpResponseMessage> responder)
     {

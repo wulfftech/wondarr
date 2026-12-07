@@ -43,9 +43,14 @@ public sealed class MusicBrainzClient : IMusicBrainzClient
     private readonly HttpClient _http;
     private readonly IMetadataCache _cache;
     private readonly ILogger _logger;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Initialises a new instance of the <see cref="MusicBrainzClient"/> class.</summary>
-    public MusicBrainzClient(HttpClient http, IMetadataCache cache, ILogger<MusicBrainzClient>? logger = null)
+    /// <param name="http">The typed client.</param>
+    /// <param name="cache">The shared provider-response cache.</param>
+    /// <param name="logger">Where an unreadable body is reported, at debug level.</param>
+    /// <param name="timeProvider">The clock an HTTP-date <c>Retry-After</c> is measured from; the system clock when omitted.</param>
+    public MusicBrainzClient(HttpClient http, IMetadataCache cache, ILogger<MusicBrainzClient>? logger = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(cache);
@@ -53,6 +58,7 @@ public sealed class MusicBrainzClient : IMusicBrainzClient
         _http = http;
         _cache = cache;
         _logger = logger ?? NullLogger<MusicBrainzClient>.Instance;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -328,7 +334,7 @@ public sealed class MusicBrainzClient : IMusicBrainzClient
                 Provider,
                 response.StatusCode,
                 $"MusicBrainz answered {(int)response.StatusCode} for a {request.Method} request.",
-                Http.RetryAfterHeader.Read(response, DateTimeOffset.UtcNow));
+                Http.RetryAfterHeader.Read(response, _timeProvider.GetUtcNow()));
         }
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
