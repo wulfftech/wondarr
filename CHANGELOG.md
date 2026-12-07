@@ -4,6 +4,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- A "Various Artists" artist tag (also "Various Artists - B", "VA", "Varios Artistas" and the like) is no longer taken as another artist: the check falls through to the album artist and the file name, which may now separate artist and title with a spaced underscore (`THE SADDLE CLUB _ WONDERLAND`).
+
 ## [0.1.19] — 2026-12-07
 
 Two new features, **Discover** and **music videos**, artist posters and columns on the Library page, Wondarr refusing to fill an unmounted share, and a Prowlarr row that keeps the answers of its good indexers when one is slow. Update by pulling `:0.1` (or `:0.1.19`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

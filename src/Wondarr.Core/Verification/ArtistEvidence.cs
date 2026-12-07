@@ -38,9 +38,9 @@ public static class ArtistEvidence
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         TimeSpan.FromSeconds(1));
 
-    /// <summary>The separators between the parts of a file name: a dash with spaces round it.</summary>
+    /// <summary>The separators between the parts of a file name: a dash or an underscore with spaces round it.</summary>
     private static readonly Regex NameSegmentRegex = new(
-        @"\s+[-–—]\s+",
+        @"\s+[-–—_]\s+",
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
@@ -55,6 +55,16 @@ public static class ArtistEvidence
     {
         "various", "various artists", "va", "v a", "unknown", "unknown artist", "artist", "track", "none", "n a",
     };
+
+    /// <summary>
+    /// A compilation's placeholder artist, once normalised, with the one short suffix a numbered or lettered
+    /// volume adds: <c>Various Artists - B</c>, <c>VA 2</c>, <c>Varios Artistas</c>, <c>Verschiedene Interpreten</c>,
+    /// <c>Artistes divers</c>.
+    /// </summary>
+    private static readonly Regex PlaceholderArtistRegex = new(
+        @"^(?:various(?: artists?)?|v a|va|varios(?: artistas)?|verschiedene(?: interpreten| kunstler)?|artistes? divers)(?: [a-z0-9]{1,2})?$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     /// <summary>Judges <paramref name="tags"/>, then <paramref name="fileName"/>, against <paramref name="songArtists"/>.</summary>
     /// <param name="tags">The file's tags, or <see langword="null"/> when it carries none.</param>
@@ -143,6 +153,7 @@ public static class ArtistEvidence
         !string.IsNullOrWhiteSpace(value)
         && Key(value) is { Length: > 0 } key
         && !NoArtist.Contains(key)
+        && !PlaceholderArtistRegex.IsMatch(key)
         && !key.All(character => char.IsAsciiDigit(character) || character == ' ');
 
     /// <summary>

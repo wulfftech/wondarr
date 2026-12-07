@@ -107,6 +107,43 @@ public sealed class ArtistEvidenceTests
         ArtistEvidence.Judge(Tags(tag), "03 - The Saddle Club - Here I Am.flac", SaddleClub).Kind
             .Should().Be(ArtistEvidenceKind.Named);
 
+    [Theory]
+    [InlineData("Various Artists - B")]
+    [InlineData("Various Artists")]
+    [InlineData("V.A.")]
+    [InlineData("Various")]
+    [InlineData("Varios Artistas")]
+    [InlineData("Verschiedene Interpreten")]
+    [InlineData("Artistes divers")]
+    public void A_various_artists_tag_is_no_artist_and_the_file_name_decides(string tag) =>
+        ArtistEvidence.Judge(Tags(tag, "Various Artists"), "17 THE SADDLE CLUB _ WONDERLAND.mp3", SaddleClub).Kind
+            .Should().Be(ArtistEvidenceKind.Named);
+
+    [Fact]
+    public void A_various_artists_tag_with_a_file_name_naming_another_artist_is_another_artist()
+    {
+        var result = ArtistEvidence.Judge(Tags("Various Artists - B", "Various Artists"), "17 Artur - Wonderland.mp3", SaddleClub);
+
+        result.Kind.Should().Be(ArtistEvidenceKind.Other);
+        result.Source.Should().Be("file name");
+        result.Artist.Should().Be("Artur");
+    }
+
+    [Fact]
+    public void A_real_artist_tag_that_differs_is_still_another_artist() =>
+        ArtistEvidence.Judge(Tags("Diskoflex", "Various Artists"), "17 THE SADDLE CLUB _ WONDERLAND.mp3", SaddleClub).Kind
+            .Should().Be(ArtistEvidenceKind.Other);
+
+    [Fact]
+    public void An_underscore_inside_a_word_does_not_split_the_name() =>
+        ArtistEvidence.Judge(null, "05 AC_DC - Thunderstruck.mp3", ["AC_DC"]).Kind
+            .Should().Be(ArtistEvidenceKind.Named);
+
+    [Fact]
+    public void A_spaced_underscore_splits_artist_and_title() =>
+        ArtistEvidence.Judge(null, "17 THE SADDLE CLUB _ WONDERLAND.mp3", SaddleClub).Kind
+            .Should().Be(ArtistEvidenceKind.Named);
+
     [Fact]
     public void A_song_without_artists_says_nothing() =>
         ArtistEvidence.Judge(Tags("Diskoflex"), "x.mp3", []).Kind.Should().Be(ArtistEvidenceKind.Unknown);
