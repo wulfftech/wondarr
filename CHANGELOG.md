@@ -4,6 +4,18 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.21] — 2026-12-12
+
+A security and maintenance update: the image now runs on .NET 10.0.16. No new features. Update by pulling `:0.1` (or `:0.1.21`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.20:** no database migration and nothing to change.
+
+### Security
+- **.NET 10.0.16** (from 10.0.15) fixes several vulnerabilities in the .NET runtime and ASP.NET Core, among them denial of service through crafted web requests and a fault in TLS certificate authentication on Linux. See [Microsoft's release notes](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md).
+
+### Changed
+- **Dependencies updated:** the .NET 10.0.16 packages (ASP.NET Core, EF Core, Microsoft.Extensions, the SignalR client and the `dotnet-ef` tool), Serilog 4.4.2 with its Expressions 5.1.1 and Console 6.1.2 packages, Scalar 3.4.4, Mantine 9.9.0, lucide-react 1.87.0, and test and build tooling (Vite 8.4.1, Vitest 5.1.2).
+
 ## [0.1.20] — 2026-12-07
 
 Fewer failed Soulseek downloads in the queue, much less traffic to your indexers, and compilation files tagged "Various Artists" no longer refused. Update by pulling `:0.1` (or `:0.1.20`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
