@@ -4,6 +4,7 @@ using Wondarr.Core.Identity;
 using Wondarr.Core.Media;
 using Wondarr.Core.Metadata;
 using Wondarr.Core.Metadata.AcoustId;
+using Wondarr.Core.Metadata.Deezer;
 using Wondarr.Core.Tagging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -39,6 +40,8 @@ public enum VerificationOutcome
 /// (a YouTube grab is the Opus stream's OPUS-160 whatever the library's output policy turns it
 /// into), or <see langword="null"/> to report what the probe measures.
 /// </param>
+/// <param name="DeezerId">The song's Deezer track id, which names the preview the audio is held against, or <c>null</c>.</param>
+/// <param name="Isrcs">The song's ISRCs, the second way to the preview, or <c>null</c>.</param>
 public sealed record VerificationRequest(
     string Path,
     string? SongMbRecordingId,
@@ -47,7 +50,9 @@ public sealed record VerificationRequest(
     int? SongDurationMs,
     VersionFlags SongFlags,
     int DurationToleranceMs,
-    long? SourceQualityId = null);
+    long? SourceQualityId = null,
+    long? DeezerId = null,
+    IReadOnlyList<string>? Isrcs = null);
 
 /// <summary>The verdict on one downloaded file, with the reason the history shows.</summary>
 /// <param name="Outcome">What to do with the file.</param>
@@ -135,6 +140,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
     private readonly IOptionsMonitor<AcoustIdOptions> _options;
     private readonly ILogger<DownloadVerifier> _logger;
     private readonly ITagReader? _tagReader;
+    private readonly IDeezerPreviewSource? _preview;
 
     /// <summary>Initialises a new instance of the <see cref="DownloadVerifier"/> class.</summary>
     /// <param name="probe">Measures the file and checks that it decodes.</param>
@@ -146,13 +152,18 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
     /// Reads the artist a file AcoustID cannot vouch for names. Without one (a test host) such a file
     /// passes on its length, as it did before the artist check.
     /// </param>
+    /// <param name="preview">
+    /// Finds the song's Deezer preview, which a file AcoustID cannot vouch for is held against. Without
+    /// one (a test host) there is no such check.
+    /// </param>
     public DownloadVerifier(
         IMediaProbe probe,
         IFingerprinter fingerprinter,
         IAcoustIdClient client,
         IOptionsMonitor<AcoustIdOptions> options,
         ILogger<DownloadVerifier> logger,
-        ITagReader? tagReader = null)
+        ITagReader? tagReader = null,
+        IDeezerPreviewSource? preview = null)
     {
         ArgumentNullException.ThrowIfNull(probe);
         ArgumentNullException.ThrowIfNull(fingerprinter);
@@ -166,6 +177,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         _options = options;
         _logger = logger;
         _tagReader = tagReader;
+        _preview = preview;
     }
 
     /// <inheritdoc />
@@ -273,17 +285,107 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
             }
         }
 
-        // 6. Only the length vouches for the file (AcoustID does not know it, or is not set up): it has to
-        // say whose song it is. Same-titled songs by other artists are everywhere and AcoustID rarely knows
-        // obscure ones; on 2026-11-06, 11 of production's 16 such imports were someone else's song.
-        if (verdict.Outcome == VerificationOutcome.Passed && !verdict.FingerprintVerified && _tagReader is not null)
+        // 6. Only the length vouches for the file (AcoustID does not know it, or is not set up).
+        var onLengthOnly = verdict.Outcome == VerificationOutcome.Passed && !verdict.FingerprintVerified;
+
+        // 5b. AcoustID could not vouch for it, but Deezer has a 30 s clip of most songs: find the clip inside
+        // the file. A match proves the recording, and the audio has then answered what the artist check asks.
+        var previewVerdict = onLengthOnly
+            ? await ComparePreviewAsync(request, media, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        if (previewVerdict is { Verdict: PreviewVerdict.Match })
         {
-            verdict = WithArtistEvidence(verdict, request, options);
+            verdict = verdict with
+            {
+                Reason = $"{BasisOf(verdict)}; the audio matches the song's Deezer preview",
+                FingerprintVerified = true,
+            };
+        }
+        else if (onLengthOnly)
+        {
+            var basis = BasisOf(verdict);
+
+            // The length alone vouches for the file, so it has to say whose song it is. Same-titled songs by
+            // other artists are everywhere and AcoustID rarely knows obscure ones; on 2026-11-06, 11 of
+            // production's 16 such imports were someone else's song.
+            if (_tagReader is not null)
+            {
+                verdict = WithArtistEvidence(verdict, request, options);
+            }
+
+            // Another recording, said by a clip whose track Deezer's id or ISRC named: a pass on length
+            // alone is no longer enough. Not a different recording as far as the import's learning goes:
+            // a wrong Deezer id must not teach it to block titles.
+            if (previewVerdict is { Verdict: PreviewVerdict.Mismatch } && verdict.Outcome != VerificationOutcome.Failed)
+            {
+                verdict = verdict with
+                {
+                    Outcome = options.Strict ? VerificationOutcome.Failed : VerificationOutcome.NeedsReview,
+                    Reason = $"{basis}, and the audio does not match the song's Deezer preview",
+                    FingerprintVerified = false,
+                };
+            }
         }
 
         LogVerified(_logger, request.Path, verdict.Outcome, verdict.Reason);
 
         return Finish(verdict, media, quality, lookup, keyRejected: lookup.Status == AcoustIdStatus.InvalidKey);
+    }
+
+    /// <summary>"Not in AcoustID" or "AcoustID not configured": what the verdict stood on before the later steps.</summary>
+    private static string BasisOf(Verdict verdict) => verdict.Reason.Split(';')[0];
+
+    /// <summary>
+    /// Holds the file against the song's Deezer preview. Only a verdict that matters comes back: a match, or
+    /// a mismatch against a track found by Deezer id or ISRC (a name-only mismatch can be another recording
+    /// of the same title, so it says nothing). <c>null</c> for everything else.
+    /// </summary>
+    private async Task<PreviewComparison?> ComparePreviewAsync(
+        VerificationRequest request,
+        MediaInfo media,
+        CancellationToken cancellationToken)
+    {
+        if (_preview is null || media.DurationMs <= 0)
+        {
+            return null;
+        }
+
+        var clip = await _preview
+            .GetClipAsync(
+                new DeezerPreviewRequest(
+                    request.DeezerId,
+                    request.Isrcs ?? [],
+                    request.SongTitle,
+                    request.MainArtists,
+                    request.SongFlags,
+                    media.DurationMs,
+                    request.DurationToleranceMs),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (clip is null)
+        {
+            return null;
+        }
+
+        var track = await _fingerprinter.RawFingerprintAsync(request.Path, 0, cancellationToken).ConfigureAwait(false);
+
+        if (!track.Success || track.Items is null)
+        {
+            return null;
+        }
+
+        var comparison = PreviewMatcher.Compare(clip.Items, track.Items);
+
+        return comparison.Verdict switch
+        {
+            PreviewVerdict.Match => comparison,
+
+            // Past the cap the whole-file fingerprint stops, so the clip may lie in the part never read.
+            PreviewVerdict.Mismatch when clip.Identified && media.DurationMs <= IFingerprinter.MaxRawSeconds * 1000 => comparison,
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -301,7 +403,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         var evidence = ArtistEvidence.Judge(_tagReader!.Read(request.Path), request.Path, request.MainArtists);
 
         // "Not in AcoustID" or "AcoustID not configured": what the verdict stood on before this step.
-        var basis = verdict.Reason.Split(';')[0];
+        var basis = BasisOf(verdict);
 
         return evidence.Kind switch
         {
