@@ -22,7 +22,7 @@ Developed in tandem with Claude. All architecture and security decisions human-m
 - **Keeps your library tidy.** Flat, per artist, artist/album, or a **Plexamp** layout that keeps albums together so Plex doesn't split them. Songs on compilations get a sensible home ("fewest albums" policy), and you can move one to another album whenever you like.
 - **Knows what you already own.** Point it at your existing music as a *reference library*: it works out what's in there and never downloads it again (and never touches those files).
 - **Takes requests in bulk.** Paste a list of `Artist - Title` lines, add a whole album's tracklist, or sync a Deezer / YouTube Music playlist, a Spotify CSV export, Last.fm or ListenBrainz loves.
-- **Talks to Plex.** New songs show up in Plex straight away, and playlists can be kept in sync.
+- **Talks to Plex, Jellyfin and Navidrome.** New songs show up in your media server by themselves, and Plex playlists can be kept in sync.
 - **Has a page for every song.** The file, where it came from, the albums it appears on, BPM, lyrics, history, and (with a free Last.fm key) listener counts, tags and similar songs.
 
 ![A song's page](docs/screenshots/song-page.png)
@@ -66,7 +66,7 @@ docker compose up -d
 2. **Soulseek:** Settings → Soulseek, put in a Soulseek username and password. Make a fresh account just for Wondarr — Soulseek only allows one login per account.
 3. **Your library:** Settings → Library. There's a library called *Music* at `/data/music` already; point it wherever your music should live and pick a layout (Plexamp is a good default).
 4. **Already have music?** Settings → Reference libraries → add your existing folder. Wondarr reads it, works out what you've got, and won't fetch any of it again.
-5. **Plex (optional):** Settings → Plex, sign in, and link each library to its Plex music section.
+5. **Media server (optional):** Settings → Plex, sign in, and link each library to its Plex music section. Jellyfin and Navidrome have their own tabs.
 6. **Add some songs:** *Add songs* → type `Deep Blue Something - Breakfast at Tiffany's` → **Add**. Or paste a whole list. Then watch **Activity**.
 
 ![Adding songs](docs/screenshots/add-songs.png)
@@ -80,7 +80,7 @@ Optional extras, all under Settings:
 | AcoustID key | **General → Metadata services** | Fingerprint checks on downloads |
 | Last.fm key | **General → Metadata services** | The fun facts on song pages |
 
-The full manual — install, every setting, Plex, qBittorrent, SABnzbd, troubleshooting — lives at **https://wulfftech.github.io/wondarr/**.
+The full manual — install, every setting, Plex, Jellyfin, Navidrome, qBittorrent, SABnzbd, troubleshooting — lives at **https://wulfftech.github.io/wondarr/**.
 
 ## A few more pictures
 
