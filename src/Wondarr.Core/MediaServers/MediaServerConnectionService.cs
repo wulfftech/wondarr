@@ -170,6 +170,10 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
 
     private const int MaxLength = 2048;
 
+    // Both servers live in one JSON row, so a save or a remove is a read-modify-write that must not
+    // interleave with another one. Held only around load, build and store: never during a network call.
+    private static readonly SemaphoreSlim WriteGate = new(1, 1);
+
     private readonly ISettingsRepository _settings;
     private readonly WondarrDbContext _database;
     private readonly IJellyfinClient _jellyfin;
@@ -231,12 +235,24 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        var known = await LibraryIdsAsync(cancellationToken).ConfigureAwait(false);
-        var settings = BuildJellyfin(input, all.Jellyfin, known);
+        JellyfinSettings settings;
 
-        _secrets.Register(settings.ApiKey);
-        await _settings.SetAsync(SettingKey, all with { Jellyfin = settings }, cancellationToken).ConfigureAwait(false);
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            var known = await LibraryIdsAsync(cancellationToken).ConfigureAwait(false);
+            settings = BuildJellyfin(input, all.Jellyfin, known);
+
+            _secrets.Register(settings.ApiKey);
+            await _settings.SetAsync(SettingKey, all with { Jellyfin = settings }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
+
         LogSaved(_logger, MediaServerKind.Jellyfin);
 
         return new JellyfinState(true, settings.Url, NotificationSecrets.Mask, settings.Paths);
@@ -245,9 +261,19 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
     /// <inheritdoc />
     public async Task RemoveJellyfinAsync(CancellationToken cancellationToken)
     {
-        var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-        await StoreAsync(all with { Jellyfin = null }, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+
+            await StoreAsync(all with { Jellyfin = null }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
+
         LogRemoved(_logger, MediaServerKind.Jellyfin);
     }
 
@@ -259,6 +285,7 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
         var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
         var libraries = await _database.Libraries
             .AsNoTracking()
+            .Where(library => library.RootPath != null && library.RootPath.Trim() != string.Empty)
             .OrderBy(library => library.Id)
             .Select(library => new { library.Id, library.Name, library.RootPath })
             .ToListAsync(cancellationToken)
@@ -338,11 +365,23 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        var settings = BuildNavidrome(input, all.Navidrome);
+        NavidromeSettings settings;
 
-        _secrets.Register(settings.Password);
-        await _settings.SetAsync(SettingKey, all with { Navidrome = settings }, cancellationToken).ConfigureAwait(false);
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            settings = BuildNavidrome(input, all.Navidrome);
+
+            _secrets.Register(settings.Password);
+            await _settings.SetAsync(SettingKey, all with { Navidrome = settings }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
+
         LogSaved(_logger, MediaServerKind.Navidrome);
 
         return new NavidromeState(true, settings.Url, settings.Username, NotificationSecrets.Mask);
@@ -351,9 +390,19 @@ public sealed partial class MediaServerConnectionService : IMediaServerConnectio
     /// <inheritdoc />
     public async Task RemoveNavidromeAsync(CancellationToken cancellationToken)
     {
-        var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-        await StoreAsync(all with { Navidrome = null }, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var all = await LoadAsync(cancellationToken).ConfigureAwait(false);
+
+            await StoreAsync(all with { Navidrome = null }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
+
         LogRemoved(_logger, MediaServerKind.Navidrome);
     }
 

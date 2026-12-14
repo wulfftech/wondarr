@@ -252,10 +252,14 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
             });
 
         await _updater.StartAsync(_stopping.Token);
+        var start = _time.GetUtcNow();
         _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
 
         // Navidrome goes out on the quiet period, whatever Jellyfin does.
         await AdvanceUntilAsync(() => NavidromeScans() == 1, "Navidrome's scan");
+        (_time.GetUtcNow() - start).Should().BeLessThan(
+            MediaServerUpdater.QuietPeriod + TimeSpan.FromSeconds(3),
+            "Jellyfin's failing and retrying must not delay Navidrome");
         attempts.Value.Should().BeLessThanOrEqualTo(1);
 
         await AdvanceUntilAsync(() => attempts.Value == MediaServerUpdater.MaxAttempts, "Jellyfin's third attempt");
@@ -266,6 +270,88 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
         _updater.IsPending(MediaServerKind.Jellyfin).Should().BeFalse();
         _updater.GetLastError(MediaServerKind.Jellyfin).Should().Contain("could not be reached");
         _updater.GetLastError(MediaServerKind.Navidrome).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_Jellyfin_call_that_never_returns_does_not_hold_Navidrome_back()
+    {
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var hang = new TaskCompletionSource();
+
+        _jellyfin.NotifyUpdatedAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => hang.Task);
+
+        await _updater.StartAsync(_stopping.Token);
+        var start = _time.GetUtcNow();
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => JellyfinCalls().Count == 1 && NavidromeScans() == 1, "both servers to be asked");
+        (_time.GetUtcNow() - start).Should().BeLessThan(MediaServerUpdater.QuietPeriod + TimeSpan.FromSeconds(3));
+
+        // A second import while Jellyfin is still stuck is scanned by Navidrome on schedule too.
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "B", "Two"));
+        await AdvanceUntilAsync(() => NavidromeScans() == 2, "Navidrome's second scan");
+
+        hang.SetResult();
+    }
+
+    [Fact]
+    public async Task A_request_arriving_while_a_send_is_in_flight_gets_its_own_scan()
+    {
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var release = new TaskCompletionSource();
+
+        _jellyfin.NotifyUpdatedAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => release.Task);
+        _navidrome.StartScanAsync(Arg.Any<NavidromeCredentials>(), Arg.Any<CancellationToken>())
+            .Returns(_ => release.Task);
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => JellyfinCalls().Count == 1 && NavidromeScans() == 1, "both sends to be in flight");
+
+        // Imported while the first sends are blocked.
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "B", "Two"));
+        release.SetResult();
+
+        await AdvanceUntilAsync(() => JellyfinCalls().Count == 2 && NavidromeScans() == 2, "a second scan of each");
+
+        JellyfinCalls()[0].Should().Equal(Path.Combine(MusicRoot, "A", "One"));
+        JellyfinCalls()[1].Should().Equal(Path.Combine(MusicRoot, "B", "Two"));
+    }
+
+    [Fact]
+    public async Task A_library_with_a_blank_root_is_skipped_without_a_failure()
+    {
+        var blank = await SeedLibraryAsync("Blank", "");
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(blank, "/somewhere/else");
+
+        await AdvanceUntilAsync(BothIdle, "the request to be handled");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 2);
+
+        JellyfinCalls().Should().BeEmpty();
+        _updater.GetLastError(MediaServerKind.Jellyfin).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_failure_that_is_not_a_media_server_s_stores_a_fixed_text_and_logs_the_exception()
+    {
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+
+        _jellyfin.NotifyUpdatedAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("Data Source=/secret/path.db;Password=hunter2")));
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => JellyfinCalls().Count == 1, "the call");
+        await EventuallyAsync(() => _updater.GetLastError(MediaServerKind.Jellyfin) is not null, "the failure to be recorded");
+
+        _updater.GetLastError(MediaServerKind.Jellyfin).Should().Be(MediaServerUpdater.UnexpectedFailure);
+        _logger.Lines().Should().Contain(line => line.Level == LogLevel.Warning && line.Message.Contains("failed unexpectedly", StringComparison.Ordinal));
     }
 
     [Fact]

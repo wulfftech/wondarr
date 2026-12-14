@@ -70,7 +70,9 @@ public sealed record JellyfinUpdateResource(string? Url, string? ApiKey, List<Li
     public JellyfinInput ToInput() => new(
         Url,
         ApiKey,
-        Paths?.Select(path => new LibraryPathMapping(path.LibraryId, path.Path ?? string.Empty)).ToList());
+        Paths?.Where(path => path is not null)
+            .Select(path => new LibraryPathMapping(path.LibraryId, path.Path ?? string.Empty))
+            .ToList());
 }
 
 /// <summary>What a save or a test of the Navidrome connection carries. The password may be the mask.</summary>

@@ -270,6 +270,55 @@ public sealed class MediaServerApiTests
     }
 
     [Fact]
+    public async Task A_null_element_in_paths_is_ignored_on_a_save_and_on_a_test()
+    {
+        var jellyfin = Substitute.For<IJellyfinClient>();
+        jellyfin.GetServerInfoAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new JellyfinServerInfo("Home", "10.10.7"));
+        jellyfin.GetVirtualFoldersAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<JellyfinVirtualFolder>>([]);
+
+        using var factory = Factory(jellyfin, Substitute.For<INavidromeClient>());
+        using var api = new Session(factory);
+        var libraryId = await api.FirstLibraryIdAsync();
+
+        var body = $"""{"url":"http://jf:8096","apiKey":"{{Key}}","paths":[null,{"libraryId":{{libraryId}},"path":"/media/music"},null]}""";
+
+        var (saved, savedBody) = await api.SendRawAsync(HttpMethod.Put, $"{Endpoint}/jellyfin", body);
+        saved.Should().Be(HttpStatusCode.OK);
+        ((JsonObject)savedBody!)["paths"]!.AsArray().Should().ContainSingle();
+
+        var (tested, _) = await api.SendRawAsync(HttpMethod.Post, $"{Endpoint}/jellyfin/test", body);
+        tested.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_callers_in_the_full_container_get_the_fan_out_notifier()
+    {
+        using var factory = Factory(Substitute.For<IJellyfinClient>(), Substitute.For<INavidromeClient>());
+        using var api = new Session(factory);
+        await api.GetAsync(Endpoint);
+
+        using var scope = factory.Services.CreateScope();
+        var provider = scope.ServiceProvider;
+
+        provider.GetRequiredService<ILibraryScanNotifier>().Should().BeOfType<LibraryScanNotifier>();
+
+        foreach (var caller in new object[]
+                 {
+                     provider.GetRequiredService<Wondarr.Core.Songs.ISongRefiler>(),
+                     provider.GetRequiredService<Wondarr.Core.Media.IFileConverter>(),
+                 })
+        {
+            var field = caller.GetType()
+                .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Single(candidate => candidate.FieldType == typeof(ILibraryScanNotifier));
+
+            field.GetValue(caller).Should().BeOfType<LibraryScanNotifier>(caller.GetType().Name);
+        }
+    }
+
+    [Fact]
     public async Task The_endpoints_need_the_API_key()
     {
         using var factory = Factory(Substitute.For<IJellyfinClient>(), Substitute.For<INavidromeClient>());
@@ -316,6 +365,9 @@ public sealed class MediaServerApiTests
 
         public Task<(HttpStatusCode Status, JsonNode? Body)> PostAsync(string path, object body) =>
             SendAsync(HttpMethod.Post, path, JsonSerializer.Serialize(body));
+
+        public Task<(HttpStatusCode Status, JsonNode? Body)> SendRawAsync(HttpMethod method, string path, string json) =>
+            SendAsync(method, path, json);
 
         public async Task<long> FirstLibraryIdAsync()
         {

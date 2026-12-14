@@ -55,6 +55,9 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
     /// <summary>How many times in a row a request may fail before it is dropped.</summary>
     public const int MaxAttempts = 3;
 
+    /// <summary>What the health page says when the failure was not a media server's own.</summary>
+    public const string UnexpectedFailure = "The scan request failed; see the log";
+
     /// <summary>How many times Navidrome is found still scanning before the request is given up.</summary>
     public const int MaxScanLooks = 60;
 
@@ -264,22 +267,24 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
         }
         catch (Exception exception) when (IsRetryable(exception))
         {
+            var reason = ReasonOf(queue, exception);
+
             if (FailBatch(queue))
             {
                 Requeue(queue, fileIds, folders);
-                NoteFailure(queue, exception.Message, dropped: false);
+                NoteFailure(queue, reason, dropped: false);
                 RetryIn(queue, RetryDelay);
             }
             else
             {
-                NoteFailure(queue, exception.Message, dropped: true);
+                NoteFailure(queue, reason, dropped: true);
             }
         }
         catch (Exception exception)
         {
             // Not a media server failure (a database or a programming fault): the host must not die of
             // it, and the batch is not retried because the same fault would repeat it.
-            NoteFailure(queue, exception.Message, dropped: true);
+            NoteFailure(queue, ReasonOf(queue, exception), dropped: true);
         }
     }
 
@@ -405,7 +410,7 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
         var ids = byLibrary.Keys.ToList();
         var libraries = await database.Libraries
             .AsNoTracking()
-            .Where(library => ids.Contains(library.Id))
+            .Where(library => ids.Contains(library.Id) && library.RootPath != null && library.RootPath.Trim() != string.Empty)
             .OrderBy(library => library.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -608,6 +613,22 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
         LogUnauthorized(_logger, queue.Kind, reason);
     }
 
+    /// <summary>
+    /// What the health page may show for a failure: a media server's own message carries no secret, but
+    /// any other exception's text might (a connection string, a path), so it is logged and replaced.
+    /// </summary>
+    private string ReasonOf(ServerQueue queue, Exception exception)
+    {
+        if (exception is MediaServerException)
+        {
+            return exception.Message;
+        }
+
+        LogUnexpected(_logger, queue.Kind, exception);
+
+        return UnexpectedFailure;
+    }
+
     /// <summary>Whether a failure is worth another attempt: a failed request, not a fault of our own.</summary>
     private static bool IsRetryable(Exception exception) => exception is MediaServerException
         or HttpRequestException
@@ -624,6 +645,9 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "{Count} folders changed in {Library}; sending its root to Jellyfin instead")]
     private static partial void LogTooManyFolders(ILogger logger, string library, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A scan request to {Server} failed unexpectedly")]
+    private static partial void LogUnexpected(ILogger logger, MediaServerKind server, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Ignored a media server scan request for library {LibraryId}: no folder")]
     private static partial void LogIgnored(ILogger logger, long libraryId);

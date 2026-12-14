@@ -251,6 +251,16 @@ public class NavidromeClientTests
         (await unreachable.Should().ThrowAsync<MediaServerException>()).Which.Message.Should().NotContain(Password);
     }
 
+    [Fact]
+    public async Task A_body_that_stalls_after_the_headers_times_out()
+    {
+        var client = new NavidromeClient(new StubHttpClientFactory(new StalledBodyHandler(), TimeSpan.FromMilliseconds(300)));
+
+        var act = () => client.StartScanAsync(Credentials, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<MediaServerException>()).Which.Message.Should().Contain("did not answer");
+    }
+
     private static void AssertNoSecrets(Exception exception, RecordingHandler handler)
     {
         var salt = HttpUtility.ParseQueryString(handler.Requests.Single().Body)["s"]!;

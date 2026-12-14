@@ -39,17 +39,28 @@ internal static class MediaServerHttp
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(request);
 
-        HttpResponseMessage response;
+        // HttpClient.Timeout stops at the headers with ResponseHeadersRead, so one linked source covers
+        // the headers and the body: a server that drips its body cannot hang the caller.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        if (http.Timeout != Timeout.InfiniteTimeSpan)
+        {
+            linked.CancelAfter(http.Timeout);
+        }
 
         try
         {
-            response = await http
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            using var response = await http
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token)
                 .ConfigureAwait(false);
+
+            var body = await ReadBoundedAsync(response, request, subject, linked.Token).ConfigureAwait(false);
+
+            return new MediaServerResponse(response.StatusCode, body);
         }
-        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // The client's own timeout, not the caller's cancellation.
+            // The timeout, not the caller's cancellation, which keeps propagating.
             throw new MediaServerException(
                 $"{subject} did not answer within {http.Timeout.TotalSeconds:0} seconds.",
                 exception);
@@ -57,13 +68,6 @@ internal static class MediaServerHttp
         catch (HttpRequestException exception)
         {
             throw new MediaServerException($"{subject} could not be reached: {exception.Message}", exception);
-        }
-
-        using (response)
-        {
-            var body = await ReadBoundedAsync(response, request, subject, cancellationToken).ConfigureAwait(false);
-
-            return new MediaServerResponse(response.StatusCode, body);
         }
     }
 

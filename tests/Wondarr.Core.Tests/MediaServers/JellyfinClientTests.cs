@@ -161,6 +161,27 @@ public class JellyfinClientTests
     }
 
     [Fact]
+    public async Task A_body_that_stalls_after_the_headers_times_out_like_a_slow_server()
+    {
+        var client = new JellyfinClient(new StubHttpClientFactory(new StalledBodyHandler(), TimeSpan.FromMilliseconds(300)));
+
+        var act = () => client.GetServerInfoAsync(Server, Key, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<MediaServerException>()).Which.Message.Should().Contain("did not answer");
+    }
+
+    [Fact]
+    public async Task A_caller_cancelling_during_a_stalled_body_still_cancels()
+    {
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var client = new JellyfinClient(new StubHttpClientFactory(new StalledBodyHandler(), TimeSpan.FromSeconds(30)));
+
+        var act = () => client.GetServerInfoAsync(Server, Key, cancel.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task An_unreachable_server_is_a_failure_that_names_no_key()
     {
         var handler = new RecordingHandler(_ => throw new HttpRequestException("Connection refused"));

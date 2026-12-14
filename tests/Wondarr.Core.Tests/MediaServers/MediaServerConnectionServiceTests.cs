@@ -293,6 +293,44 @@ public sealed class MediaServerConnectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_saves_of_the_two_servers_keep_both()
+    {
+        for (var round = 0; round < 15; round++)
+        {
+            await _harness.CreateService().RemoveJellyfinAsync(CancellationToken.None);
+            await _harness.CreateService().RemoveNavidromeAsync(CancellationToken.None);
+
+            var jellyfin = _harness.CreateService();
+            var navidrome = _harness.CreateService();
+
+            await Task.WhenAll(
+                Task.Run(() => jellyfin.SaveJellyfinAsync(new JellyfinInput("http://jf:8096", Key, null), CancellationToken.None)),
+                Task.Run(() => navidrome.SaveNavidromeAsync(new NavidromeInput("http://nd:4533", "u", Password), CancellationToken.None)));
+
+            var stored = await _harness.ReadSettingsAsync();
+            stored!.Jellyfin.Should().NotBeNull($"round {round}");
+            stored.Navidrome.Should().NotBeNull($"round {round}");
+        }
+    }
+
+    [Fact]
+    public async Task A_library_with_a_blank_root_is_skipped_by_the_Jellyfin_test()
+    {
+        var blank = await _harness.SeedLibraryAsync("Blank", "");
+        var real = await _harness.SeedLibraryAsync("Music", "/data/music");
+
+        _harness.Jellyfin.GetServerInfoAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new JellyfinServerInfo("Home", "10.10.7"));
+        _harness.Jellyfin.GetVirtualFoldersAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<JellyfinVirtualFolder>>([]);
+
+        var result = await _harness.CreateService().TestJellyfinAsync(new JellyfinInput("http://jf", Key, null), CancellationToken.None);
+
+        result.Ok.Should().BeTrue();
+        result.UnmatchedLibraries.Select(library => library.LibraryId).Should().Contain(real).And.NotContain(blank);
+    }
+
+    [Fact]
     public async Task A_blank_library_path_means_the_same_path_and_is_not_stored()
     {
         var library = await _harness.SeedLibraryAsync("Music", "/data/music");
