@@ -36,7 +36,7 @@ Files are converted one at a time. The new file is checked (it decodes, and its 
 
 ## ReplayGain
 
-A library can write **ReplayGain** tags, so players (Plexamp, foobar2000, mpd, Navidrome and others) play songs from different sources at one loudness. Turn on **Write ReplayGain tags** on the library's settings tab and press **Save**; it is off by default.
+A library can write **ReplayGain** tags, so players that read them (foobar2000, mpd, Navidrome and others) play songs from different sources at one loudness. Turn on **Write ReplayGain tags** on the library's settings tab and press **Save**; it is off by default.
 
 - Each file is measured with ffmpeg (EBU R128 loudness and true peak) and tagged `REPLAYGAIN_TRACK_GAIN` and `REPLAYGAIN_TRACK_PEAK` against ReplayGain 2.0's −18 LUFS reference, in MP3, FLAC, M4A and Opus files alike. Only the tags change; the audio is never touched. No album gain is written.
 - New imports are measured as they are filed, and a converted file is measured again.

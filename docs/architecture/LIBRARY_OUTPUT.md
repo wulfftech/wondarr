@@ -127,7 +127,7 @@ A file already in its rule's target codec is kept as it is, never re-encoded. Wh
 
 ### 7.8 ReplayGain track gain (Phase 8, optional per library)
 
-A library can opt in (`library.replay_gain`, `replayGain` in the library API; off by default) to have every file Wondarr places in it carry `REPLAYGAIN_TRACK_GAIN` and `REPLAYGAIN_TRACK_PEAK`, so Plexamp, foobar2000, mpd and Navidrome play songs from different sources at one loudness. Tags only: the audio is never changed, and no album gain is written (the unit is the song; a pseudo-album of singles has no meaningful album gain).
+A library can opt in (`library.replay_gain`, `replayGain` in the library API; off by default) to have every file Wondarr places in it carry `REPLAYGAIN_TRACK_GAIN` and `REPLAYGAIN_TRACK_PEAK`, so foobar2000, mpd and Navidrome play songs from different sources at one loudness. Tags only: the audio is never changed, and no album gain is written (the unit is the song; a pseudo-album of singles has no meaningful album gain).
 
 **Measuring.** ffmpeg's `ebur128` filter (`ffmpeg -nostdin -hide_banner -nostats -i <file> -map 0:a:0 -af ebur128=peak=true -f null -`) gives the EBU R128 integrated loudness `I` and the true peak from the summary at the end of stderr. Gain is `-18 - I` dB (ReplayGain 2.0's -18 LUFS reference), two decimals; the peak is `10^(dBFS/20)` as a linear value, six decimals. A failed run (exit code, timeout, no summary) or silence (-70 LUFS or below) gives no values: a warning is logged and the file is imported without the tags. A measurement never fails an import.
 

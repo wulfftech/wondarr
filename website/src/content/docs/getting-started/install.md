@@ -14,7 +14,7 @@ Wondarr ships as one image with everything bundled: the API and web UI, slskd (t
 | Where | How |
 |---|---|
 | Docker or Docker Compose | `ghcr.io/wulfftech/wondarr` or `wulfftech/wondarr`, below |
-| Unraid | The template, from its URL; see [Unraid](/wondarr/getting-started/unraid/) |
+| Unraid | Community Applications: **Apps**, search for Wondarr; see [Unraid](/wondarr/getting-started/unraid/) |
 | TrueNAS Community Edition | **Apps → Discover**, search for Wondarr (community train). The form sets the user, group, storage and Soulseek login. The web UI is on port 30536 and Soulseek on 30537, not 1077 and 50300 |
 
 ## Docker Compose

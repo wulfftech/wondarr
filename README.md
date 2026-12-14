@@ -57,7 +57,7 @@ docker compose up -d
 | Also on | How |
 |---|---|
 | Docker Hub | `wulfftech/wondarr`, with the same tags. Use it if your NAS's container app only searches Docker Hub |
-| Unraid | A template: see [the Unraid guide](https://wulfftech.github.io/wondarr/getting-started/unraid/) |
+| Unraid | Community Applications: **Apps**, search for Wondarr. See [the Unraid guide](https://wulfftech.github.io/wondarr/getting-started/unraid/) |
 | TrueNAS | The community apps catalogue: **Apps → Discover → Wondarr** |
 
 ## Your first ten minutes
