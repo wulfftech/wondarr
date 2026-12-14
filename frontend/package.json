@@ -22,7 +22,7 @@
     "@mantine/hooks": "9.9.0",
     "@mantine/notifications": "9.9.0",
     "@microsoft/signalr": "11.0.0",
-    "@tanstack/react-query": "5.108.4",
+    "@tanstack/react-query": "5.108.7",
     "lucide-react": "1.89.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
