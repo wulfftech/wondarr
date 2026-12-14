@@ -127,7 +127,7 @@ $DOCKER run -d --name "$NAME" \
     "${METADATA_ARGS[@]}" \
     -p "${PORT}:1077" \
     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC \
-    -e APP__SERVER__URL_BASE="$URL_BASE" \
+    -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false \
     -v "$WORK/config:/config" -v "$WORK/data:/data" \
     "$IMAGE" > /dev/null
 wait_healthy
@@ -240,7 +240,7 @@ run_phase6() {
     P6_PORT=$((PORT + 3))
     P6_BASE="http://localhost:${P6_PORT}${URL_BASE}"
     mkdir -p "$WORK/p6/config" "$WORK/p6/data/music" "$WORK/p6/data/music2" && chmod -R 777 "$WORK/p6"
-    $DOCKER run -d --name "$P6"     "${METADATA_ARGS[@]}"     -p "${P6_PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE"     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__SEARCH__SEARCH_ON_ADD=false -e APP__SEARCH__MISSING_BATCH_SIZE=10     -e APP__PLEX__PLEX_TV_BASE_URL=http://127.0.0.1:5033/     -v "$WORK/p6/config:/config" -v "$WORK/p6/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
+    $DOCKER run -d --name "$P6"     "${METADATA_ARGS[@]}"     -p "${P6_PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__SEARCH__SEARCH_ON_ADD=false -e APP__SEARCH__MISSING_BATCH_SIZE=10     -e APP__PLEX__PLEX_TV_BASE_URL=http://127.0.0.1:5033/     -v "$WORK/p6/config:/config" -v "$WORK/p6/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
     for _ in $(seq 1 90); do
         [ "$($DOCKER inspect -f '{{.State.Health.Status}}' "$P6" 2> /dev/null)" = healthy ] && break
         sleep 2
@@ -277,7 +277,7 @@ run_phase7() {
     P7_PORT=$((PORT + 4))
     P7_BASE="http://localhost:${P7_PORT}${URL_BASE}"
     mkdir -p "$WORK/p7/config" "$WORK/p7/data/music" && chmod -R 777 "$WORK/p7"
-    $DOCKER run -d --name "$P7"     "${METADATA_ARGS[@]}"     -p "${P7_PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE"     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__SEARCH__SEARCH_ON_ADD=false     -v "$WORK/p7/config:/config" -v "$WORK/p7/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
+    $DOCKER run -d --name "$P7"     "${METADATA_ARGS[@]}"     -p "${P7_PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__SEARCH__SEARCH_ON_ADD=false     -v "$WORK/p7/config:/config" -v "$WORK/p7/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
     for _ in $(seq 1 90); do
         [ "$($DOCKER inspect -f '{{.State.Health.Status}}' "$P7" 2> /dev/null)" = healthy ] && break
         sleep 2
@@ -315,7 +315,7 @@ chmod 644 "$WORK/data/phase2-scenario.json"
 LYRICS_ENABLED=false
 [ "${SMOKE_LYRICS:-off}" = live ] && LYRICS_ENABLED=true
 $DOCKER rm -f "$NAME" > /dev/null
-$DOCKER run -d --name "$NAME"     "${METADATA_ARGS[@]}"     -p "${PORT}:1077"     -e APP__LYRICS__ENABLED="$LYRICS_ENABLED"     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE"     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd     -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e FAKE_SLSKD_SCENARIO=/data/phase2-scenario.json     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -v "$WORK/config:/config" -v "$WORK/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
+$DOCKER run -d --name "$NAME"     "${METADATA_ARGS[@]}"     -p "${PORT}:1077"     -e APP__LYRICS__ENABLED="$LYRICS_ENABLED"     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd     -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e FAKE_SLSKD_SCENARIO=/data/phase2-scenario.json     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -v "$WORK/config:/config" -v "$WORK/data:/data" -v "$WORK/fake:/opt/fake:ro"     "$IMAGE" > /dev/null
 wait_healthy
 for _ in $(seq 1 30); do
     curl -fsS -H "X-Api-Key: $KEY" "${BASE}/api/v1/soulseek/status" | jq -e '.loggedIn == true' > /dev/null 2>&1 && break
@@ -360,7 +360,7 @@ python3 "$(dirname "$0")/phase4-scenario.py" --url "$BASE" --api-key "$KEY"     
 chmod 644 "$WORK/data/phase4-scenario.json"
 
 $DOCKER rm -f "$NAME" > /dev/null
-$DOCKER run -d --name "$NAME"     "${METADATA_ARGS[@]}"     -p "${PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE"     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e FAKE_SLSKD_SCENARIO=/data/phase2-scenario.json     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__YOUTUBE__ENABLED=true -e APP__YOUTUBE__ALLOW_VIDEOS=true     -e APP__YOUTUBE__BASE_URL=http://127.0.0.1:5032/     -e APP__YOUTUBE__YTDLP__BINARY_PATH=/opt/fakeyt/wrapper     -e FAKE_YT_SCENARIO=/data/phase4-scenario.json     -e FAKE_ACOUSTID_REGISTER=http://127.0.0.1:5031/v2/register     -e FAKE_INNERTUBE_FIXTURES=/fixtures/ytmusic     -v "$WORK/config:/config" -v "$WORK/data:/data" -v "$WORK/fake:/opt/fake:ro" -v "$WORK/fakeyt:/opt/fakeyt:ro"     -v "$REPO/tests/fixtures/ytmusic:/fixtures/ytmusic:ro"     "$IMAGE" > /dev/null
+$DOCKER run -d --name "$NAME"     "${METADATA_ARGS[@]}"     -p "${PORT}:1077"     -e APP__LYRICS__ENABLED=false     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC     -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password     -e FAKE_SLSKD_SCENARIO=/data/phase2-scenario.json     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/     -e APP__YOUTUBE__ENABLED=true -e APP__YOUTUBE__ALLOW_VIDEOS=true     -e APP__YOUTUBE__BASE_URL=http://127.0.0.1:5032/     -e APP__YOUTUBE__YTDLP__BINARY_PATH=/opt/fakeyt/wrapper     -e FAKE_YT_SCENARIO=/data/phase4-scenario.json     -e FAKE_ACOUSTID_REGISTER=http://127.0.0.1:5031/v2/register     -e FAKE_INNERTUBE_FIXTURES=/fixtures/ytmusic     -v "$WORK/config:/config" -v "$WORK/data:/data" -v "$WORK/fake:/opt/fake:ro" -v "$WORK/fakeyt:/opt/fakeyt:ro"     -v "$REPO/tests/fixtures/ytmusic:/fixtures/ytmusic:ro"     "$IMAGE" > /dev/null
 wait_healthy
 for _ in $(seq 1 30); do
     curl -fsS -H "X-Api-Key: $KEY" "${BASE}/api/v1/soulseek/status" | jq -e '.loggedIn == true' > /dev/null 2>&1 && break
@@ -402,7 +402,7 @@ $DOCKER run -d --name "$FRESH" \
     -p "${FRESH_PORT}:1077" \
     -e APP__LYRICS__ENABLED=false \
     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC \
-    -e APP__SERVER__URL_BASE="$URL_BASE" \
+    -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false \
     -e APP__SOULSEEK__BINARY_PATH=/opt/fake/slskd -e APP__SOULSEEK__USERNAME=gate-user -e APP__SOULSEEK__PASSWORD=gate-password \
     -e APP__ACOUSTID__CLIENT_KEY=gate -e APP__ACOUSTID__BASE_URL=http://127.0.0.1:5031/v2/ \
     -v "$WORK/fresh/config:/config" -v "$WORK/fresh/data:/data" -v "$WORK/fake:/opt/fake:ro" \
@@ -450,7 +450,7 @@ $DOCKER run -d --name "$EXT" \
     -p "${EXT_PORT}:1077" \
     -e APP__LYRICS__ENABLED=false \
     -e PUID="$PUID_WANT" -e PGID="$PGID_WANT" -e UMASK=002 -e TZ=Etc/UTC \
-    -e APP__SERVER__URL_BASE="$URL_BASE" \
+    -e APP__SERVER__URL_BASE="$URL_BASE" -e APP__DEEZER_PREVIEW__ENABLED=false \
     -e APP__SOULSEEK__MODE=external \
     -e APP__SOULSEEK__EXTERNAL__URL=http://127.0.0.1:5030 \
     -e APP__SOULSEEK__EXTERNAL__API_KEY="$EXT_SLSKD_KEY" \

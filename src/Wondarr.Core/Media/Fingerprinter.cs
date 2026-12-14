@@ -30,9 +30,30 @@ public sealed record FingerprintResult(
     string? Error,
     bool TimedOut = false);
 
+/// <summary>One raw Chromaprint fingerprint: the 32-bit items themselves, one per 0.1238 s.</summary>
+/// <param name="Success">Whether a fingerprint was produced.</param>
+/// <param name="Items">The items, or <c>null</c> on a failure.</param>
+/// <param name="Error">The line that explains a failure, or <c>null</c>.</param>
+/// <param name="TimedOut">Whether the failure is a tool that ran out of time, which says nothing about the file.</param>
+public sealed record RawFingerprintResult(
+    bool Success,
+    IReadOnlyList<uint>? Items,
+    string? Error,
+    bool TimedOut = false);
+
 /// <summary>Fingerprints a downloaded file.</summary>
 public interface IFingerprinter
 {
+    /// <summary>The longest stretch of a file a raw fingerprint covers, in seconds.</summary>
+    public const int MaxRawSeconds = 1200;
+
+    /// <summary>Fingerprints the start of a file as raw items, for comparing it against another clip.</summary>
+    /// <param name="path">The file to fingerprint.</param>
+    /// <param name="maxSeconds">How much of the start to cover; 0 means the whole file (capped at <see cref="MaxRawSeconds"/>).</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <returns>The items, or why there are none.</returns>
+    Task<RawFingerprintResult> RawFingerprintAsync(string path, int maxSeconds, CancellationToken cancellationToken);
+
     /// <summary>Fingerprints one window of a file.</summary>
     /// <param name="path">The file to fingerprint.</param>
     /// <param name="window">The start of the file, or its middle.</param>
@@ -160,21 +181,7 @@ public sealed partial class Fingerprinter : IFingerprinter
 
         try
         {
-            var cut = await _runner.RunAsync(
-                    options.FfmpegPath,
-                    [
-                        "-nostdin",
-                        "-v", "error",
-                        "-ss", start.ToString(CultureInfo.InvariantCulture),
-                        "-t", length.ToString(CultureInfo.InvariantCulture),
-                        "-i", path,
-                        "-ac", "2",
-                        "-ar", WindowSampleRate.ToString(CultureInfo.InvariantCulture),
-                        "-f", "wav",
-                        temporary,
-                    ],
-                    timeout,
-                    cancellationToken)
+            var cut = await CutAsync(path, start, length, temporary, options, timeout, cancellationToken)
                 .ConfigureAwait(false);
 
             if (cut.TimedOut || cut.ExitCode != 0)
@@ -201,6 +208,200 @@ public sealed partial class Fingerprinter : IFingerprinter
         {
             TryDelete(temporary);
         }
+    }
+
+    private Task<ProcessResult> CutAsync(
+        string path,
+        int start,
+        int length,
+        string temporary,
+        MediaToolsOptions options,
+        TimeSpan timeout,
+        CancellationToken cancellationToken) =>
+        _runner.RunAsync(
+            options.FfmpegPath,
+            [
+                "-nostdin",
+                "-v", "error",
+                "-ss", start.ToString(CultureInfo.InvariantCulture),
+                "-t", length.ToString(CultureInfo.InvariantCulture),
+                "-i", path,
+                "-ac", "2",
+                "-ar", WindowSampleRate.ToString(CultureInfo.InvariantCulture),
+                "-f", "wav",
+                temporary,
+            ],
+            timeout,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<RawFingerprintResult> RawFingerprintAsync(
+        string path,
+        int maxSeconds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var options = _options.CurrentValue;
+        var timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        var length = maxSeconds <= 0
+            ? IFingerprinter.MaxRawSeconds
+            : Math.Min(maxSeconds, IFingerprinter.MaxRawSeconds);
+
+        var result = await _runner.RunAsync(
+                options.FpcalcPath,
+                ["-raw", "-json", "-length", length.ToString(CultureInfo.InvariantCulture), path],
+                timeout,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var direct = ReadRaw(result);
+
+        // A timeout says nothing about the file, and a fingerprint needs no second try.
+        if (direct.Success || direct.TimedOut)
+        {
+            return direct;
+        }
+
+        // The same second try as the AcoustID fingerprint: ffmpeg skips the bad frames fpcalc stops at.
+        LogRetryThroughFfmpeg(_logger, path, direct.Error);
+
+        var temporary = Path.Combine(Path.GetTempPath(), $"wondarr-fpcalc-{Guid.NewGuid():N}.wav");
+
+        try
+        {
+            var cut = await CutAsync(path, 0, length, temporary, options, timeout, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (cut.TimedOut || cut.ExitCode != 0)
+            {
+                return direct;
+            }
+
+            var again = await _runner.RunAsync(
+                    options.FpcalcPath,
+                    ["-raw", "-json", temporary],
+                    timeout,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            var retried = ReadRaw(again);
+
+            return retried.Success ? retried : direct;
+        }
+        catch (MediaToolMissingException)
+        {
+            return direct;
+        }
+        finally
+        {
+            TryDelete(temporary);
+        }
+    }
+
+    private RawFingerprintResult ReadRaw(ProcessResult result)
+    {
+        if (result.TimedOut)
+        {
+            return new RawFingerprintResult(false, null, "fpcalc timed out", TimedOut: true);
+        }
+
+        if (result.ExitCode != 0)
+        {
+            return new RawFingerprintResult(
+                false,
+                null,
+                MediaProbe.FirstErrorLine(result.StandardError) ?? $"fpcalc exited {result.ExitCode}");
+        }
+
+        var items = RawItems(result.StandardOutput);
+
+        return items is null
+            ? new RawFingerprintResult(
+                false,
+                null,
+                MediaProbe.FirstErrorLine(result.StandardError) ?? "fpcalc returned no fingerprint")
+            : new RawFingerprintResult(true, items, null);
+    }
+
+    /// <summary>
+    /// Reads the <c>fingerprint</c> member of <c>fpcalc -raw -json</c>: an array of numbers (or one
+    /// comma-separated string), each a signed or unsigned 32-bit value.
+    /// </summary>
+    private List<uint>? RawItems(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+
+            if (!document.RootElement.TryGetProperty("fingerprint", out var property))
+            {
+                return null;
+            }
+
+            var items = new List<uint>();
+
+            if (property.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var element in property.EnumerateArray())
+                {
+                    if (element.ValueKind != JsonValueKind.Number
+                        || !element.TryGetInt64(out var value)
+                        || !TryItem(value, out var item))
+                    {
+                        return null;
+                    }
+
+                    items.Add(item);
+                }
+            }
+            else if (property.ValueKind == JsonValueKind.String)
+            {
+                foreach (var part in (property.GetString() ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!long.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+                        || !TryItem(value, out var item))
+                    {
+                        return null;
+                    }
+
+                    items.Add(item);
+                }
+            }
+            else
+            {
+                return null;
+            }
+
+            return items.Count == 0 ? null : items;
+        }
+        catch (JsonException exception)
+        {
+            LogUnreadableOutput(_logger, exception);
+
+            return null;
+        }
+    }
+
+    /// <summary>A 32-bit item printed as a signed or an unsigned number.</summary>
+    private static bool TryItem(long value, out uint item)
+    {
+        item = 0;
+
+        if (value is < int.MinValue or > uint.MaxValue)
+        {
+            return false;
+        }
+
+        item = unchecked((uint)value);
+
+        return true;
     }
 
     private FingerprintResult Read(ProcessResult result, FingerprintWindow window, int durationSeconds)

@@ -23,6 +23,7 @@ using Wondarr.Core.Jobs;
 using Wondarr.Core.Logging;
 using Wondarr.Core.Media;
 using Wondarr.Core.Metadata.AcoustId;
+using Wondarr.Core.Metadata.Deezer;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.FileSystem;
 using Wondarr.Core.MusicVideos;
@@ -127,6 +128,9 @@ public static class ServiceCollectionExtensions
         // Transient, like the cover-art and identity resolvers: it takes the AcoustID typed client,
         // which the factory hands out transient.
         services.AddTransient<IDownloadVerifier, DownloadVerifier>();
+
+        // The Deezer preview check of that verifier (deezer_preview.enabled).
+        services.AddWondarrDeezerPreviews();
 
         services.AddSingleton<IEventAggregator, EventAggregator>();
 
