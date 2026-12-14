@@ -1,0 +1,5 @@
+{
+  "request": "GET http://jellyfin.example:8096/System/Info",
+  "status": 200,
+  "note": "hand-written to the shape the Jellyfin 10.8 to 12 API documents; not recorded from a real server"
+}
