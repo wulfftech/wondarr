@@ -11,7 +11,7 @@ using Xunit;
 namespace Wondarr.Core.Tests.Metadata;
 
 /// <summary>Where a song's Deezer preview comes from, and what is refused on the way (M-93). Nothing here touches the network.</summary>
-public sealed class DeezerPreviewSourceTests
+public sealed class DeezerPreviewSourceTests : IDisposable
 {
     private const string SignedUrl = "https://cdns-preview-a.dzcdn.net/stream/c-abc-1.mp3?hdnea=exp=1~acl=*~hmac=SECRETTOKEN";
 
@@ -29,6 +29,8 @@ public sealed class DeezerPreviewSourceTests
         _fingerprinter.RawFingerprintAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new RawFingerprintResult(true, Items, null));
     }
+
+    public void Dispose() => _handler.Dispose();
 
     [Fact]
     public async Task Uses_the_deezer_id_first_and_says_the_track_was_identified()
