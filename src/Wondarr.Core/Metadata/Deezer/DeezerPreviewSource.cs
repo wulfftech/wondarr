@@ -328,7 +328,8 @@ public sealed partial class DeezerPreviewSource : IDeezerPreviewSource
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // The type only: a message can carry the signed URL.
-            LogFailed(_logger, exception.GetType().Name);
+            var errorType = exception.GetType().Name;
+            LogFailed(_logger, errorType);
 
             return null;
         }
