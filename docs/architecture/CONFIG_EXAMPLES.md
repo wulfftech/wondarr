@@ -39,8 +39,8 @@ server: { port: 1077, url_base: "", auth: forms, api_key: "<generated>" }
 metadata:
   musicbrainz: { user_agent: "<app>/0.1 (you@example.com)", rate_limit_rps: 1 }
   acoustid: { client_key: "<register at acoustid.org>", min_score: 0.7, review_score: 0.5 }
-deezer_preview: { enabled: true }              # env APP__DEEZER_PREVIEW__ENABLED; false never contacts Deezer's preview servers (§6.5)
   lyrics: { provider: lrclib, write_lrc: true, embed_unsynced: true }
+deezer_preview: { enabled: true }          # env APP__DEEZER_PREVIEW__ENABLED; false never contacts Deezer's preview servers (§6.5)
 soulseek:                                  # rendered into /config/slskd/slskd.yml (§9.5)
   mode: bundled                            # bundled | external
   username: <dedicated-soulseek-user>

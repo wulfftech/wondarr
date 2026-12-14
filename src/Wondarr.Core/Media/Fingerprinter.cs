@@ -82,6 +82,9 @@ public sealed partial class Fingerprinter : IFingerprinter
     /// <summary>The rate the middle window is cut at: Chromaprint's own reference rate.</summary>
     private const int WindowSampleRate = 44100;
 
+    /// <summary>The rate a raw fingerprint's cut is made at: Chromaprint's own working rate, which keeps the temporary file small.</summary>
+    private const int RawSampleRate = 11025;
+
     private readonly IProcessRunner _runner;
     private readonly IOptionsMonitor<MediaToolsOptions> _options;
     private readonly ILogger<Fingerprinter> _logger;
@@ -217,7 +220,9 @@ public sealed partial class Fingerprinter : IFingerprinter
         string temporary,
         MediaToolsOptions options,
         TimeSpan timeout,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        int channels = 2,
+        int sampleRate = WindowSampleRate) =>
         _runner.RunAsync(
             options.FfmpegPath,
             [
@@ -226,8 +231,8 @@ public sealed partial class Fingerprinter : IFingerprinter
                 "-ss", start.ToString(CultureInfo.InvariantCulture),
                 "-t", length.ToString(CultureInfo.InvariantCulture),
                 "-i", path,
-                "-ac", "2",
-                "-ar", WindowSampleRate.ToString(CultureInfo.InvariantCulture),
+                "-ac", channels.ToString(CultureInfo.InvariantCulture),
+                "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),
                 "-f", "wav",
                 temporary,
             ],
@@ -270,7 +275,7 @@ public sealed partial class Fingerprinter : IFingerprinter
 
         try
         {
-            var cut = await CutAsync(path, 0, length, temporary, options, timeout, cancellationToken)
+            var cut = await CutAsync(path, 0, length, temporary, options, timeout, cancellationToken, 1, RawSampleRate)
                 .ConfigureAwait(false);
 
             if (cut.TimedOut || cut.ExitCode != 0)
@@ -280,7 +285,7 @@ public sealed partial class Fingerprinter : IFingerprinter
 
             var again = await _runner.RunAsync(
                     options.FpcalcPath,
-                    ["-raw", "-json", temporary],
+                    ["-raw", "-json", "-length", length.ToString(CultureInfo.InvariantCulture), temporary],
                     timeout,
                     cancellationToken)
                 .ConfigureAwait(false);

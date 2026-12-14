@@ -290,6 +290,35 @@ public sealed class DeezerPreviewSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failure_ends_the_lookup_but_a_clean_miss_falls_through()
+    {
+        _deezer.GetTrackAsync(10, Arg.Any<CancellationToken>()).Returns((DeezerTrack?)null);
+        _deezer.GetTrackByIsrcAsync("A1", Arg.Any<CancellationToken>())
+            .Returns<Task<DeezerTrack?>>(_ => throw new MetadataProviderException("deezer", HttpStatusCode.ServiceUnavailable, "down"));
+
+        var clip = await Source().GetClipAsync(Request(deezerId: 10, isrcs: ["A1", "B2"]), CancellationToken.None);
+
+        clip.Should().BeNull();
+        await _deezer.Received(1).GetTrackByIsrcAsync("A1", Arg.Any<CancellationToken>());
+        await _deezer.DidNotReceive().GetTrackByIsrcAsync("B2", Arg.Any<CancellationToken>());
+        await _deezer.DidNotReceive().SearchTracksAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_search_hit_without_an_artist_does_not_throw()
+    {
+        _deezer.SearchTracksAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Search(
+                new DeezerTrack { Id = 40, Title = "Get Lucky", Duration = 369, Artist = null! },
+                Hit(41, "Get Lucky", "Daft Punk", 369)));
+
+        var clip = await Source().GetClipAsync(Request(), CancellationToken.None);
+
+        clip.Should().NotBeNull();
+        await _deezer.Received(1).GetFreshPreviewUrlAsync(41, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task No_preview_url_is_no_clip()
     {
         _deezer.GetTrackAsync(10, Arg.Any<CancellationToken>()).Returns(Track(10, 369));

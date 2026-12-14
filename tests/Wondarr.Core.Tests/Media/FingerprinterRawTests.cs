@@ -92,7 +92,8 @@ public sealed class FingerprinterRawTests
         result.Success.Should().BeTrue();
         result.Items.Should().Equal(9u, 8u);
         runner.Calls.Select(call => call.FileName).Should().Equal("fpcalc", "ffmpeg", "fpcalc");
-        runner.Calls[2].Arguments.Should().Equal("-raw", "-json", cut!);
+        runner.Calls[1].Arguments.Should().ContainInConsecutiveOrder("-ac", "1", "-ar", "11025");
+        runner.Calls[2].Arguments.Should().Equal("-raw", "-json", "-length", "1200", cut!);
         File.Exists(cut).Should().BeFalse();
     }
 

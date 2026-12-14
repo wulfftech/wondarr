@@ -122,6 +122,24 @@ public sealed class DownloadVerifierPreviewTests
     }
 
     [Fact]
+    public async Task A_mismatch_on_a_file_longer_than_the_raw_cap_is_inconclusive_but_a_match_counts()
+    {
+        var longFile = Mp3 with { DurationMs = 1_201_000 };
+        var request = Request() with { SongDurationMs = 1_201_000 };
+
+        var (mismatching, _, _) = Create(Clip(OtherClip, identified: true), media: longFile);
+        var mismatch = await mismatching.VerifyAsync(request, CancellationToken.None);
+
+        mismatch.Outcome.Should().Be(VerificationOutcome.Passed);
+        mismatch.Reason.Should().Be("Not in AcoustID; verified by probe and duration only");
+
+        var (matching, _, _) = Create(Clip(SameClip, identified: true), media: longFile);
+        var match = await matching.VerifyAsync(request, CancellationToken.None);
+
+        match.FingerprintVerified.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task No_clip_changes_nothing()
     {
         var (verifier, _, fingerprinter) = Create(clip: null, tagReader: new FakeTagReader("Daft Punk"));
@@ -217,14 +235,15 @@ public sealed class DownloadVerifierPreviewTests
         DeezerPreviewClip? clip,
         AcoustIdLookupResult? lookup = null,
         bool strict = false,
-        ITagReader? tagReader = null)
+        ITagReader? tagReader = null,
+        MediaInfo? media = null)
     {
         var fingerprinter = new FakeRawFingerprinter { Raw = new RawFingerprintResult(true, Track, null) };
         var preview = new FakePreview(clip);
         var client = new FakeClient(lookup ?? new AcoustIdLookupResult(AcoustIdStatus.Ok, [], null));
 
         var verifier = new DownloadVerifier(
-            new FakeProbe(),
+            new FakeProbe(media ?? Mp3),
             fingerprinter,
             client,
             new FixedOptions(new AcoustIdOptions { ClientKey = "test-key-0123456789", Strict = strict }),
@@ -266,10 +285,10 @@ public sealed class DownloadVerifierPreviewTests
         })];
     }
 
-    private sealed class FakeProbe : IMediaProbe
+    private sealed class FakeProbe(MediaInfo info) : IMediaProbe
     {
         public Task<MediaProbeResult> ProbeAsync(string path, CancellationToken cancellationToken) =>
-            Task.FromResult(new MediaProbeResult(true, Mp3, null));
+            Task.FromResult(new MediaProbeResult(true, info, null));
     }
 
     private sealed class FakeRawFingerprinter : IFingerprinter

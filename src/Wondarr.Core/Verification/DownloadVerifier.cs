@@ -285,9 +285,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
             }
         }
 
-        // 6. Only the length vouches for the file (AcoustID does not know it, or is not set up): it has to
-        // say whose song it is. Same-titled songs by other artists are everywhere and AcoustID rarely knows
-        // obscure ones; on 2026-11-06, 11 of production's 16 such imports were someone else's song.
+        // 6. Only the length vouches for the file (AcoustID does not know it, or is not set up).
         var onLengthOnly = verdict.Outcome == VerificationOutcome.Passed && !verdict.FingerprintVerified;
 
         // 5b. AcoustID could not vouch for it, but Deezer has a 30 s clip of most songs: find the clip inside
@@ -308,6 +306,9 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         {
             var basis = BasisOf(verdict);
 
+            // The length alone vouches for the file, so it has to say whose song it is. Same-titled songs by
+            // other artists are everywhere and AcoustID rarely knows obscure ones; on 2026-11-06, 11 of
+            // production's 16 such imports were someone else's song.
             if (_tagReader is not null)
             {
                 verdict = WithArtistEvidence(verdict, request, options);
@@ -318,9 +319,12 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
             // a wrong Deezer id must not teach it to block titles.
             if (previewVerdict is { Verdict: PreviewVerdict.Mismatch } && verdict.Outcome != VerificationOutcome.Failed)
             {
-                verdict = new Verdict(
-                    options.Strict ? VerificationOutcome.Failed : VerificationOutcome.NeedsReview,
-                    $"{basis}, and the audio does not match the song's Deezer preview");
+                verdict = verdict with
+                {
+                    Outcome = options.Strict ? VerificationOutcome.Failed : VerificationOutcome.NeedsReview,
+                    Reason = $"{basis}, and the audio does not match the song's Deezer preview",
+                    FingerprintVerified = false,
+                };
             }
         }
 
@@ -377,7 +381,9 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         return comparison.Verdict switch
         {
             PreviewVerdict.Match => comparison,
-            PreviewVerdict.Mismatch when clip.Identified => comparison,
+
+            // Past the cap the whole-file fingerprint stops, so the clip may lie in the part never read.
+            PreviewVerdict.Mismatch when clip.Identified && media.DurationMs <= IFingerprinter.MaxRawSeconds * 1000 => comparison,
             _ => null,
         };
     }

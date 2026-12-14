@@ -102,14 +102,19 @@ public sealed partial class DeezerPreviewSource : IDeezerPreviewSource
             return null;
         }
 
+        // One guard round the whole chain: a failure (Deezer down, quota, a timeout) ends the lookup rather
+        // than repeating the client's retries for every candidate on the import path. A clean "unknown",
+        // "no preview" or "wrong length" still falls through to the next candidate.
+        return await TryAsync(() => FindAsync(request, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<DeezerPreviewClip?> FindAsync(DeezerPreviewRequest request, CancellationToken cancellationToken)
+    {
         var tried = new HashSet<long>();
 
         if (request.DeezerId is { } id)
         {
-            var clip = await TryAsync(
-                    () => ByIdAsync(id, request, tried, cancellationToken),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var clip = await ByIdAsync(id, request, tried, cancellationToken).ConfigureAwait(false);
 
             if (clip is not null)
             {
@@ -119,10 +124,7 @@ public sealed partial class DeezerPreviewSource : IDeezerPreviewSource
 
         foreach (var isrc in request.Isrcs.Where(value => !string.IsNullOrWhiteSpace(value)).Take(MaxIsrcs))
         {
-            var clip = await TryAsync(
-                    () => ByIsrcAsync(isrc, request, tried, cancellationToken),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var clip = await ByIsrcAsync(isrc, request, tried, cancellationToken).ConfigureAwait(false);
 
             if (clip is not null)
             {
@@ -130,8 +132,7 @@ public sealed partial class DeezerPreviewSource : IDeezerPreviewSource
             }
         }
 
-        return await TryAsync(() => ByNameAsync(request, tried, cancellationToken), cancellationToken)
-            .ConfigureAwait(false);
+        return await ByNameAsync(request, tried, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<DeezerPreviewClip?> ByIdAsync(
@@ -191,7 +192,7 @@ public sealed partial class DeezerPreviewSource : IDeezerPreviewSource
         {
             var info = VersionFlagParser.Parse(track.Title);
 
-            return artists.Contains(TextMatching.NormalizeArtist(track.Artist.Name))
+            return artists.Contains(TextMatching.NormalizeArtist(track.Artist?.Name ?? string.Empty))
                 && TextMatching.Normalize(info.BaseTitle) == wantedTitle
                 && (info.Flags & VersionFlagNames.HardFlags) == wantedFlags
                 && WithinTolerance(track, request);

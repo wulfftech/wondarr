@@ -24,9 +24,13 @@ public sealed record PreviewComparison(PreviewVerdict Verdict, double? ErrorRate
 /// <summary>
 /// Finds a Chromaprint clip inside a whole track's fingerprint: the clip is slid over the track and the
 /// share of differing bits is taken at every offset; the lowest decides. The same recording in another
-/// release or a lossy re-encode stays near 0.08 or under, a remaster up to about 0.16, and another
-/// recording (live, cover, remix, another song) sits at 0.35 or more (MATCHING_ENGINE.md §6.5).
+/// release or a lossy re-encode stays at 0.08 or under and the same recording in all its forms at up to
+/// 0.18; edits, live takes, demos and karaoke start at 0.26, and unrelated songs at 0.39 (MATCHING_ENGINE.md §6.5).
 /// </summary>
+/// <remarks>
+/// The thresholds leave the band between them inconclusive. An alternative mix of the same performance
+/// can also match: only the length check separates those.
+/// </remarks>
 public static class PreviewMatcher
 {
     /// <summary>At or below this share of differing bits the clip is in the track.</summary>
