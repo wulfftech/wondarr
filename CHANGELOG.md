@@ -4,6 +4,13 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Jellyfin and Navidrome.** Connect them under Settings → Jellyfin and Settings → Navidrome, and Wondarr asks for a scan after it imports, upgrades, moves, converts or deletes a song, as it already did for Plex. Jellyfin 10.8 and later; Navidrome needs an admin user. Playlists are still created in Plex only.
+- **Songs AcoustID does not know are checked against their Deezer preview.** Wondarr looks for the song's 30-second preview inside the downloaded file. A match confirms the song; a clear mismatch marks the file for review, or refuses it with `acoustid.strict` on. It also works without an AcoustID key. Turn it off with `deezer_preview.enabled: false`.
+
+### Changed
+- The docs and README say Wondarr is in Unraid's Community Applications, and no longer name Plexamp as a player that reads ReplayGain tags.
+
 ## [0.1.21] — 2026-12-12
 
 A security and maintenance update: the image now runs on .NET 10.0.16. No new features. Update by pulling `:0.1` (or `:0.1.21`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
