@@ -654,7 +654,9 @@ public sealed partial class ImportService : IImportService
                     song.DurationMs,
                     ParseFlags(song.VersionFlags),
                     profile.DurationToleranceMs,
-                    sourceQualityId),
+                    sourceQualityId,
+                    song.DeezerId,
+                    song.Isrcs),
                 cancellationToken)
             .ConfigureAwait(false);
 
