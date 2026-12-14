@@ -15,6 +15,7 @@ using Wondarr.Core.Metadata.LastFm;
 using Wondarr.Core.Metadata.ListenBrainz;
 using Wondarr.Core.Media;
 using Wondarr.Core.Metadata.MusicBrainz;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.Plex;
 using Wondarr.Core.Songs.ArtistImages;
 using Microsoft.Extensions.Configuration;
@@ -485,6 +486,9 @@ public static class ServiceCollectionExtensions
         // The Plex client and connection service live in their own namespace; this method is where the
         // configuration reaches Core, so it is where they are registered.
         services.AddWondarrPlex(configuration);
+
+        // Jellyfin and Navidrome scan requests, and the notifier that fans a request out to them and to Plex.
+        services.AddWondarrMediaServers(configuration);
 
         // Lyrics come from LRCLIB, which is not one of the metadata providers but is registered with the
         // same identifying User-Agent and the same shape of client.
