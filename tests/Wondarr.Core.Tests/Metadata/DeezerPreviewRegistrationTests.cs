@@ -43,6 +43,7 @@ public sealed class DeezerPreviewRegistrationTests
         handler.Should().BeOfType<HttpClientHandler>().Which.AllowAutoRedirect.Should().BeFalse();
 
         configuration["DeezerPreview:Enabled"] = "true";
+        configuration.Reload();
 
         options.CurrentValue.Enabled.Should().BeTrue();
     }
