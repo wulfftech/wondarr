@@ -30,6 +30,8 @@
     <None Include="..\..\tests\fixtures\container-matches.json" Link="fixtures\container-matches.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\fixtures\migrations\phase0-compilarr.db" Link="fixtures\migrations\phase0-compilarr.db" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\fixtures\plex\**\*.json" Link="fixtures\plex\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tests\fixtures\jellyfin\**\*.json" Link="fixtures\jellyfin\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tests\fixtures\navidrome\**\*.json" Link="fixtures\navidrome\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\fixtures\lrclib\**\*.json" Link="fixtures\lrclib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\fixtures\listenbrainz\**\*.json" Link="fixtures\listenbrainz\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tests\fixtures\listenbrainz\*.html" Link="fixtures\listenbrainz\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

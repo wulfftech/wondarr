@@ -1,4 +1,5 @@
 using Wondarr.Core.Importing;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,21 +10,13 @@ using Microsoft.Extensions.Logging;
 namespace Wondarr.Core.Plex;
 
 /// <summary>Tells Plex to scan the album folders files have just landed in.</summary>
-public interface IPlexLibraryUpdater
+public interface IPlexLibraryUpdater : ILibraryScanNotifier
 {
     /// <summary>
     /// Gets the message of the last partial scan that failed, or <see langword="null"/> when the last
     /// one worked. Never carries a token; see <see cref="PlexException"/>.
     /// </summary>
     string? LastError { get; }
-
-    /// <summary>
-    /// Asks for a scan of one folder. For adoption (P3-04) and the compact library task (P3-09b),
-    /// which know the folder without an import event.
-    /// </summary>
-    /// <param name="libraryId">The library the folder belongs to.</param>
-    /// <param name="localFolder">The folder as Wondarr sees it, mapped for Plex when the scan runs.</param>
-    void RequestFolder(long libraryId, string localFolder);
 }
 
 /// <summary>

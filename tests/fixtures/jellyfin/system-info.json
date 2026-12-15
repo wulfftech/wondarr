@@ -1,0 +1,9 @@
+{
+  "LocalAddress": "http://jellyfin.example:8096",
+  "ServerName": "Home Jellyfin",
+  "Version": "10.10.7",
+  "ProductName": "Jellyfin Server",
+  "OperatingSystem": "Linux",
+  "Id": "0123456789abcdef0123456789abcdef",
+  "StartupWizardCompleted": true
+}

@@ -1,0 +1,5 @@
+{
+  "request": "POST http://navidrome.example:4533/rest/getScanStatus (form body: u, t, s, v, c, f)",
+  "status": 200,
+  "note": "hand-written to the Subsonic 1.16.1 envelope Navidrome documents; not recorded from a real server"
+}

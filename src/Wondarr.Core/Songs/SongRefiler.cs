@@ -7,10 +7,10 @@ using Wondarr.Core.Compaction;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Media;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
-using Wondarr.Core.Plex;
 using Wondarr.Core.Sources;
 
 namespace Wondarr.Core.Songs;
@@ -70,7 +70,7 @@ public sealed partial class SongRefiler : ISongRefiler
     private readonly ILibraryOrganizer _organizer;
     private readonly IDiskOperations _disk;
     private readonly IRecycleBin _recycleBin;
-    private readonly IPlexLibraryUpdater _updater;
+    private readonly ILibraryScanNotifier _updater;
     private readonly ISongFileLock _songFileLock;
     private readonly ILogger<SongRefiler> _logger;
     private readonly IOptionsMonitor<MusicVideoOptions>? _musicVideoOptions;
@@ -89,7 +89,7 @@ public sealed partial class SongRefiler : ISongRefiler
         ILibraryOrganizer organizer,
         IDiskOperations disk,
         IRecycleBin recycleBin,
-        IPlexLibraryUpdater updater,
+        ILibraryScanNotifier updater,
         ISongFileLock songFileLock,
         ILogger<SongRefiler> logger,
         IOptionsMonitor<MusicVideoOptions>? musicVideoOptions = null)

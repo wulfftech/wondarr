@@ -4528,6 +4528,235 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mediaserver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MediaServerStateResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mediaserver/jellyfin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JellyfinUpdateResource"];
+                    "application/*+json": components["schemas"]["JellyfinUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["JellyfinResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mediaserver/jellyfin/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JellyfinUpdateResource"];
+                    "application/*+json": components["schemas"]["JellyfinUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MediaServerTestResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mediaserver/navidrome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NavidromeUpdateResource"];
+                    "application/*+json": components["schemas"]["NavidromeUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NavidromeResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mediaserver/navidrome/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NavidromeUpdateResource"];
+                    "application/*+json": components["schemas"]["NavidromeUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MediaServerTestResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/log": {
         parameters: {
             query?: never;
@@ -7528,10 +7757,26 @@ export interface components {
             message: null | string;
             releases: components["schemas"]["ReleaseResource"][];
         };
+        JellyfinResource: {
+            configured: boolean;
+            url: null | string;
+            apiKey: null | string;
+            paths: components["schemas"]["LibraryPathResource"][];
+        };
+        JellyfinUpdateResource: {
+            url: null | string;
+            apiKey: null | string;
+            paths: null | components["schemas"]["LibraryPathResource"][];
+        };
         JsonElement: unknown;
         JsonNode: unknown;
         /** @enum {string} */
         LibraryLayout: "flat" | "artist" | "artistAlbum" | "plexamp";
+        LibraryPathResource: {
+            /** Format: int64 */
+            libraryId: number | string;
+            path: string;
+        };
         LibraryPreviewRequestResource: {
             /** Format: int64 */
             songId: null | number | string;
@@ -7657,6 +7902,17 @@ export interface components {
             songId: null | number | string;
             message: null | string;
             replacement: null | string;
+        };
+        MediaServerStateResource: {
+            jellyfin: components["schemas"]["JellyfinResource"];
+            navidrome: components["schemas"]["NavidromeResource"];
+        };
+        MediaServerTestResource: {
+            ok: boolean;
+            serverName: null | string;
+            version: null | string;
+            error: null | string;
+            unmatchedLibraries: components["schemas"]["UnmatchedLibraryResource"][];
         };
         MetadataKeyTestRequest: {
             service: string;
@@ -7905,6 +8161,17 @@ export interface components {
         };
         /** @enum {string} */
         MusicVideoStatus: "queued" | "downloading" | "present" | "failed";
+        NavidromeResource: {
+            configured: boolean;
+            url: null | string;
+            username: null | string;
+            password: null | string;
+        };
+        NavidromeUpdateResource: {
+            url: null | string;
+            username: null | string;
+            password: null | string;
+        };
         NotificationFieldResource: {
             name: string;
             label: string;
@@ -8861,6 +9128,12 @@ export interface components {
             nextExecution: null | string;
             lastDuration: string;
             lastResult: null | string;
+        };
+        UnmatchedLibraryResource: {
+            /** Format: int64 */
+            libraryId: number | string;
+            name: string;
+            path: string;
         };
         UpdateAuthUserResource: {
             username: null | string;

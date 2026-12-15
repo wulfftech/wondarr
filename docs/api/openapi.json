@@ -4272,6 +4272,181 @@
         }
       }
     },
+    "/api/v1/mediaserver": {
+      "get": {
+        "tags": [
+          "MediaServer"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServerStateResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mediaserver/jellyfin": {
+      "put": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JellyfinUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/JellyfinUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JellyfinResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MediaServer"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/mediaserver/jellyfin/test": {
+      "post": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JellyfinUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/JellyfinUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServerTestResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mediaserver/navidrome": {
+      "put": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavidromeUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/NavidromeUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavidromeResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MediaServer"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/mediaserver/navidrome/test": {
+      "post": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavidromeUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/NavidromeUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServerTestResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/log": {
       "get": {
         "tags": [
@@ -9363,6 +9538,69 @@
           }
         }
       },
+      "JellyfinResource": {
+        "required": [
+          "configured",
+          "url",
+          "apiKey",
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "apiKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryPathResource"
+            }
+          }
+        }
+      },
+      "JellyfinUpdateResource": {
+        "required": [
+          "url",
+          "apiKey",
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "apiKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LibraryPathResource"
+            }
+          }
+        }
+      },
       "JsonElement": {},
       "JsonNode": {},
       "LibraryLayout": {
@@ -9373,6 +9611,26 @@
           "plexamp"
         ],
         "type": "string"
+      },
+      "LibraryPathResource": {
+        "required": [
+          "libraryId",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
       },
       "LibraryPreviewRequestResource": {
         "required": [
@@ -9944,6 +10202,60 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "MediaServerStateResource": {
+        "required": [
+          "jellyfin",
+          "navidrome"
+        ],
+        "type": "object",
+        "properties": {
+          "jellyfin": {
+            "$ref": "#/components/schemas/JellyfinResource"
+          },
+          "navidrome": {
+            "$ref": "#/components/schemas/NavidromeResource"
+          }
+        }
+      },
+      "MediaServerTestResource": {
+        "required": [
+          "ok",
+          "serverName",
+          "version",
+          "error",
+          "unmatchedLibraries"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "serverName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unmatchedLibraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedLibraryResource"
+            }
           }
         }
       },
@@ -11106,6 +11418,66 @@
           "failed"
         ],
         "type": "string"
+      },
+      "NavidromeResource": {
+        "required": [
+          "configured",
+          "url",
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "NavidromeUpdateResource": {
+        "required": [
+          "url",
+          "username",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "NotificationFieldResource": {
         "required": [
@@ -15616,6 +15988,30 @@
           }
         }
       },
+      "UnmatchedLibraryResource": {
+        "required": [
+          "libraryId",
+          "name",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateAuthUserResource": {
         "required": [
           "username",
@@ -16228,6 +16624,9 @@
     },
     {
       "name": "MetadataSettings"
+    },
+    {
+      "name": "MediaServer"
     },
     {
       "name": "Log"
