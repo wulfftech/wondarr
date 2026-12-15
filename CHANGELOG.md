@@ -8,6 +8,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - **Jellyfin and Navidrome.** Connect them under Settings → Jellyfin and Settings → Navidrome, and Wondarr asks for a scan after it imports, upgrades, moves, converts or deletes a song, as it already did for Plex. Jellyfin 10.8 and later; Navidrome needs an admin user. Playlists are still created in Plex only.
 - **Songs AcoustID does not know are checked against their Deezer preview.** Wondarr looks for the song's 30-second preview inside the downloaded file. A match confirms the song; a clear mismatch marks the file for review, or refuses it with `acoustid.strict` on. It also works without an AcoustID key. Turn it off with `deezer_preview.enabled: false`.
 
+### Fixed
+- **FLAC imports no longer fail with "Tag read-back verification failed for: TrackTotal"** when the song's position on its album is unknown. The track total is now written only with a track number, as the disc total already was ([#121](https://github.com/wulfftech/wondarr/issues/121)). Songs it failed are skipped for a week after the failure; to retry them sooner, remove their TrackTotal entries from Activity → Blocklist and search again.
+
 ### Changed
 - The docs and README say Wondarr is in Unraid's Community Applications, and no longer name Plexamp as a player that reads ReplayGain tags.
 

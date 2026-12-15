@@ -111,6 +111,22 @@ public sealed class TagSetBuilderTests
     }
 
     [Fact]
+    public void Leaves_the_track_total_unset_without_a_track_number()
+    {
+        var artist = new Artist { Name = "Aphex Twin" };
+
+        var tags = TagSetBuilder.Build(
+            new Song { Title = "Xtal", ArtistCredit = "Aphex Twin" },
+            new AlbumContext { AlbumTitle = "Selected Ambient Works", AlbumArtist = "Aphex Twin", TotalTracks = 13 },
+            [(artist, ArtistRole.Main)],
+            FakeDownloadVerifier.Passed().AcoustId,
+            null);
+
+        tags.TrackNumber.Should().BeNull();
+        tags.TrackTotal.Should().BeNull();
+    }
+
+    [Fact]
     public void Leaves_the_disc_total_unset_without_a_disc_number()
     {
         var artist = new Artist { Name = "Aphex Twin" };

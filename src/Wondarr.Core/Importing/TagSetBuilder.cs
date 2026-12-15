@@ -52,9 +52,11 @@ public static class TagSetBuilder
             Album = album.AlbumTitle,
 
             // A disc total of null means "one disc": the tag is written only when a disc number says
-            // the release has more than one, which is what LIBRARY_OUTPUT §7.5 asks for.
+            // the release has more than one, which is what LIBRARY_OUTPUT §7.5 asks for. A track total
+            // is written only with a track number: alone it tells a player nothing, and FLAC's read-back
+            // does not return it (issue #121).
             TrackNumber = album.TrackNo,
-            TrackTotal = album.TotalTracks,
+            TrackTotal = album.TrackNo is null ? null : album.TotalTracks,
             DiscNumber = album.DiscNo,
             DiscTotal = album.DiscNo is null ? null : 1,
 
