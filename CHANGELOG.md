@@ -4,6 +4,12 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.22] — 2026-12-15
+
+Jellyfin and Navidrome scans, a Deezer preview check for songs AcoustID does not know, Soulseek uploads on Activity, and a fix for FLAC imports failing on the track total. Update by pulling `:0.1` (or `:0.1.22`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.21:** no database migration and nothing to change. The bundled slskd now keeps finished uploads for 7 days and failed ones for a day; before, it kept them all.
+
 ### Added
 - **Soulseek uploads on Activity.** With sharing on, an Uploads tab lists the files peers are taking from your share, in progress and queued, with a cancel button for each, and the recent finished ones. ([#123](https://github.com/wulfftech/wondarr/issues/123))
 - **Jellyfin and Navidrome.** Connect them under Settings → Jellyfin and Settings → Navidrome, and Wondarr asks for a scan after it imports, upgrades, moves, converts or deletes a song, as it already did for Plex. Jellyfin 10.8 and later; Navidrome needs an admin user. Playlists are still created in Plex only.
@@ -14,6 +20,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Changed
 - The docs and README say Wondarr is in Unraid's Community Applications, and no longer name Plexamp as a player that reads ReplayGain tags.
+- **Dependencies updated:** lucide-react 1.89.0 and Vite 8.4.2.
 
 ## [0.1.21] — 2026-12-12
 
