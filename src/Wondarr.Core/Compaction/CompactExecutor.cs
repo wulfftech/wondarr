@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Media;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
@@ -135,7 +136,7 @@ public sealed partial class CompactExecutor : ICompactExecutor
     private readonly IRecycleBin _recycleBin;
     private readonly IPlexConnectionService _connection;
     private readonly IPlexServerClient _plex;
-    private readonly IPlexLibraryUpdater _updater;
+    private readonly ILibraryScanNotifier _updater;
     private readonly TimeProvider _time;
     private readonly ISongFileLock _songFileLock;
     private readonly ILogger<CompactExecutor> _logger;
@@ -164,7 +165,7 @@ public sealed partial class CompactExecutor : ICompactExecutor
         IRecycleBin recycleBin,
         IPlexConnectionService connection,
         IPlexServerClient plex,
-        IPlexLibraryUpdater updater,
+        ILibraryScanNotifier updater,
         TimeProvider time,
         ISongFileLock songFileLock,
         ILogger<CompactExecutor> logger,

@@ -5,9 +5,9 @@ using Wondarr.Core.Compaction;
 using Wondarr.Core.Decisions;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Lyrics;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
-using Wondarr.Core.Plex;
 using Wondarr.Core.Sources;
 
 namespace Wondarr.Core.Songs;
@@ -61,24 +61,24 @@ public sealed partial class SongFileRemover : ISongFileRemover
 
     private readonly WondarrDbContext _database;
     private readonly IRecycleBin _recycleBin;
-    private readonly IPlexLibraryUpdater? _plex;
+    private readonly ILibraryScanNotifier? _scans;
     private readonly ILogger<SongFileRemover> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="SongFileRemover"/> class.</summary>
     /// <param name="database">The database.</param>
     /// <param name="recycleBin">Where the file goes.</param>
     /// <param name="logger">Logs each removal.</param>
-    /// <param name="plex">Asks Plex to rescan the folder the file left; none in a test host.</param>
+    /// <param name="scans">Asks the media servers to rescan the folder the file left; none in a test host.</param>
     public SongFileRemover(
         WondarrDbContext database,
         IRecycleBin recycleBin,
         ILogger<SongFileRemover> logger,
-        IPlexLibraryUpdater? plex = null)
+        ILibraryScanNotifier? scans = null)
     {
         _database = database;
         _recycleBin = recycleBin;
         _logger = logger;
-        _plex = plex;
+        _scans = scans;
     }
 
     /// <inheritdoc />
@@ -159,7 +159,7 @@ public sealed partial class SongFileRemover : ISongFileRemover
 
         if (System.IO.Path.GetDirectoryName(file.Path) is { Length: > 0 } folder)
         {
-            _plex?.RequestFolder(song.LibraryId, folder);
+            _scans?.RequestFolder(song.LibraryId, folder);
         }
 
         LogRemoved(_logger, song.Id, file.Path, recycled ?? "(already gone)", blocklisted);

@@ -6,10 +6,10 @@ using Microsoft.Extensions.Options;
 using Wondarr.Core.Compaction;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
+using Wondarr.Core.MediaServers;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
-using Wondarr.Core.Plex;
 using Wondarr.Core.Profiles;
 using Wondarr.Core.Songs;
 using Wondarr.Core.Sources;
@@ -145,7 +145,7 @@ public sealed partial class FileConverter : IFileConverter
     private readonly ILibraryOrganizer _organizer;
     private readonly IReplayGainAnalyzer _replayGain;
     private readonly ISongFileLock _songFileLock;
-    private readonly IPlexLibraryUpdater _updater;
+    private readonly ILibraryScanNotifier _updater;
     private readonly ILibraryRoots _roots;
     private readonly ILogger<FileConverter> _logger;
     private readonly IOptionsMonitor<MusicVideoOptions>? _musicVideoOptions;
@@ -168,7 +168,7 @@ public sealed partial class FileConverter : IFileConverter
         ILibraryOrganizer organizer,
         IReplayGainAnalyzer replayGain,
         ISongFileLock songFileLock,
-        IPlexLibraryUpdater updater,
+        ILibraryScanNotifier updater,
         ILibraryRoots roots,
         ILogger<FileConverter> logger,
         IOptionsMonitor<MusicVideoOptions>? musicVideoOptions = null)
