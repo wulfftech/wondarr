@@ -54,7 +54,11 @@ public static class TagSetBuilder
             // A disc total of null means "one disc": the tag is written only when a disc number says
             // the release has more than one, which is what LIBRARY_OUTPUT §7.5 asks for.
             TrackNumber = album.TrackNo,
-            TrackTotal = album.TotalTracks,
+
+            // The track total goes with a track number, the way the disc total goes with a disc number:
+            // a total with no position tells a player nothing, and a FLAC file does not read it back,
+            // so writing it alone failed every import of the song (issue #121).
+            TrackTotal = album.TrackNo is null ? null : album.TotalTracks,
             DiscNumber = album.DiscNo,
             DiscTotal = album.DiscNo is null ? null : 1,
 

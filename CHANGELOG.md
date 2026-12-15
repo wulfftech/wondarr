@@ -4,6 +4,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+- **A FLAC download no longer fails tagging when its track number is unknown.** When the album a song is filed under had a track count but no position for the song, Wondarr wrote the track total on its own, the file did not read it back, and the import failed with "Tag read-back verification failed for: TrackTotal" and blocklisted the file. The track total is now written only together with a track number, as the disc total already was ([#121](https://github.com/wulfftech/wondarr/issues/121)).
+
 ## [0.1.21] — 2026-12-12
 
 A security and maintenance update: the image now runs on .NET 10.0.16. No new features. Update by pulling `:0.1` (or `:0.1.21`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
