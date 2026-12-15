@@ -2,6 +2,7 @@ using System.Text.Json;
 using Wondarr.Core.Media;
 using Wondarr.Core.Metadata;
 using Wondarr.Core.Metadata.AcoustId;
+using Wondarr.Core.Metadata.Deezer;
 using Wondarr.Core.Tagging;
 using Wondarr.Core.Verification;
 using FluentAssertions;
@@ -748,7 +749,8 @@ public sealed class DownloadVerifierTests
         AcoustIdLookupResult? lookup = null,
         AcoustIdLookupResult? secondLookup = null,
         bool strict = false,
-        ITagReader? tagReader = null)
+        ITagReader? tagReader = null,
+        IDeezerPreviewSource? preview = null)
     {
         var fakeProbe = new FakeMediaProbe(probe ?? Probed(Mp3));
         var fakeFingerprinter = fingerprinter ?? new FakeFingerprinter(
@@ -767,13 +769,14 @@ public sealed class DownloadVerifierTests
             fakeClient,
             new StaticOptionsMonitor<AcoustIdOptions>(options),
             NullLogger<DownloadVerifier>.Instance,
-            tagReader);
+            tagReader,
+            preview);
 
         return (verifier, fakeProbe, fakeFingerprinter, fakeClient);
     }
 
     /// <summary>Reads one recorded AcoustID response into the shape the client would have produced.</summary>
-    private static AcoustIdLookupResult Fixture(string name)
+    internal static AcoustIdLookupResult Fixture(string name)
     {
         var path = Path.Combine(FindRepositoryRoot(), "tests", "fixtures", "acoustid", name);
 
@@ -839,6 +842,19 @@ public sealed class DownloadVerifierTests
 
         /// <summary>The windows asked for, in order.</summary>
         public List<FingerprintWindow> Windows { get; } = [];
+
+        /// <summary>The raw fingerprint handed out for the whole file.</summary>
+        public RawFingerprintResult Raw { get; set; } = new(false, null, "nothing was queued");
+
+        /// <summary>How many raw fingerprints were asked for.</summary>
+        public int RawCalls { get; private set; }
+
+        public Task<RawFingerprintResult> RawFingerprintAsync(string path, int maxSeconds, CancellationToken cancellationToken)
+        {
+            RawCalls++;
+
+            return Task.FromResult(Raw);
+        }
 
         public Task<FingerprintResult> FingerprintAsync(
             string path,

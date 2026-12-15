@@ -496,6 +496,7 @@ public static class ServiceCollectionExtensions
 
         // Discover reads the clients above (and Last.fm and Deezer) for song suggestions.
         services.AddWondarrDiscover(configuration);
+        services.AddWondarrDeezerPreviews(configuration);
 
         return services;
     }
