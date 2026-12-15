@@ -7,9 +7,9 @@ Wondarr has an Unraid template with the paths and ids already set for Unraid. Th
 
 ## Install
 
-**From Community Applications**, once Wondarr is listed there: open the **Apps** tab, search for "Wondarr" and press **Install**.
+**From Community Applications:** open the **Apps** tab, search for "Wondarr" and press **Install**.
 
-**From the template URL**, any time:
+**From the template URL:**
 
 1. Open the **Docker** tab and press **Add Container**.
 2. In the **Template** drop-down, choose to add a template by URL and enter:

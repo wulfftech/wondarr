@@ -53,7 +53,7 @@ The core is a single long-running process (one container). Soulseek access goes 
 8. **Verify.** ffprobe (decodable, duration within tolerance, real codec/bitrate/sample rate). Chromaprint fingerprint → AcoustID → expected recording MBID (or a recording of the same work/title/artist: a chapter-style subtitle such as "(Cap.1: Augurio)" is ignored, and a MusicBrainz duplicate's length is held against the file's, not the song's; MATCHING_ENGINE §6.5). With no fingerprint verdict (AcoustID does not know the file, or has no key) the file's artist tag or file name must name the song's artist. Reject → blocklist candidate (a Soulseek file AcoustID identifies as another recording also by its folder and file name, so the same file from another user is skipped; MATCHING_ENGINE §6.2) → back to step 5 with the remaining candidates; when none is left and nothing the run grabbed imported, the run is recorded as `NoAcceptableCandidate` (a fruitless run for the backoff), not `Grabbed`.
 9. **Tag.** Write the full tag set (section 7.4), embed cover art, optionally write lyrics and ReplayGain.
 10. **Place.** Render the naming template for the library's layout, move/hardlink, set permissions, write sidecars (`cover.jpg`, `.lrc`) where the layout wants them.
-11. **Notify.** Plex partial scan, webhooks, Discord, etc. Emit history "imported" (or "upgraded", in which case the old file is recycled).
+11. **Notify.** Plex partial scan, Jellyfin and Navidrome scan requests, webhooks, Discord, etc. Emit history "imported" (or "upgraded", in which case the old file is recycled).
 
 ### 5.3 Plugin interfaces
 
@@ -89,7 +89,7 @@ ImportList
 LibraryLayout
   render_path(song, file_info, template_vars) -> relative path
   sidecars(song) -> [(relative path, content)]        # cover.jpg, .lrc, artist.jpg…
-  post_place_hooks(song) -> []                        # e.g. plex partial scan for this folder
+  post_place_hooks(song) -> []                        # e.g. a Plex, Jellyfin or Navidrome scan for this folder
 
 Notifier
   on_grab / on_import / on_upgrade / on_failure / on_health(event)
