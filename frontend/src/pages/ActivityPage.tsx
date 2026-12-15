@@ -19,11 +19,13 @@ import { ContainerLine } from '../components/ContainerLine';
 import { PagedTable, type PagedColumn } from '../components/PagedTable';
 import { formatDate } from '../components/SongCells';
 import { SongLink } from '../components/song/SongLink';
+import { useSoulseekSettings } from '../api/soulseek';
+import { UploadsTab } from './activity/UploadsTab';
 import { QueuePage } from './QueuePage';
 import { initCaps } from '../components/text';
 
-/** The three tabs of the Activity page: what is downloading, what happened and what is blocked. */
-type ActivityTab = 'queue' | 'history' | 'blocklist';
+/** The tabs of the Activity page: what is downloading, what happened, what is blocked and what peers take. */
+type ActivityTab = 'queue' | 'history' | 'blocklist' | 'uploads';
 
 /** The colour each event type wears, so a failure stands out in a scrolling list. */
 const EVENT_COLOURS: Record<HistoryResource['eventType'], MantineColor> = {
@@ -271,11 +273,13 @@ export function BlocklistTab({ songId }: { songId?: number } = {}) {
   );
 }
 
-/** Activity: the queue, the history log and the blocklist. */
+/** Activity: the queue, the history log, the blocklist and, while the library is shared, the uploads. */
 export function ActivityPage() {
   const { tab } = useParams();
   const navigate = useNavigate();
-  const active: ActivityTab = tab === 'history' || tab === 'blocklist' ? tab : 'queue';
+  const sharing = useSoulseekSettings().data?.shareLibrary === true;
+  const active: ActivityTab =
+    tab === 'history' || tab === 'blocklist' || (tab === 'uploads' && sharing) ? tab : 'queue';
 
   return (
     <Stack gap="lg">
@@ -291,6 +295,7 @@ export function ActivityPage() {
           <Tabs.Tab value="queue">Queue</Tabs.Tab>
           <Tabs.Tab value="history">History</Tabs.Tab>
           <Tabs.Tab value="blocklist">Blocklist</Tabs.Tab>
+          {sharing && <Tabs.Tab value="uploads">Uploads</Tabs.Tab>}
         </Tabs.List>
 
         <Tabs.Panel value="queue" pt="md">
@@ -304,6 +309,12 @@ export function ActivityPage() {
         <Tabs.Panel value="blocklist" pt="md">
           <BlocklistTab />
         </Tabs.Panel>
+
+        {sharing && (
+          <Tabs.Panel value="uploads" pt="md">
+            {active === 'uploads' && <UploadsTab />}
+          </Tabs.Panel>
+        )}
       </Tabs>
     </Stack>
   );

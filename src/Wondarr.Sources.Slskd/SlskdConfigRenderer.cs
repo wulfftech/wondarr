@@ -40,6 +40,12 @@ public sealed class SlskdConfigRenderer
     /// <summary>Networks the generated API key is accepted from: the container's own loopback.</summary>
     public const string ApiKeyCidr = "127.0.0.1/32,::1/128";
 
+    /// <summary>How long a finished upload stays in slskd's list: seven days, in minutes.</summary>
+    public const int UploadSucceededRetentionMinutes = 10080;
+
+    /// <summary>How long an errored, cancelled or failed upload stays in slskd's list: a day, in minutes.</summary>
+    public const int UploadFailedRetentionMinutes = 1440;
+
     // Snake-case keys, and a null Soulseek username or password is left out entirely rather than
     // rendered as `~` (slskd treats an empty credential as "log in as nobody").
     private readonly ISerializer _serializer = new SerializerBuilder()
@@ -138,6 +144,19 @@ public sealed class SlskdConfigRenderer
                     SpeedLimit = options.UploadSpeedLimitKib,
                 },
             },
+            Retention = new SlskdRetention
+            {
+                Transfers = new SlskdRetentionTransfers
+                {
+                    Upload = new SlskdRetentionMinutes
+                    {
+                        Succeeded = UploadSucceededRetentionMinutes,
+                        Errored = UploadFailedRetentionMinutes,
+                        Cancelled = UploadFailedRetentionMinutes,
+                        Failed = UploadFailedRetentionMinutes,
+                    },
+                },
+            },
             Integrations = webhookUrl is null ? null : Webhook(webhookUrl, secrets.WebhookToken),
         };
 
@@ -183,7 +202,30 @@ public sealed class SlskdConfigRenderer
 
         public SlskdTransfers Transfers { get; set; } = new();
 
+        public SlskdRetention Retention { get; set; } = new();
+
         public SlskdIntegrations? Integrations { get; set; }
+    }
+
+    private sealed class SlskdRetention
+    {
+        public SlskdRetentionTransfers Transfers { get; set; } = new();
+    }
+
+    private sealed class SlskdRetentionTransfers
+    {
+        public SlskdRetentionMinutes Upload { get; set; } = new();
+    }
+
+    private sealed class SlskdRetentionMinutes
+    {
+        public int Succeeded { get; set; }
+
+        public int Errored { get; set; }
+
+        public int Cancelled { get; set; }
+
+        public int Failed { get; set; }
     }
 
     private sealed class SlskdFlags

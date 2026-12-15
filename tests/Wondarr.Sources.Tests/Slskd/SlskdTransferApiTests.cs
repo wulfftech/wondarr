@@ -429,6 +429,51 @@ public class SlskdTransferApiTests
             .Should().ContainSingle().Which.Should().Be("external-key-0123456789");
     }
 
+    [Fact]
+    public async Task Lists_uploads_without_the_removed_ones()
+    {
+        var handler = StubHttpMessageHandler.Ok(
+            $$"""
+            [{"username":"peer","directories":[{"directory":"Music\\Album","fileCount":1,"files":[
+              {"id":"{{TransferId:D}}","username":"peer","direction":"Upload","filename":"Music\\Album\\01.flac",
+               "size":100,"state":"InProgress","bytesTransferred":40,"percentComplete":40,"averageSpeed":2048,
+               "requestedAt":"2026-12-01T10:00:00Z"}]}]}]
+            """);
+
+        var result = await Api(handler).ListUploadsAsync(CancellationToken.None);
+
+        handler.Requests.Should().ContainSingle().Which.RequestUri!.ToString()
+            .Should().Be("http://127.0.0.1:5030/api/v0/transfers/uploads?includeRemoved=false");
+
+        var transfer = result.Should().ContainSingle().Which.Directories.Single().Files.Should().ContainSingle().Subject;
+        transfer.Id.Should().Be(TransferId);
+        transfer.State.Should().Be("InProgress");
+        transfer.Filename.Should().Be(@"Music\Album\01.flac");
+    }
+
+    [Fact]
+    public async Task Deletes_an_upload_without_removing_it()
+    {
+        var handler = StubHttpMessageHandler.Status(HttpStatusCode.NoContent);
+
+        await Api(handler).CancelUploadAsync("DJ Snake", TransferId, CancellationToken.None);
+
+        var sent = handler.Requests.Should().ContainSingle().Subject;
+        sent.Method.Should().Be(HttpMethod.Delete);
+        sent.RequestUri!.AbsoluteUri
+            .Should().Be($"http://127.0.0.1:5030/api/v0/transfers/uploads/DJ%20Snake/{TransferId:D}?remove=false");
+    }
+
+    [Fact]
+    public async Task Treats_a_404_on_cancelling_an_upload_as_already_gone()
+    {
+        var handler = StubHttpMessageHandler.Status(HttpStatusCode.NotFound);
+
+        await Api(handler).CancelUploadAsync("DJ Snake", TransferId, CancellationToken.None);
+
+        handler.Requests.Should().ContainSingle();
+    }
+
     private static SlskdTransferApi Api(StubHttpMessageHandler handler) =>
         new(new HttpClient(handler), SlskdClientTests.BundledEndpoint());
 }

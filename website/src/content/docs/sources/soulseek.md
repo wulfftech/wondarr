@@ -62,6 +62,10 @@ environment:
   - APP__SOULSEEK__PASSWORD=your-password
 ```
 
+## Uploads
+
+With **Share my library** on, **Activity → Uploads** lists the files peers are taking from your share, in progress and queued, with a **Cancel upload** button on each, and the most recent finished ones below. With the bundled slskd, finished uploads are kept for seven days, and failed or cancelled ones for one day.
+
 ## The search budget
 
 Soulseek polices how fast an account searches. Wondarr holds itself well inside the network's limits, and the configuration refuses values above them:
