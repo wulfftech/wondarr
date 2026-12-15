@@ -55,8 +55,9 @@ __pycache__/
 # Browser-automation artefacts from local UI checks
 .playwright-mcp/
 
-# local tool settings and skills (never track)
-.claude/
+# local tool settings and skills (never track); .claude/CLAUDE.md holds the rules cloud agents need
+.claude/*
+!.claude/CLAUDE.md
 docs/build/tasks/
 docs/build/AGENT_WORKFLOW.md
 docs/build/MODEL_VALUE_MATRIX.md
