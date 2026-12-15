@@ -21,27 +21,32 @@ public sealed class SoulseekController : ControllerBase
     private readonly IOptionsMonitor<SoulseekOptions> _options;
     private readonly SlskdStatus _status;
     private readonly ISoulseekSearchBudget _budget;
+    private readonly ISlskdTransferApi _transfers;
 
     /// <summary>Initialises a new instance of the <see cref="SoulseekController"/> class.</summary>
     /// <param name="settings">Reads and writes the Soulseek settings.</param>
     /// <param name="options">The live options, for the mode and the sharing flags.</param>
     /// <param name="status">What the supervisor last observed about the bundled slskd.</param>
     /// <param name="budget">The search allowance every submitted search passes through.</param>
+    /// <param name="transfers">slskd's transfer endpoints, for the uploads list.</param>
     public SoulseekController(
         ISoulseekSettingsService settings,
         IOptionsMonitor<SoulseekOptions> options,
         SlskdStatus status,
-        ISoulseekSearchBudget budget)
+        ISoulseekSearchBudget budget,
+        ISlskdTransferApi transfers)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(status);
         ArgumentNullException.ThrowIfNull(budget);
+        ArgumentNullException.ThrowIfNull(transfers);
 
         _settings = settings;
         _options = options;
         _status = status;
         _budget = budget;
+        _transfers = transfers;
     }
 
     /// <summary>Reads the Soulseek settings.</summary>
@@ -214,4 +219,57 @@ public sealed class SoulseekController : ControllerBase
                 options.Search.MaxOutstanding,
                 budget.NextAllowedAt)));
     }
+
+    /// <summary>
+    /// The files peers are taking from the share: what is going out or waiting, and the most recent
+    /// finished ones.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>200 with the uploads, or 503 when slskd is not running or does not answer.</returns>
+    [HttpGet("uploads")]
+    [Produces("application/json")]
+    [ProducesResponseType<SoulseekUploadsResource>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<SoulseekUploadsResource>> GetUploads(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var groups = await _transfers.ListUploadsAsync(cancellationToken).ConfigureAwait(false);
+
+            return Ok(SoulseekUploadMapper.Map(groups));
+        }
+        catch (Exception exception) when (IsSlskdUnavailable(exception, cancellationToken))
+        {
+            return NotRunning();
+        }
+    }
+
+    /// <summary>Cancels one upload. An upload slskd no longer has counts as cancelled.</summary>
+    /// <param name="username">The peer taking the file.</param>
+    /// <param name="id">The upload's id.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>204, or 503 when slskd is not running or does not answer.</returns>
+    [HttpDelete("uploads/{username}/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> CancelUpload(string username, Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _transfers.CancelUploadAsync(username, id, cancellationToken).ConfigureAwait(false);
+
+            return NoContent();
+        }
+        catch (Exception exception) when (IsSlskdUnavailable(exception, cancellationToken))
+        {
+            return NotRunning();
+        }
+    }
+
+    private static bool IsSlskdUnavailable(Exception exception, CancellationToken cancellationToken) =>
+        !cancellationToken.IsCancellationRequested && exception is HttpRequestException or TaskCanceledException;
+
+    private ObjectResult NotRunning() => Problem(
+        title: "Soulseek is not running",
+        statusCode: StatusCodes.Status503ServiceUnavailable);
 }
