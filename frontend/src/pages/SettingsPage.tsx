@@ -5,7 +5,9 @@ import { GeneralSettingsPage } from './settings/GeneralSettingsPage';
 import { ImportListsSettingsPage } from './settings/ImportListsSettingsPage';
 import { IndexersSettingsPage } from './settings/IndexersSettingsPage';
 import { LibrarySettingsPage } from './settings/LibrarySettingsPage';
+import { JellyfinSettingsPage } from './settings/JellyfinSettingsPage';
 import { MusicVideoSettingsPage } from './settings/MusicVideoSettingsPage';
+import { NavidromeSettingsPage } from './settings/NavidromeSettingsPage';
 import { NotificationsSettingsPage } from './settings/NotificationsSettingsPage';
 import { PlexSettingsPage } from './settings/PlexSettingsPage';
 import { QualityProfilesPage } from './settings/QualityProfilesPage';
@@ -25,6 +27,8 @@ type SettingsSection =
   | 'indexers'
   | 'downloadclients'
   | 'plex'
+  | 'jellyfin'
+  | 'navidrome'
   | 'importlists'
   | 'notifications';
 
@@ -39,6 +43,8 @@ const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'indexers', label: 'Indexers' },
   { value: 'downloadclients', label: 'Download clients' },
   { value: 'plex', label: 'Plex' },
+  { value: 'jellyfin', label: 'Jellyfin' },
+  { value: 'navidrome', label: 'Navidrome' },
   { value: 'importlists', label: 'Import lists' },
   { value: 'notifications', label: 'Notifications' },
 ];
@@ -73,6 +79,8 @@ export function SettingsPage() {
       {active === 'indexers' && <IndexersSettingsPage />}
       {active === 'downloadclients' && <DownloadClientsSettingsPage />}
       {active === 'plex' && <PlexSettingsPage />}
+      {active === 'jellyfin' && <JellyfinSettingsPage />}
+      {active === 'navidrome' && <NavidromeSettingsPage />}
       {active === 'importlists' && <ImportListsSettingsPage />}
       {active === 'notifications' && <NotificationsSettingsPage />}
     </Stack>
