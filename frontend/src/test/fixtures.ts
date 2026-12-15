@@ -1105,3 +1105,20 @@ export const DOWNLOAD_CLIENTS = [
     settings: { host: 'sabnzbd', apiKey: '********' },
   },
 ];
+
+/** Both media servers as `GET /api/v1/mediaserver` sends them once each is connected; the secrets are masks. */
+export const MEDIA_SERVERS_CONFIGURED = {
+  jellyfin: {
+    configured: true,
+    url: 'http://jellyfin:8096',
+    apiKey: '********',
+    paths: [{ libraryId: 1, path: '/media/music' }],
+  },
+  navidrome: { configured: true, url: 'http://navidrome:4533', username: 'wondarr', password: '********' },
+};
+
+/** Neither media server connected. */
+export const MEDIA_SERVERS_EMPTY = {
+  jellyfin: { configured: false, url: null, apiKey: null, paths: [] },
+  navidrome: { configured: false, url: null, username: null, password: null },
+};
