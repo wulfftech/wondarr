@@ -282,7 +282,7 @@ public sealed class MediaServerApiTests
         using var api = new Session(factory);
         var libraryId = await api.FirstLibraryIdAsync();
 
-        var body = $"""{"url":"http://jf:8096","apiKey":"{{Key}}","paths":[null,{"libraryId":{{libraryId}},"path":"/media/music"},null]}""";
+        var body = $$"""{"url":"http://jf:8096","apiKey":"{{Key}}","paths":[null,{"libraryId":{{libraryId}},"path":"/media/music"},null]}""";
 
         var (saved, savedBody) = await api.SendRawAsync(HttpMethod.Put, $"{Endpoint}/jellyfin", body);
         saved.Should().Be(HttpStatusCode.OK);
