@@ -33,3 +33,10 @@ transfers:
   upload:
     slots: 10
     speed_limit: 0
+retention:
+  transfers:
+    upload:
+      succeeded: 10080
+      errored: 1440
+      cancelled: 1440
+      failed: 1440

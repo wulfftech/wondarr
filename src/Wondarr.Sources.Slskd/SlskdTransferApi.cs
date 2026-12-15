@@ -86,6 +86,18 @@ public interface ISlskdTransferApi
     /// transfer slskd no longer has is the same outcome as cancelling it.
     /// </summary>
     Task CancelAsync(string username, Guid id, bool remove, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the uploads peers are taking from the share, in progress, queued and finished
+    /// (<c>GET /api/v0/transfers/uploads</c>, removed ones left out).
+    /// </summary>
+    Task<IReadOnlyList<SlskdUserTransfers>> ListUploadsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Cancels an upload (<c>DELETE /api/v0/transfers/uploads/{username}/{id}?remove=false</c>). An
+    /// upload slskd no longer has is the same outcome as cancelling it.
+    /// </summary>
+    Task CancelUploadAsync(string username, Guid id, CancellationToken cancellationToken);
 }
 
 /// <inheritdoc />
@@ -93,6 +105,9 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
 {
     /// <summary>Path of slskd's download-transfer collection (slskd's own API version, not Wondarr's).</summary>
     public const string DownloadsPath = "/api/v0/transfers/downloads";
+
+    /// <summary>Path of slskd's upload-transfer collection.</summary>
+    public const string UploadsPath = "/api/v0/transfers/uploads";
 
     /// <summary>Path batches are created at.</summary>
     public const string BatchesPath = DownloadsPath + "/batches";
@@ -251,6 +266,40 @@ public sealed class SlskdTransferApi : ISlskdTransferApi
         using var response = await SendAsync(message, cancellationToken).ConfigureAwait(false);
 
         // 204 when it was there, 404 when someone got to it first: both mean it is gone.
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SlskdUserTransfers>> ListUploadsAsync(CancellationToken cancellationToken)
+    {
+        using var message = await RequestAsync(
+            HttpMethod.Get, UploadsPath + "?includeRemoved=false", cancellationToken).ConfigureAwait(false);
+
+        using var response = await SendAsync(message, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        var transfers = await response.Content
+            .ReadFromJsonAsync<List<SlskdUserTransfers>>(SerializerOptions, cancellationToken)
+            .ConfigureAwait(false);
+
+        return transfers ?? [];
+    }
+
+    /// <inheritdoc />
+    public async Task CancelUploadAsync(string username, Guid id, CancellationToken cancellationToken)
+    {
+        using var message = await RequestAsync(
+            HttpMethod.Delete,
+            $"{UploadsPath}/{Uri.EscapeDataString(username)}/{id:D}?remove=false",
+            cancellationToken).ConfigureAwait(false);
+
+        using var response = await SendAsync(message, cancellationToken).ConfigureAwait(false);
+
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return;
