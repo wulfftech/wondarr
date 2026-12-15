@@ -29,6 +29,7 @@ import { ContainerLine } from '../components/ContainerLine';
 import { PagedTable, type PagedColumn } from '../components/PagedTable';
 import { SongLink } from '../components/song/SongLink';
 import { fileNameOf } from '../components/text';
+import { formatBytes } from './activity/format';
 
 /** The queue: every grab in flight, how far it has got and why one failed (ARCHITECTURE §5.6). */
 
@@ -64,31 +65,6 @@ const STATE_COLOURS: Record<QueueItemStateName, MantineColor> = {
   failed: 'red',
   cancelled: 'gray',
 };
-
-/**
- * `12.3 MB`, or an em dash when nothing usable arrived. The API sends the sizes as int64 that a
- * client may also read as a string, so both spellings are accepted.
- */
-function formatBytes(bytes: number | string | null | undefined): string {
-  const value = typeof bytes === 'string' ? Number(bytes) : bytes;
-
-  if (value === null || value === undefined || !Number.isFinite(value) || value < 0) {
-    return '—';
-  }
-
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let scaled = value;
-  let unit = 0;
-
-  while (scaled >= 1024 && unit < units.length - 1) {
-    scaled /= 1024;
-    unit += 1;
-  }
-
-  const rounded = unit === 0 || scaled >= 10 ? Math.round(scaled) : Number(scaled.toFixed(1));
-
-  return `${rounded} ${units[unit]}`;
-}
 
 /** How long ago a grab was recorded, short enough for a table cell. */
 function formatAge(iso: string | null | undefined): string {

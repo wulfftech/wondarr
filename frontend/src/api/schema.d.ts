@@ -931,6 +931,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/soulseek/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SoulseekUploadsResource"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soulseek/uploads/{username}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    username: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artist": {
         parameters: {
             query?: never;
@@ -9060,6 +9151,33 @@ export interface components {
             pendingRestart: boolean;
             sharing: components["schemas"]["SoulseekSharingResource"];
             searchBudget: components["schemas"]["SoulseekSearchBudgetResource"];
+        };
+        SoulseekUploadResource: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            file: string;
+            folder: string;
+            /** Format: int64 */
+            size: number | string;
+            state: string;
+            /** Format: double */
+            percentComplete: number | string;
+            /** Format: double */
+            averageSpeed: number | string;
+            /** Format: int64 */
+            bytesTransferred: number | string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            error: null | string;
+        };
+        SoulseekUploadsResource: {
+            active: components["schemas"]["SoulseekUploadResource"][];
+            finished: components["schemas"]["SoulseekUploadResource"][];
         };
         /** Format: binary */
         Stream: string;

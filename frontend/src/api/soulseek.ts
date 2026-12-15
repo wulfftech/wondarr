@@ -234,3 +234,55 @@ export function useTestSoulseekConnection(): UseMutationResult<
     },
   });
 }
+
+export type SoulseekUploadsResource = components['schemas']['SoulseekUploadsResource'];
+export type SoulseekUploadResource = components['schemas']['SoulseekUploadResource'];
+
+export const SOULSEEK_UPLOADS_QUERY_KEY = ['soulseek', 'uploads'] as const;
+
+/** How often the Uploads tab refreshes while it is shown. */
+export const SOULSEEK_UPLOADS_REFETCH_MS = 3_000;
+
+/** The files peers are taking from the share: active and queued, and the recent finished ones. */
+export function useSoulseekUploads(): UseQueryResult<SoulseekUploadsResource, Error> {
+  const client = useApiClient();
+
+  return useQuery({
+    queryKey: SOULSEEK_UPLOADS_QUERY_KEY,
+    queryFn: async (): Promise<SoulseekUploadsResource> => {
+      const { data, response } = await client.GET('/api/v1/soulseek/uploads');
+
+      if (!response.ok || data === undefined) {
+        throw new ApiError(
+          response.status,
+          response.status === 503 ? 'Soulseek is not running' : 'The Soulseek uploads request failed.',
+        );
+      }
+
+      return data;
+    },
+    refetchInterval: SOULSEEK_UPLOADS_REFETCH_MS,
+  });
+}
+
+/** Cancels one upload; the list refreshes afterwards. */
+export function useCancelSoulseekUpload(): UseMutationResult<void, Error, SoulseekUploadResource> {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (upload: SoulseekUploadResource): Promise<void> => {
+      const { response } = await client.DELETE('/api/v1/soulseek/uploads/{username}/{id}', {
+        params: { path: { username: upload.username, id: upload.id } },
+      });
+
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          response.status === 503 ? 'Soulseek is not running' : 'The upload could not be cancelled.',
+        );
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SOULSEEK_UPLOADS_QUERY_KEY }),
+  });
+}
