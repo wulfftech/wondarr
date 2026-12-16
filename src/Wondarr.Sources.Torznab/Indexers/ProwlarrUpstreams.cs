@@ -10,7 +10,13 @@ namespace Wondarr.Sources.Torznab.Indexers;
 /// <param name="Enabled">Whether Prowlarr has the indexer switched on.</param>
 /// <param name="Protocol">The indexer's protocol, <c>torrent</c> or <c>usenet</c>.</param>
 /// <param name="CategoryIds">Every category and sub-category id the indexer reports; empty when it reports none.</param>
-public sealed record ProwlarrIndexerInfo(int Id, string Name, bool Enabled, string? Protocol, IReadOnlyList<int> CategoryIds);
+/// <param name="TagIds">The ids of the Prowlarr tags the indexer carries; empty when it has none.</param>
+public sealed record ProwlarrIndexerInfo(int Id, string Name, bool Enabled, string? Protocol, IReadOnlyList<int> CategoryIds, IReadOnlyList<int> TagIds);
+
+/// <summary>One tag Prowlarr has, as its tag list describes it.</summary>
+/// <param name="Id">Prowlarr's id for the tag.</param>
+/// <param name="Label">The tag's label, lowercase.</param>
+public sealed record ProwlarrTag(int Id, string Label);
 
 /// <summary>
 /// What a Prowlarr row remembers about the indexers behind Prowlarr: the indexer list it read (for 10
@@ -31,6 +37,7 @@ public sealed class ProwlarrUpstreams
 
     private readonly Lock _gate = new();
     private readonly Dictionary<(long Row, string Url), (IReadOnlyList<ProwlarrIndexerInfo>? List, DateTimeOffset Until)> _lists = [];
+    private readonly Dictionary<(long Row, string Url), (IReadOnlyList<ProwlarrTag>? Tags, DateTimeOffset Until)> _tags = [];
     private readonly Dictionary<(long Row, int Indexer), DateTimeOffset> _cooldowns = [];
 
     /// <summary>Initialises a new instance of the <see cref="ProwlarrUpstreams"/> class.</summary>
@@ -91,11 +98,70 @@ public sealed class ProwlarrUpstreams
                 var protocol = item.TryGetProperty("protocol", out var protocolValue) && protocolValue.ValueKind == JsonValueKind.String ? protocolValue.GetString() : null;
                 var enabled = item.TryGetProperty("enable", out var enable) && enable.ValueKind == JsonValueKind.True;
 
-                list.Add(new ProwlarrIndexerInfo(number, string.IsNullOrWhiteSpace(name) ? "#" + number : name, enabled, protocol, CategoryIds(item)));
+                list.Add(new ProwlarrIndexerInfo(number, string.IsNullOrWhiteSpace(name) ? "#" + number : name, enabled, protocol, CategoryIds(item), TagIds(item)));
             }
 
             return list;
         }
+    }
+
+    /// <summary>Reads Prowlarr's <c>GET /api/v1/tag</c> answer; labels are compared lowercase.</summary>
+    /// <param name="body">The JSON answer.</param>
+    /// <returns>The tags; null when the answer is not a JSON array.</returns>
+    public static IReadOnlyList<ProwlarrTag>? ParseTags(string body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        JsonDocument document;
+
+        try
+        {
+            document = JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        using (document)
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var tags = new List<ProwlarrTag>();
+
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object
+                    && item.TryGetProperty("id", out var id)
+                    && id.ValueKind == JsonValueKind.Number
+                    && id.TryGetInt32(out var number)
+                    && item.TryGetProperty("label", out var label)
+                    && label.ValueKind == JsonValueKind.String
+                    && label.GetString() is { Length: > 0 } text)
+                {
+                    tags.Add(new ProwlarrTag(number, text.ToLowerInvariant()));
+                }
+            }
+
+            return tags;
+        }
+    }
+
+    /// <summary>
+    /// Prowlarr's own sync rule for a tagged app: an indexer is kept when it shares at least one tag with
+    /// the row. An untagged indexer is never kept, and nothing is kept when the row has no tag id.
+    /// </summary>
+    /// <param name="list">Prowlarr's indexers.</param>
+    /// <param name="tagIds">The ids of the row's tags.</param>
+    public static IReadOnlyList<ProwlarrIndexerInfo> WithTags(IReadOnlyList<ProwlarrIndexerInfo> list, IReadOnlyCollection<int> tagIds)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(tagIds);
+
+        return [.. list.Where(info => info.TagIds.Any(tagIds.Contains))];
     }
 
     /// <summary>
@@ -172,6 +238,55 @@ public sealed class ProwlarrUpstreams
         }
     }
 
+    /// <summary>Gets what a row remembers of Prowlarr's tag list.</summary>
+    /// <param name="rowId">The Prowlarr row.</param>
+    /// <param name="url">The row's Prowlarr address.</param>
+    /// <param name="tags">The remembered list; null when the remembered fact is that it could not be read.</param>
+    /// <returns>Whether the row remembers anything, a failed read included.</returns>
+    public bool TryGetTags(long rowId, string url, out IReadOnlyList<ProwlarrTag>? tags)
+    {
+        lock (_gate)
+        {
+            if (_tags.TryGetValue((rowId, url), out var entry))
+            {
+                if (entry.Until > Time.GetUtcNow())
+                {
+                    tags = entry.Tags;
+
+                    return true;
+                }
+
+                _tags.Remove((rowId, url));
+            }
+        }
+
+        tags = null;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Remembers the tag list a row read, or (null) that it could not read one, for <see cref="Memory"/>,
+    /// under the same rule as <see cref="StoreList"/>.
+    /// </summary>
+    /// <param name="rowId">The Prowlarr row.</param>
+    /// <param name="url">The row's Prowlarr address.</param>
+    /// <param name="tags">The tags, or null for a failed read.</param>
+    public void StoreTags(long rowId, string url, IReadOnlyList<ProwlarrTag>? tags)
+    {
+        lock (_gate)
+        {
+            var now = Time.GetUtcNow();
+
+            if (tags is null && _tags.TryGetValue((rowId, url), out var existing) && existing.Tags is not null && existing.Until > now)
+            {
+                return;
+            }
+
+            _tags[(rowId, url)] = (tags, now + Memory);
+        }
+    }
+
     /// <summary>Gets the end of an indexer's cool-down on a row, when it is cooling down now.</summary>
     /// <param name="rowId">The Prowlarr row.</param>
     /// <param name="indexerId">Prowlarr's id for the indexer.</param>
@@ -208,6 +323,11 @@ public sealed class ProwlarrUpstreams
             _cooldowns[(rowId, indexerId)] = Time.GetUtcNow() + Memory;
         }
     }
+
+    private static List<int> TagIds(JsonElement item) =>
+        item.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array
+            ? [.. tags.EnumerateArray().Where(tag => tag.ValueKind == JsonValueKind.Number && tag.TryGetInt32(out _)).Select(tag => tag.GetInt32())]
+            : [];
 
     private static List<int> CategoryIds(JsonElement item)
     {

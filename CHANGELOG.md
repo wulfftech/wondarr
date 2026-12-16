@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- A Prowlarr indexer row can name Prowlarr tags instead of indexer ids, and then asks only the indexers that carry one of them ([#124](https://github.com/wulfftech/wondarr/issues/124)).
+
 ### Changed
 
 - Dependencies updated: Mantine 9.9.1, TanStack Query 5.108.7, MailKit 5.1.0, Quartz 4.10.0, Scalar 3.5.0 and Serilog.Sinks.File 8.0.0.
