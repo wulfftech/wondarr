@@ -4,6 +4,12 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.23] — 2026-12-16
+
+autopulse as a scan target, Prowlarr indexers picked by tag, and Lidarr's `trackFiles` in the webhook. Update by pulling `:0.1` (or `:0.1.23`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.22:** no database migration and nothing to change. A webhook `Download` body now has a `trackFiles` list beside `trackFile`.
+
 ### Added
 
 - **autopulse as a scan target.** Connect it under Settings → autopulse, and Wondarr sends it every folder it changes through autopulse's `manual` trigger, so autopulse can scan Jellyfin, Plex and the rest on another host. ([#125](https://github.com/wulfftech/wondarr/issues/125))
