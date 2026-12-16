@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Wondarr.Api.MediaServers;
 
 /// <summary>
-/// The Jellyfin and Navidrome settings. All the rules live in <see cref="IMediaServerConnectionService"/>;
+/// The Jellyfin, Navidrome and autopulse settings. All the rules live in <see cref="IMediaServerConnectionService"/>;
 /// this controller only maps resources and turns a refusal into an RFC 7807 problem.
 /// <para>
 /// No action returns a key or a password: a stored secret is shown as <see cref="NotificationSecrets.Mask"/>.
@@ -26,7 +26,7 @@ public sealed class MediaServerController : ControllerBase
         _servers = servers;
     }
 
-    /// <summary>Reads both connections.</summary>
+    /// <summary>Reads the connections.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet]
     [Produces("application/json")]
@@ -34,8 +34,12 @@ public sealed class MediaServerController : ControllerBase
     {
         var jellyfin = await _servers.GetJellyfinAsync(cancellationToken).ConfigureAwait(false);
         var navidrome = await _servers.GetNavidromeAsync(cancellationToken).ConfigureAwait(false);
+        var autopulse = await _servers.GetAutopulseAsync(cancellationToken).ConfigureAwait(false);
 
-        return Ok(new MediaServerStateResource(JellyfinResource.From(jellyfin), NavidromeResource.From(navidrome)));
+        return Ok(new MediaServerStateResource(
+            JellyfinResource.From(jellyfin),
+            NavidromeResource.From(navidrome),
+            AutopulseResource.From(autopulse)));
     }
 
     /// <summary>Saves the Jellyfin connection. The server does not have to be up.</summary>
@@ -143,6 +147,63 @@ public sealed class MediaServerController : ControllerBase
         try
         {
             var result = await _servers.TestNavidromeAsync(resource.ToInput(), cancellationToken).ConfigureAwait(false);
+
+            return Ok(MediaServerTestResource.From(result));
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            return Refusal(exception);
+        }
+    }
+
+    /// <summary>Saves the autopulse connection. autopulse does not have to be up.</summary>
+    /// <param name="resource">The connection to save.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    [HttpPut("autopulse")]
+    [Consumes("application/json")]
+    [Produces("application/json")]
+    public async Task<ActionResult<AutopulseResource>> PutAutopulse(
+        [FromBody] AutopulseUpdateResource resource,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var state = await _servers.SaveAutopulseAsync(resource.ToInput(), cancellationToken).ConfigureAwait(false);
+
+            return Ok(AutopulseResource.From(state));
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            return Refusal(exception);
+        }
+    }
+
+    /// <summary>Forgets the autopulse connection.</summary>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    [HttpDelete("autopulse")]
+    public async Task<IActionResult> DeleteAutopulse(CancellationToken cancellationToken)
+    {
+        await _servers.RemoveAutopulseAsync(cancellationToken).ConfigureAwait(false);
+
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Tests the autopulse connection a request describes, saved or not, without queueing a scan.
+    /// Always 200 once the request is valid: whether the connection works is the answer, not the status code.
+    /// </summary>
+    /// <param name="resource">The connection to test.</param>
+    /// <param name="cancellationToken">Cancels the test.</param>
+    [HttpPost("autopulse/test")]
+    [Consumes("application/json")]
+    [Produces("application/json")]
+    public async Task<ActionResult<MediaServerTestResource>> TestAutopulse(
+        [FromBody] AutopulseUpdateResource resource,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _servers.TestAutopulseAsync(resource.ToInput(), cancellationToken).ConfigureAwait(false);
 
             return Ok(MediaServerTestResource.From(result));
         }

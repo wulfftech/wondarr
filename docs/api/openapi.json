@@ -4527,6 +4527,84 @@
         }
       }
     },
+    "/api/v1/mediaserver/autopulse": {
+      "put": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutopulseUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AutopulseUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutopulseResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MediaServer"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/mediaserver/autopulse/test": {
+      "post": {
+        "tags": [
+          "MediaServer"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutopulseUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AutopulseUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaServerTestResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/log": {
       "get": {
         "tags": [
@@ -7231,6 +7309,97 @@
           "external"
         ],
         "type": "string"
+      },
+      "AutopulseResource": {
+        "required": [
+          "configured",
+          "url",
+          "username",
+          "password",
+          "trigger",
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "trigger": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryPathResource"
+            }
+          }
+        }
+      },
+      "AutopulseUpdateResource": {
+        "required": [
+          "url",
+          "username",
+          "password",
+          "trigger",
+          "paths"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "trigger": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LibraryPathResource"
+            }
+          }
+        }
       },
       "BackupResource": {
         "required": [
@@ -10288,7 +10457,8 @@
       "MediaServerStateResource": {
         "required": [
           "jellyfin",
-          "navidrome"
+          "navidrome",
+          "autopulse"
         ],
         "type": "object",
         "properties": {
@@ -10297,6 +10467,9 @@
           },
           "navidrome": {
             "$ref": "#/components/schemas/NavidromeResource"
+          },
+          "autopulse": {
+            "$ref": "#/components/schemas/AutopulseResource"
           }
         }
       },

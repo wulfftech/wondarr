@@ -6,7 +6,9 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Added
 
-- A Prowlarr indexer row can name Prowlarr tags instead of indexer ids, and then asks only the indexers that carry one of them ([#124](https://github.com/wulfftech/wondarr/issues/124)).
+- **autopulse as a scan target.** Connect it under Settings → autopulse, and Wondarr sends it every folder it changes through autopulse's `manual` trigger, so autopulse can scan Jellyfin, Plex and the rest on another host. ([#125](https://github.com/wulfftech/wondarr/issues/125))
+- **The `Download` webhook carries Lidarr's `trackFiles`**, a list holding the imported file, beside `trackFile`, so autopulse's `lidarr` trigger and other Lidarr consumers read it. ([#125](https://github.com/wulfftech/wondarr/issues/125))
+- **Prowlarr rows can pick indexers by tag.** Name Prowlarr tags instead of indexer ids, and the row asks only the indexers that carry one of them. ([#124](https://github.com/wulfftech/wondarr/issues/124))
 
 ### Changed
 

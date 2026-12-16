@@ -28,7 +28,7 @@ Sends a JSON body to a URL.
 - **Username** and **Password**: for HTTP basic authentication.
 - **Headers** (Advanced): extra headers as name and value pairs. Their values are shown in full, so put credentials in Username and Password, which are masked.
 
-The body uses Lidarr's `eventType` values, so tools that read Lidarr's webhook keep working: `Grab`, `Download` (for both a first import and an upgrade, with `isUpgrade` telling them apart), `DownloadFailure`, `Health`, `Update` and `Test`. Wondarr adds `DownloadCompleted` for the On download completed event: the source has the whole file, but it is not imported yet. It carries a `song` and a `release` object, as `Grab` does. Every body also carries `instanceName` (always `Wondarr`), `applicationUrl` and, for a song, a `song` object. An `Update` body carries an `update` object with `currentVersion`, `latestVersion` and `releaseUrl` instead of a song.
+The body uses Lidarr's `eventType` values, so tools that read Lidarr's webhook keep working: `Grab`, `Download` (for both a first import and an upgrade, with `isUpgrade` telling them apart), `DownloadFailure`, `Health`, `Update` and `Test`. Wondarr adds `DownloadCompleted` for the On download completed event: the source has the whole file, but it is not imported yet. It carries a `song` and a `release` object, as `Grab` does. A `Download` body carries the file twice: as `trackFile`, and as `trackFiles`, a list with that one file, as Lidarr's does, so autopulse's `lidarr` trigger reads it. Every body also carries `instanceName` (always `Wondarr`), `applicationUrl` and, for a song, a `song` object. An `Update` body carries an `update` object with `currentVersion`, `latestVersion` and `releaseUrl` instead of a song.
 
 ### Discord
 

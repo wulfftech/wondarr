@@ -4848,6 +4848,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mediaserver/autopulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AutopulseUpdateResource"];
+                    "application/*+json": components["schemas"]["AutopulseUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutopulseResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mediaserver/autopulse/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AutopulseUpdateResource"];
+                    "application/*+json": components["schemas"]["AutopulseUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MediaServerTestResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/log": {
         parameters: {
             query?: never;
@@ -7310,6 +7407,21 @@ export interface components {
         };
         /** @enum {string} */
         AuthenticationMethod: "none" | "forms" | "external";
+        AutopulseResource: {
+            configured: boolean;
+            url: null | string;
+            username: null | string;
+            password: null | string;
+            trigger: null | string;
+            paths: components["schemas"]["LibraryPathResource"][];
+        };
+        AutopulseUpdateResource: {
+            url: null | string;
+            username: null | string;
+            password: null | string;
+            trigger: null | string;
+            paths: null | components["schemas"]["LibraryPathResource"][];
+        };
         BackupResource: {
             id: string;
             name: string;
@@ -7997,6 +8109,7 @@ export interface components {
         MediaServerStateResource: {
             jellyfin: components["schemas"]["JellyfinResource"];
             navidrome: components["schemas"]["NavidromeResource"];
+            autopulse: components["schemas"]["AutopulseResource"];
         };
         MediaServerTestResource: {
             ok: boolean;

@@ -101,13 +101,13 @@ public class MediaServerServiceCollectionTests
     }
 
     [Fact]
-    public void Both_named_clients_have_a_fifteen_second_timeout_and_never_follow_a_redirect()
+    public void The_named_clients_have_a_fifteen_second_timeout_and_never_follow_a_redirect()
     {
         using var provider = BuildProvider();
         var factory = provider.GetRequiredService<IHttpClientFactory>();
         var handlers = provider.GetRequiredService<IHttpMessageHandlerFactory>();
 
-        foreach (var name in new[] { JellyfinClient.ClientName, NavidromeClient.ClientName })
+        foreach (var name in new[] { JellyfinClient.ClientName, NavidromeClient.ClientName, AutopulseClient.ClientName })
         {
             factory.CreateClient(name).Timeout.Should().Be(TimeSpan.FromSeconds(15));
 
@@ -132,6 +132,7 @@ public class MediaServerServiceCollectionTests
 
         scope.ServiceProvider.GetRequiredService<IJellyfinClient>().Should().BeOfType<JellyfinClient>();
         scope.ServiceProvider.GetRequiredService<INavidromeClient>().Should().BeOfType<NavidromeClient>();
+        scope.ServiceProvider.GetRequiredService<IAutopulseClient>().Should().BeOfType<AutopulseClient>();
         scope.ServiceProvider.GetRequiredService<IMediaServerConnectionService>().Should().BeOfType<MediaServerConnectionService>();
     }
 
@@ -144,7 +145,7 @@ public class MediaServerServiceCollectionTests
         scope.ServiceProvider.GetServices<IHealthCheck>()
             .OfType<MediaServerHealthCheck>()
             .Select(check => check.Name)
-            .Should().BeEquivalentTo("JellyfinHealthCheck", "NavidromeHealthCheck");
+            .Should().BeEquivalentTo("JellyfinHealthCheck", "NavidromeHealthCheck", "AutopulseHealthCheck");
     }
 
     private static ServiceProvider BuildProvider()
@@ -176,6 +177,7 @@ public class MediaServerHealthCheckTests
     [Theory]
     [InlineData(MediaServerKind.Jellyfin)]
     [InlineData(MediaServerKind.Navidrome)]
+    [InlineData(MediaServerKind.Autopulse)]
     public async Task Without_a_failure_it_is_healthy(MediaServerKind kind)
     {
         _updater.GetLastError(kind).Returns((string?)null);
@@ -189,11 +191,13 @@ public class MediaServerHealthCheckTests
     [Theory]
     [InlineData(MediaServerKind.Jellyfin)]
     [InlineData(MediaServerKind.Navidrome)]
+    [InlineData(MediaServerKind.Autopulse)]
     public async Task A_failure_with_no_server_connected_is_healthy(MediaServerKind kind)
     {
         _updater.GetLastError(kind).Returns("not answering");
         _connection.GetJellyfinContextAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<JellyfinContext?>(null));
         _connection.GetNavidromeContextAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<NavidromeCredentials?>(null));
+        _connection.GetAutopulseContextAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<AutopulseContext?>(null));
 
         var result = await new MediaServerHealthCheck(kind, _updater, _connection).CheckAsync(CancellationToken.None);
 
@@ -215,6 +219,22 @@ public class MediaServerHealthCheckTests
         jellyfin.Message.Should().Be("Jellyfin scan request failed: The Jellyfin server could not be reached: refused");
         jellyfin.Message.Should().NotContain("jf-key-0123456789");
         navidrome.Type.Should().Be(HealthCheckResult.Ok);
+    }
+
+    [Fact]
+    public async Task An_autopulse_failure_with_autopulse_connected_is_a_warning_without_the_password()
+    {
+        _updater.GetLastError(MediaServerKind.Autopulse).Returns("autopulse has no trigger named wondarr");
+        _connection.GetAutopulseContextAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<AutopulseContext?>(
+            new AutopulseContext(
+                new AutopulseConnection(new Uri("http://ap:2875"), "admin", "ap-pass-0123456789", "wondarr"),
+                new Dictionary<long, string>())));
+
+        var result = await new MediaServerHealthCheck(MediaServerKind.Autopulse, _updater, _connection).CheckAsync(CancellationToken.None);
+
+        result.Type.Should().Be(HealthCheckResult.Warning);
+        result.Message.Should().Be("autopulse scan request failed: autopulse has no trigger named wondarr");
+        result.Message.Should().NotContain("ap-pass-0123456789");
     }
 
     [Fact]

@@ -1115,12 +1115,21 @@ export const MEDIA_SERVERS_CONFIGURED = {
     paths: [{ libraryId: 1, path: '/media/music' }],
   },
   navidrome: { configured: true, url: 'http://navidrome:4533', username: 'wondarr', password: '********' },
+  autopulse: {
+    configured: true,
+    url: 'http://autopulse:2875',
+    username: 'admin',
+    password: '********',
+    trigger: 'wondarr',
+    paths: [{ libraryId: 1, path: '/media/music' }],
+  },
 };
 
 /** Neither media server connected. */
 export const MEDIA_SERVERS_EMPTY = {
   jellyfin: { configured: false, url: null, apiKey: null, paths: [] },
   navidrome: { configured: false, url: null, username: null, password: null },
+  autopulse: { configured: false, url: null, username: null, password: null, trigger: null, paths: [] },
 };
 
 export const SOULSEEK_UPLOADS = {

@@ -31,6 +31,7 @@ export default defineConfig({
             { slug: 'sources/plex' },
             { slug: 'sources/jellyfin' },
             { slug: 'sources/navidrome' },
+            { slug: 'sources/autopulse' },
             { slug: 'sources/qbittorrent' },
             { slug: 'sources/indexers' },
             { slug: 'sources/sabnzbd' },

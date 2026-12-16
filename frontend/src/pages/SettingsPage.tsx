@@ -1,5 +1,6 @@
 import { SegmentedControl, Stack, Title } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router';
+import { AutopulseSettingsPage } from './settings/AutopulseSettingsPage';
 import { DownloadClientsSettingsPage } from './settings/DownloadClientsSettingsPage';
 import { GeneralSettingsPage } from './settings/GeneralSettingsPage';
 import { ImportListsSettingsPage } from './settings/ImportListsSettingsPage';
@@ -29,6 +30,7 @@ type SettingsSection =
   | 'plex'
   | 'jellyfin'
   | 'navidrome'
+  | 'autopulse'
   | 'importlists'
   | 'notifications';
 
@@ -45,6 +47,7 @@ const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'plex', label: 'Plex' },
   { value: 'jellyfin', label: 'Jellyfin' },
   { value: 'navidrome', label: 'Navidrome' },
+  { value: 'autopulse', label: 'autopulse' },
   { value: 'importlists', label: 'Import lists' },
   { value: 'notifications', label: 'Notifications' },
 ];
@@ -81,6 +84,7 @@ export function SettingsPage() {
       {active === 'plex' && <PlexSettingsPage />}
       {active === 'jellyfin' && <JellyfinSettingsPage />}
       {active === 'navidrome' && <NavidromeSettingsPage />}
+      {active === 'autopulse' && <AutopulseSettingsPage />}
       {active === 'importlists' && <ImportListsSettingsPage />}
       {active === 'notifications' && <NotificationsSettingsPage />}
     </Stack>

@@ -11,15 +11,17 @@ import { validationFields, ValidationError } from './profiles';
 import type { components } from './schema';
 
 /**
- * The Jellyfin and Navidrome connections. A secret never comes back: the API sends {@link SECRET_MASK}
+ * The Jellyfin, Navidrome and autopulse connections. A secret never comes back: the API sends {@link SECRET_MASK}
  * in its place, and sending the mask back keeps the stored one.
  */
 
 export type MediaServerStateResource = components['schemas']['MediaServerStateResource'];
 export type JellyfinResource = components['schemas']['JellyfinResource'];
 export type NavidromeResource = components['schemas']['NavidromeResource'];
+export type AutopulseResource = components['schemas']['AutopulseResource'];
 export type JellyfinUpdateResource = components['schemas']['JellyfinUpdateResource'];
 export type NavidromeUpdateResource = components['schemas']['NavidromeUpdateResource'];
+export type AutopulseUpdateResource = components['schemas']['AutopulseUpdateResource'];
 export type LibraryPathResource = components['schemas']['LibraryPathResource'];
 export type MediaServerTestResource = components['schemas']['MediaServerTestResource'];
 export type UnmatchedLibraryResource = components['schemas']['UnmatchedLibraryResource'];
@@ -54,7 +56,7 @@ export function fieldErrors(error: Error | null): Record<string, string> {
   return error instanceof ValidationError ? error.fields : {};
 }
 
-/** Both connections. */
+/** All the connections. */
 export function useMediaServers(): UseQueryResult<MediaServerStateResource, Error> {
   const client = useApiClient();
 
@@ -188,6 +190,59 @@ export function useTestNavidrome(): UseMutationResult<MediaServerTestResource, E
 
       if (!response.ok || data === undefined) {
         throw mediaServerProblem(response.status, error, 'Navidrome could not be tested.');
+      }
+
+      return data;
+    },
+  });
+}
+
+/** Saves the autopulse connection. */
+export function useSaveAutopulse(): UseMutationResult<AutopulseResource, Error, AutopulseUpdateResource> {
+  const client = useApiClient();
+  const store = useStore();
+
+  return useMutation({
+    mutationFn: async (body: AutopulseUpdateResource): Promise<AutopulseResource> => {
+      const { data, error, response } = await client.PUT('/api/v1/mediaserver/autopulse', { body });
+
+      if (!response.ok || data === undefined) {
+        throw mediaServerProblem(response.status, error, 'The autopulse connection could not be saved.');
+      }
+
+      return data;
+    },
+    onSuccess: (autopulse) => store({ autopulse }),
+  });
+}
+
+/** Forgets the autopulse connection. */
+export function useDisconnectAutopulse(): UseMutationResult<void, Error, void> {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      const { error, response } = await client.DELETE('/api/v1/mediaserver/autopulse');
+
+      if (!response.ok) {
+        throw mediaServerProblem(response.status, error, 'autopulse could not be disconnected.');
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MEDIA_SERVERS_QUERY_KEY }),
+  });
+}
+
+/** Tests the autopulse connection the form describes, saved or not. A failure arrives as `ok: false`. */
+export function useTestAutopulse(): UseMutationResult<MediaServerTestResource, Error, AutopulseUpdateResource> {
+  const client = useApiClient();
+
+  return useMutation({
+    mutationFn: async (body: AutopulseUpdateResource): Promise<MediaServerTestResource> => {
+      const { data, error, response } = await client.POST('/api/v1/mediaserver/autopulse/test', { body });
+
+      if (!response.ok || data === undefined) {
+        throw mediaServerProblem(response.status, error, 'autopulse could not be tested.');
       }
 
       return data;

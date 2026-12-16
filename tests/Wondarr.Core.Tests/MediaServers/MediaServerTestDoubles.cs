@@ -158,6 +158,8 @@ internal sealed class MediaServerHarness : IDisposable
 
     public INavidromeClient Navidrome { get; } = Substitute.For<INavidromeClient>();
 
+    public IAutopulseClient Autopulse { get; } = Substitute.For<IAutopulseClient>();
+
     public SecretRegistry Secrets { get; } = new();
 
     public MediaServerConnectionService CreateService() =>
@@ -166,6 +168,7 @@ internal sealed class MediaServerHarness : IDisposable
             NewContext(),
             Jellyfin,
             Navidrome,
+            Autopulse,
             Secrets,
             NullLogger<MediaServerConnectionService>.Instance);
 

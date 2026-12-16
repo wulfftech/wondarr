@@ -25,16 +25,19 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
     private readonly SqliteTestDatabase _database = new();
     private readonly IJellyfinClient _jellyfin = Substitute.For<IJellyfinClient>();
     private readonly INavidromeClient _navidrome = Substitute.For<INavidromeClient>();
+    private readonly IAutopulseClient _autopulse = Substitute.For<IAutopulseClient>();
     private readonly IMediaServerConnectionService _connection = Substitute.For<IMediaServerConnectionService>();
     private readonly CapturingLogger _logger = new();
     private readonly ServiceProvider _provider;
     private readonly MediaServerUpdater _updater;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Dictionary<long, string> _jellyfinPaths = [];
+    private readonly Dictionary<long, string> _autopulsePaths = [];
     private readonly NavidromeCredentials _credentials = new(new Uri("http://nd:4533"), "wondarr", "nd-pass-0123456789");
 
     private bool _jellyfinConnected = true;
     private bool _navidromeConnected = true;
+    private bool _autopulseConnected;
 
     public MediaServerUpdaterTests()
     {
@@ -47,6 +50,13 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
         _connection.GetNavidromeContextAsync(Arg.Any<CancellationToken>()).Returns(_ =>
             Task.FromResult<NavidromeCredentials?>(_navidromeConnected ? _credentials : null));
 
+        _connection.GetAutopulseContextAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+            Task.FromResult<AutopulseContext?>(_autopulseConnected
+                ? new AutopulseContext(
+                    new AutopulseConnection(new Uri("http://ap:2875"), "admin", "ap-pass-0123456789", "wondarr"),
+                    new Dictionary<long, string>(_autopulsePaths))
+                : null));
+
         _navidrome.GetScanStatusAsync(Arg.Any<NavidromeCredentials>(), Arg.Any<CancellationToken>())
             .Returns(new NavidromeScanStatus(Scanning: false));
 
@@ -57,6 +67,7 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
             .UseSnakeCaseNamingConvention());
         services.AddScoped(_ => _jellyfin);
         services.AddScoped(_ => _navidrome);
+        services.AddScoped(_ => _autopulse);
         services.AddScoped(_ => _connection);
 
         _provider = services.BuildServiceProvider();
@@ -542,6 +553,295 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
         _updater.IsPending(MediaServerKind.Navidrome).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task Autopulse_gets_one_request_per_folder_with_each_library_mapped_on_its_own()
+    {
+        _autopulseConnected = true;
+
+        var music = await SeedLibraryAsync("Music", MusicRoot);
+        var booksRoot = Path.Combine(Path.GetTempPath(), "wondarr-ms-tests", "books");
+        var books = await SeedLibraryAsync("Books", booksRoot);
+        _autopulsePaths[music] = "/media/music";
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(music, Path.Combine(MusicRoot, "A", "One"));
+        _updater.RequestFolder(music, Path.Combine(MusicRoot, "B", "Two"));
+        _updater.RequestFolder(books, Path.Combine(booksRoot, "Author", "Title"));
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == 3, "one request per folder");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 2);
+
+        AutopulseCalls().Should().BeEquivalentTo(
+        [
+            "/media/music/A/One",
+            "/media/music/B/Two",
+            Path.Combine(booksRoot, "Author", "Title"),
+        ]);
+        await _autopulse.Received(3).NotifyUpdatedAsync(
+            Arg.Is<AutopulseConnection>(connection => connection.Trigger == "wondarr" && connection.Username == "admin"),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+        _updater.IsPending(MediaServerKind.Autopulse).Should().BeFalse();
+        _updater.GetLastError(MediaServerKind.Autopulse).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("/media/music", "/media/music/A/One")]
+    [InlineData("/media/music/", "/media/music/A/One")]
+    [InlineData(@"D:\Music", @"D:\Music\A\One")]
+    [InlineData(@"D:\Music\", @"D:\Music\A\One")]
+    public async Task Autopulse_is_told_the_path_under_a_posix_or_a_windows_root(string root, string expected)
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        _autopulsePaths[library] = root;
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == 1, "the request");
+
+        AutopulseCalls().Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task A_blank_autopulse_path_means_the_same_path()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var folder = Path.Combine(MusicRoot, "A", "One");
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, folder);
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == 1, "the request");
+
+        AutopulseCalls().Should().Equal(folder);
+    }
+
+    [Fact]
+    public async Task An_import_is_sent_to_autopulse_as_the_folder_of_its_file()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        _autopulsePaths[library] = "/media/music";
+        var fileId = await SeedFileAsync(library, Path.Combine(MusicRoot, "Daft Punk", "Discovery", "01 - One More Time.flac"));
+
+        await _updater.StartAsync(_stopping.Token);
+        await _updater.HandleAsync(new SongImportedEvent(1, fileId, Upgraded: false), CancellationToken.None);
+
+        await AdvanceAsync(MediaServerUpdater.QuietPeriod - TimeSpan.FromSeconds(1));
+        AutopulseCalls().Should().BeEmpty("the library has not been quiet for long enough");
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == 1, "the request after the quiet period");
+
+        AutopulseCalls().Should().Equal("/media/music/Daft Punk/Discovery");
+    }
+
+    [Fact]
+    public async Task Requests_that_keep_arriving_still_reach_autopulse_by_MaxDelay()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var fileId = await SeedFileAsync(library, Path.Combine(MusicRoot, "A", "One", "01.flac"));
+
+        await _updater.StartAsync(_stopping.Token);
+
+        for (var elapsed = TimeSpan.Zero;
+             elapsed < MediaServerUpdater.MaxDelay + TimeSpan.FromSeconds(5);
+             elapsed += TimeSpan.FromSeconds(5))
+        {
+            await _updater.HandleAsync(new SongImportedEvent(1, fileId, Upgraded: false), CancellationToken.None);
+            await AdvanceAsync(TimeSpan.FromSeconds(5));
+        }
+
+        await EventuallyAsync(() => AutopulseCalls().Count > 0, "the request MaxDelay forces");
+    }
+
+    [Fact]
+    public async Task More_than_twenty_five_folders_in_one_library_send_its_root_to_autopulse_once()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        _autopulsePaths[library] = "/media/music";
+
+        await _updater.StartAsync(_stopping.Token);
+
+        for (var index = 0; index <= MediaServerUpdater.MaxFoldersPerLibrary; index++)
+        {
+            _updater.RequestFolder(library, Path.Combine(MusicRoot, "Artist", $"Album {index}"));
+        }
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == 1, "the single root request");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay);
+
+        AutopulseCalls().Should().Equal("/media/music");
+    }
+
+    [Fact]
+    public async Task Exactly_twenty_five_folders_are_sent_to_autopulse_one_by_one()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+
+        await _updater.StartAsync(_stopping.Token);
+
+        for (var index = 0; index < MediaServerUpdater.MaxFoldersPerLibrary; index++)
+        {
+            _updater.RequestFolder(library, Path.Combine(MusicRoot, "Artist", $"Album {index}"));
+        }
+
+        await AdvanceUntilAsync(() => AutopulseCalls().Count == MediaServerUpdater.MaxFoldersPerLibrary, "every folder");
+
+        AutopulseCalls().Distinct().Should().HaveCount(MediaServerUpdater.MaxFoldersPerLibrary);
+    }
+
+    [Fact]
+    public async Task A_failed_autopulse_request_is_retried_after_RetryDelay_and_a_success_clears_the_error()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var attempts = new RefCounter();
+
+        _autopulse.NotifyUpdatedAsync(Arg.Any<AutopulseConnection>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => attempts.Next() == 1
+                ? Task.FromException(new MediaServerException("autopulse could not be reached: refused"))
+                : Task.CompletedTask);
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => attempts.Value == 1, "the first attempt");
+        await EventuallyAsync(
+            () => _updater.GetLastError(MediaServerKind.Autopulse) is not null && _updater.IsPending(MediaServerKind.Autopulse),
+            "the failure to be recorded and queued for a retry");
+
+        await AdvanceAsync(MediaServerUpdater.RetryDelay - TimeSpan.FromSeconds(5));
+        attempts.Value.Should().Be(1, "the retry waits RetryDelay");
+
+        await AdvanceUntilAsync(() => attempts.Value == 2, "the retry");
+        await EventuallyAsync(() => _updater.GetLastError(MediaServerKind.Autopulse) is null, "the success to clear the error");
+
+        _updater.IsPending(MediaServerKind.Autopulse).Should().BeFalse();
+        AutopulseCalls().Should().HaveCount(2);
+        AutopulseCalls()[1].Should().Be(AutopulseCalls()[0], "the retry carries the same folder");
+    }
+
+    [Fact]
+    public async Task Autopulse_is_given_up_on_after_MaxAttempts_failures_in_a_row()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var attempts = new RefCounter();
+
+        _autopulse.NotifyUpdatedAsync(Arg.Any<AutopulseConnection>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                attempts.Next();
+
+                return Task.FromException(new MediaServerException("autopulse has no trigger named wondarr"));
+            });
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => attempts.Value == MediaServerUpdater.MaxAttempts, "the third attempt");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 3);
+
+        attempts.Value.Should().Be(MediaServerUpdater.MaxAttempts, "three attempts in a row, then the batch is dropped");
+        _updater.IsPending(MediaServerKind.Autopulse).Should().BeFalse();
+        _updater.GetLastError(MediaServerKind.Autopulse).Should().Be("autopulse has no trigger named wondarr");
+        _logger.Lines().Should().Contain(line => line.Level == LogLevel.Warning && line.Message.Contains("Giving up", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_refused_autopulse_login_is_not_retried()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+        var attempts = new RefCounter();
+
+        _autopulse.NotifyUpdatedAsync(Arg.Any<AutopulseConnection>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                attempts.Next();
+
+                return Task.FromException(new MediaServerUnauthorizedException("autopulse refused GET /triggers/wondarr with 401."));
+            });
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => attempts.Value == 1, "the attempt");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 3);
+
+        attempts.Value.Should().Be(1);
+        _updater.GetLastError(MediaServerKind.Autopulse).Should().Contain("refused");
+        _updater.IsPending(MediaServerKind.Autopulse).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Autopulse_failing_neither_repeats_nor_delays_Jellyfin_and_Navidrome()
+    {
+        _autopulseConnected = true;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+
+        _autopulse.NotifyUpdatedAsync(Arg.Any<AutopulseConnection>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new MediaServerException("autopulse could not be reached: refused")));
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => JellyfinCalls().Count == 1 && NavidromeScans() == 1, "the other two servers' requests");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 4);
+
+        JellyfinCalls().Should().ContainSingle();
+        NavidromeScans().Should().Be(1);
+        _updater.GetLastError(MediaServerKind.Jellyfin).Should().BeNull();
+        _updater.GetLastError(MediaServerKind.Navidrome).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_and_nothing_is_wrong_when_autopulse_is_not_connected()
+    {
+        _autopulseConnected = false;
+
+        var library = await SeedLibraryAsync("Music", MusicRoot);
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(library, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => !_updater.IsPending(MediaServerKind.Autopulse), "the batch to be dropped");
+        await AdvanceAsync(MediaServerUpdater.RetryDelay * 2);
+
+        AutopulseCalls().Should().BeEmpty();
+        _updater.GetLastError(MediaServerKind.Autopulse).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_library_that_no_longer_exists_sends_nothing_to_autopulse()
+    {
+        _autopulseConnected = true;
+
+        await _updater.StartAsync(_stopping.Token);
+        _updater.RequestFolder(424242, Path.Combine(MusicRoot, "A", "One"));
+
+        await AdvanceUntilAsync(() => !_updater.IsPending(MediaServerKind.Autopulse), "the request to be handled");
+
+        AutopulseCalls().Should().BeEmpty();
+        _updater.GetLastError(MediaServerKind.Autopulse).Should().BeNull();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _stopping.CancelAsync();
@@ -561,6 +861,14 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
         .. _jellyfin.ReceivedCalls()
             .Where(call => call.GetMethodInfo().Name == nameof(IJellyfinClient.NotifyUpdatedAsync))
             .Select(call => (IReadOnlyList<string>)((IReadOnlyList<string>)call.GetArguments()[2]!).ToList()),
+    ];
+
+    /// <summary>The path each autopulse request carried.</summary>
+    private List<string> AutopulseCalls() =>
+    [
+        .. _autopulse.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IAutopulseClient.NotifyUpdatedAsync))
+            .Select(call => (string)call.GetArguments()[1]!),
     ];
 
     private int NavidromeScans() =>

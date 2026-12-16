@@ -15,7 +15,7 @@ public static class MediaServersServiceCollectionExtensions
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// Adds the Jellyfin and Navidrome clients, the connection service, the scan updater, the
+    /// Adds the Jellyfin, Navidrome and autopulse clients, the connection service, the scan updater, the
     /// <see cref="ILibraryScanNotifier"/> that fans a request out to Plex and to them, and the health
     /// checks. Registered next to <c>AddWondarrPlex</c>, whose updater the notifier needs.
     /// </summary>
@@ -38,8 +38,12 @@ public static class MediaServersServiceCollectionExtensions
         services.AddHttpClient(NavidromeClient.ClientName, client => client.Timeout = RequestTimeout)
             .ConfigurePrimaryHttpMessageHandler(NoRedirects);
 
+        services.AddHttpClient(AutopulseClient.ClientName, client => client.Timeout = RequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(NoRedirects);
+
         services.AddScoped<IJellyfinClient, JellyfinClient>();
         services.AddScoped<INavidromeClient, NavidromeClient>();
+        services.AddScoped<IAutopulseClient, AutopulseClient>();
         services.AddScoped<IMediaServerConnectionService, MediaServerConnectionService>();
 
         // One instance is the import handler, the hosted service and the interface the notifier asks
@@ -60,6 +64,10 @@ public static class MediaServersServiceCollectionExtensions
             provider.GetRequiredService<IMediaServerConnectionService>()));
         services.AddScoped<IHealthCheck>(provider => new MediaServerHealthCheck(
             MediaServerKind.Navidrome,
+            provider.GetRequiredService<IMediaServerUpdater>(),
+            provider.GetRequiredService<IMediaServerConnectionService>()));
+        services.AddScoped<IHealthCheck>(provider => new MediaServerHealthCheck(
+            MediaServerKind.Autopulse,
             provider.GetRequiredService<IMediaServerUpdater>(),
             provider.GetRequiredService<IMediaServerConnectionService>()));
 
