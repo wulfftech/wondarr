@@ -156,6 +156,7 @@ public sealed partial class WebhookProvider : INotificationProvider
         NotificationEventNames.Import or NotificationEventNames.Upgrade => Payload(message, WebhookEventTypes.Download) with
         {
             TrackFile = message.File is { } file ? new WebhookTrackFile(file.Path, file.Quality) : null,
+            TrackFiles = message.File is { } listed ? [new WebhookTrackFile(listed.Path, listed.Quality)] : null,
             IsUpgrade = message.IsUpgrade,
         },
 

@@ -8,7 +8,9 @@
 // Ported from Lidarr (https://github.com/Lidarr/Lidarr), src/NzbDrone.Core/Notifications/Webhook/WebhookTrackFile.cs, GPL-3.0.
 // Adapted for Wondarr: one flat payload record instead of a class per event (Lidarr's `Artist`/`Albums`/
 // `Tracks` collapse to Wondarr's one song), `System.Text.Json` camelCase property names, and Lidarr's
-// PascalCase `eventType` values kept so existing *arr webhook consumers match.
+// PascalCase `eventType` values kept so existing *arr webhook consumers match. A `Download` carries both
+// `trackFile` and Lidarr's `trackFiles` (a list of that one file): `trackFiles` is kept for Lidarr
+// consumers such as autopulse's `lidarr` trigger, `trackFile` for existing Wondarr ones.
 
 using System.Text.Json.Serialization;
 
@@ -58,6 +60,10 @@ internal sealed record WebhookPayload(string EventType, string InstanceName)
     /// <summary>The library file an import created.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WebhookTrackFile? TrackFile { get; init; }
+
+    /// <summary>The same file as <see cref="TrackFile"/> in a one-element list, as Lidarr's <c>Download</c> carries it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WebhookTrackFile>? TrackFiles { get; init; }
 
     /// <summary>Whether the import replaced a file the song already had.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

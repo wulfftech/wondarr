@@ -81,6 +81,7 @@ public class WebhookTests
         release.GetProperty("quality").GetString().Should().Be("FLAC");
         release.GetProperty("size").GetInt64().Should().Be(30_000_000);
         payload.TryGetProperty("trackFile", out _).Should().BeFalse();
+        payload.TryGetProperty("trackFiles", out _).Should().BeFalse();
         payload.TryGetProperty("isUpgrade", out _).Should().BeFalse();
     }
 
@@ -102,6 +103,11 @@ public class WebhookTests
         payload.GetProperty("isUpgrade").GetBoolean().Should().BeFalse();
         payload.GetProperty("trackFile").GetProperty("path").GetString().Should().Be("/music/Oasis/Wonderwall.flac");
         payload.GetProperty("trackFile").GetProperty("quality").GetString().Should().Be("FLAC");
+
+        var trackFiles = payload.GetProperty("trackFiles");
+        trackFiles.GetArrayLength().Should().Be(1);
+        trackFiles[0].GetProperty("path").GetString().Should().Be("/music/Oasis/Wonderwall.flac");
+        trackFiles[0].GetProperty("quality").GetString().Should().Be("FLAC");
         payload.TryGetProperty("release", out _).Should().BeFalse();
     }
 
@@ -122,6 +128,7 @@ public class WebhookTests
 
         payload.GetProperty("eventType").GetString().Should().Be("Download");
         payload.GetProperty("isUpgrade").GetBoolean().Should().BeTrue();
+        payload.GetProperty("trackFiles")[0].GetProperty("path").GetString().Should().Be("/music/Oasis/Wonderwall.flac");
     }
 
     [Fact]
@@ -139,6 +146,8 @@ public class WebhookTests
 
         payload.GetProperty("eventType").GetString().Should().Be("DownloadFailure");
         payload.GetProperty("message").GetString().Should().Be("the peer went offline");
+        payload.TryGetProperty("trackFile", out _).Should().BeFalse();
+        payload.TryGetProperty("trackFiles", out _).Should().BeFalse();
         payload.GetProperty("song").GetProperty("title").GetString().Should().Be("Wonderwall");
     }
 
