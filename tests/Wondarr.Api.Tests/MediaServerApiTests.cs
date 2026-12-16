@@ -12,7 +12,7 @@ using Xunit;
 namespace Wondarr.Api.Tests;
 
 /// <summary>
-/// The Jellyfin and Navidrome settings endpoints. Both servers are NSubstitute fakes, so no test reaches
+/// The Jellyfin, Navidrome and autopulse settings endpoints. The servers are NSubstitute fakes, so no test reaches
 /// a real server, and every response body is kept so the tests can prove no key or password ever leaves.
 /// </summary>
 public sealed class MediaServerApiTests
@@ -20,6 +20,7 @@ public sealed class MediaServerApiTests
     private const string Endpoint = "/api/v1/mediaserver";
     private const string Key = "jellyfin-key-2f8c1d47e6a94b03";
     private const string Password = "navidrome-pass-8b1e5a92c7f34d60";
+    private const string AutopulsePassword = "autopulse-pass-3c9d71e0b5a84f26";
     private const string Mask = "********";
 
     [Fact]
@@ -319,6 +320,157 @@ public sealed class MediaServerApiTests
     }
 
     [Fact]
+    public async Task A_new_install_has_no_autopulse_connection()
+    {
+        using var factory = AutopulseFactory(Substitute.For<IAutopulseClient>());
+        using var api = new Session(factory);
+
+        var (_, body) = await api.GetAsync(Endpoint);
+
+        var autopulse = (JsonObject)((JsonObject)body!)["autopulse"]!;
+        autopulse["configured"]!.GetValue<bool>().Should().BeFalse();
+        autopulse["password"].Should().BeNull();
+        autopulse["paths"]!.AsArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Autopulse_round_trips_with_a_masked_password_and_is_deleted_on_its_own()
+    {
+        using var factory = AutopulseFactory(Substitute.For<IAutopulseClient>());
+        using var api = new Session(factory);
+        var libraryId = await api.FirstLibraryIdAsync();
+
+        var (saved, savedBody) = await api.PutAsync(
+            $"{Endpoint}/autopulse",
+            new
+            {
+                url = "http://AutoPulse:2875/",
+                username = "admin",
+                password = AutopulsePassword,
+                trigger = "wondarr",
+                paths = new[] { new { libraryId, path = "/media/music" } },
+            });
+
+        saved.Should().Be(HttpStatusCode.OK);
+        var autopulse = (JsonObject)savedBody!;
+        autopulse["configured"]!.GetValue<bool>().Should().BeTrue();
+        autopulse["url"]!.GetValue<string>().Should().Be("http://autopulse:2875");
+        autopulse["username"]!.GetValue<string>().Should().Be("admin");
+        autopulse["password"]!.GetValue<string>().Should().Be(Mask);
+        autopulse["trigger"]!.GetValue<string>().Should().Be("wondarr");
+        autopulse["paths"]![0]!["path"]!.GetValue<string>().Should().Be("/media/music");
+
+        var (_, readBody) = await api.GetAsync(Endpoint);
+        ((JsonObject)readBody!)["autopulse"]!.ToJsonString().Should().Be(autopulse.ToJsonString());
+
+        var (kept, _) = await api.PutAsync(
+            $"{Endpoint}/autopulse",
+            new { url = "http://autopulse:2875", username = "admin", password = Mask, trigger = "wondarr" });
+        kept.Should().Be(HttpStatusCode.OK);
+
+        var context = await factory.Services.CreateScope().ServiceProvider
+            .GetRequiredService<IMediaServerConnectionService>()
+            .GetAutopulseContextAsync(CancellationToken.None);
+        context!.Connection.Password.Should().Be(AutopulsePassword);
+
+        (await api.DeleteAsync($"{Endpoint}/autopulse")).Status.Should().Be(HttpStatusCode.NoContent);
+        (await api.DeleteAsync($"{Endpoint}/autopulse")).Status.Should().Be(HttpStatusCode.NoContent);
+
+        var (_, afterBody) = await api.GetAsync(Endpoint);
+        ((JsonObject)afterBody!)["autopulse"]!["configured"]!.GetValue<bool>().Should().BeFalse();
+
+        api.AssertNoSecret(AutopulsePassword);
+    }
+
+    [Fact]
+    public async Task A_bad_autopulse_field_is_a_validation_problem_on_that_field()
+    {
+        using var factory = AutopulseFactory(Substitute.For<IAutopulseClient>());
+        using var api = new Session(factory);
+
+        var (badUrl, urlBody) = await api.PutAsync($"{Endpoint}/autopulse", new { url = "ftp://ap", username = "admin", password = AutopulsePassword });
+        var (badTrigger, triggerBody) = await api.PutAsync(
+            $"{Endpoint}/autopulse",
+            new { url = "http://ap:2875", username = "admin", password = AutopulsePassword, trigger = "has space" });
+        var (badTest, testBody) = await api.PostAsync(
+            $"{Endpoint}/autopulse/test",
+            new { url = "http://ap:2875", username = "admin", password = AutopulsePassword, trigger = "a/b" });
+        var (noMaskStored, maskBody) = await api.PutAsync(
+            $"{Endpoint}/autopulse",
+            new { url = "http://ap:2875", username = "admin", password = Mask });
+
+        badUrl.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)urlBody!)["errors"]!["url"].Should().NotBeNull();
+        badTrigger.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)triggerBody!)["errors"]!["trigger"].Should().NotBeNull();
+        badTest.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)testBody!)["errors"]!["trigger"].Should().NotBeNull();
+        noMaskStored.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)maskBody!)["errors"]!["password"].Should().NotBeNull();
+        api.AssertNoSecret(AutopulsePassword);
+    }
+
+    [Fact]
+    public async Task The_autopulse_mask_for_another_address_must_be_entered_again_on_a_save_and_on_a_test()
+    {
+        using var factory = AutopulseFactory(Substitute.For<IAutopulseClient>());
+        using var api = new Session(factory);
+
+        await api.PutAsync($"{Endpoint}/autopulse", new { url = "http://ap:2875", username = "admin", password = AutopulsePassword });
+
+        var (save, saveBody) = await api.PutAsync($"{Endpoint}/autopulse", new { url = "http://elsewhere:2875", username = "admin", password = Mask });
+        var (test, testBody) = await api.PostAsync($"{Endpoint}/autopulse/test", new { url = "http://elsewhere:2875", username = "admin", password = Mask });
+
+        save.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)saveBody!)["errors"]!["password"].Should().NotBeNull();
+        test.Should().Be(HttpStatusCode.BadRequest);
+        ((JsonObject)testBody!)["errors"]!["password"].Should().NotBeNull();
+        api.AssertNoSecret(AutopulsePassword);
+    }
+
+    [Fact]
+    public async Task Testing_autopulse_is_ok_or_a_result_with_HTTP_200_and_never_a_scan()
+    {
+        var client = Substitute.For<IAutopulseClient>();
+        client.CheckAsync(Arg.Any<AutopulseConnection>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Task.CompletedTask,
+                Task.FromException(new MediaServerException("autopulse has no trigger named wondarr")),
+                Task.FromException(new MediaServerUnauthorizedException("refused")));
+
+        using var factory = AutopulseFactory(client);
+        using var api = new Session(factory);
+        var body = new { url = "http://ap:2875", username = "admin", password = AutopulsePassword, trigger = "wondarr" };
+
+        var (okStatus, ok) = await api.PostAsync($"{Endpoint}/autopulse/test", body);
+        var (missingStatus, missing) = await api.PostAsync($"{Endpoint}/autopulse/test", body);
+        var (refusedStatus, refused) = await api.PostAsync($"{Endpoint}/autopulse/test", body);
+
+        okStatus.Should().Be(HttpStatusCode.OK);
+        ((JsonObject)ok!)["ok"]!.GetValue<bool>().Should().BeTrue();
+        ((JsonObject)ok)["unmatchedLibraries"]!.AsArray().Should().BeEmpty();
+        missingStatus.Should().Be(HttpStatusCode.OK);
+        ((JsonObject)missing!)["ok"]!.GetValue<bool>().Should().BeFalse();
+        ((JsonObject)missing)["error"]!.GetValue<string>().Should().Be("autopulse has no trigger named wondarr");
+        refusedStatus.Should().Be(HttpStatusCode.OK);
+        ((JsonObject)refused!)["error"]!.GetValue<string>().Should().Be("autopulse refused the username or password");
+
+        await client.DidNotReceiveWithAnyArgs().NotifyUpdatedAsync(default!, default!, default);
+        api.AssertNoSecret(AutopulsePassword);
+    }
+
+    [Fact]
+    public async Task The_autopulse_endpoints_need_the_API_key()
+    {
+        using var factory = AutopulseFactory(Substitute.For<IAutopulseClient>());
+        using var api = new Session(factory, authenticated: false);
+
+        (await api.PutAsync($"{Endpoint}/autopulse", new { url = "http://ap:2875" })).Status.Should().Be(HttpStatusCode.Unauthorized);
+        (await api.DeleteAsync($"{Endpoint}/autopulse")).Status.Should().Be(HttpStatusCode.Unauthorized);
+        (await api.PostAsync($"{Endpoint}/autopulse/test", new { url = "http://ap:2875" })).Status.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task The_endpoints_need_the_API_key()
     {
         using var factory = Factory(Substitute.For<IJellyfinClient>(), Substitute.For<INavidromeClient>());
@@ -336,6 +488,13 @@ public sealed class MediaServerApiTests
             services.RemoveAll<INavidromeClient>();
             services.AddSingleton(jellyfin);
             services.AddSingleton(navidrome);
+        });
+
+    private static WondarrAppFactory AutopulseFactory(IAutopulseClient autopulse) =>
+        new(configureServices: services =>
+        {
+            services.RemoveAll<IAutopulseClient>();
+            services.AddSingleton(autopulse);
         });
 
     private sealed class Session : IDisposable
