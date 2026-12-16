@@ -208,7 +208,10 @@ describe('AutopulseSettingsPage', () => {
     install({
       save: () =>
         jsonResponse(
-          { title: 'One or more validation errors occurred.', errors: { trigger: ['Use letters, digits, - and _ only'] } },
+          {
+            title: 'One or more validation errors occurred.',
+            errors: { trigger: ['Use letters, digits, - and _ only'] },
+          },
           400,
         ),
     });
