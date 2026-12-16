@@ -232,7 +232,7 @@ describe('AutopulseSettingsPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Test' }));
 
-    expect(await screen.findByText('autopulse')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('autopulse');
     expect(await bodyOf('POST', '/api/v1/mediaserver/autopulse/test')).toMatchObject({
       url: 'http://autopulse:2875',
       trigger: 'wondarr',
