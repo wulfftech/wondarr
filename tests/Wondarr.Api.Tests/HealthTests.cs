@@ -84,9 +84,9 @@ public sealed class HealthTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await ReadEntriesAsync(response)).Should().HaveCount(
-            22,
+            23,
             "database, compaction, config folder, log folder, log writing, slskd, its download folder, sharing, the media "
-            + "tools, the Plex, Jellyfin and Navidrome partial scans, yt-dlp, the AcoustID key, the recycle bin, the protected paths, missing "
+            + "tools, the Plex, Jellyfin, Navidrome and autopulse partial scans, yt-dlp, the AcoustID key, the recycle bin, the protected paths, missing "
             + "reference files, the library folders, the music video folder, the music video files, and the import-list read and "
             + "reference-scan checks");
     }
