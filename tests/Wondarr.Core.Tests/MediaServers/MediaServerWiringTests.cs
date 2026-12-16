@@ -233,7 +233,7 @@ public class MediaServerHealthCheckTests
         var result = await new MediaServerHealthCheck(MediaServerKind.Autopulse, _updater, _connection).CheckAsync(CancellationToken.None);
 
         result.Type.Should().Be(HealthCheckResult.Warning);
-        result.Message.Should().Be("Autopulse scan request failed: autopulse has no trigger named wondarr");
+        result.Message.Should().Be("autopulse scan request failed: autopulse has no trigger named wondarr");
         result.Message.Should().NotContain("ap-pass-0123456789");
     }
 

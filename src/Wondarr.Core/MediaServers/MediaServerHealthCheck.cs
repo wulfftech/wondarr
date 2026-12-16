@@ -35,6 +35,9 @@ public sealed class MediaServerHealthCheck : IHealthCheck
     /// <inheritdoc />
     public string Name => $"{_server}HealthCheck";
 
+    /// <summary>The server's name as its own project writes it.</summary>
+    private string Display => _server == MediaServerKind.Autopulse ? "autopulse" : _server.ToString();
+
     /// <inheritdoc />
     public async Task<HealthReport> CheckAsync(CancellationToken cancellationToken)
     {
@@ -42,7 +45,7 @@ public sealed class MediaServerHealthCheck : IHealthCheck
         // is the normal state of a new install.
         if (_updater.GetLastError(_server) is not { } error)
         {
-            return new HealthReport(Name, HealthCheckResult.Ok, $"{_server} scan requests are up to date", WikiUrl: null);
+            return new HealthReport(Name, HealthCheckResult.Ok, $"{Display} scan requests are up to date", WikiUrl: null);
         }
 
         var connected = _server switch
@@ -54,14 +57,14 @@ public sealed class MediaServerHealthCheck : IHealthCheck
 
         if (!connected)
         {
-            return new HealthReport(Name, HealthCheckResult.Ok, $"No {_server} server is connected", WikiUrl: null);
+            return new HealthReport(Name, HealthCheckResult.Ok, $"No {Display} server is connected", WikiUrl: null);
         }
 
         // The message comes from a MediaServerException, which never carries a secret.
         return new HealthReport(
             Name,
             HealthCheckResult.Warning,
-            $"{_server} scan request failed: {error}",
+            $"{Display} scan request failed: {error}",
             WikiUrl: null);
     }
 }
