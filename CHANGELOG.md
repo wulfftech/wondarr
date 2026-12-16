@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies updated: Mantine 9.9.1, TanStack Query 5.108.7, MailKit 5.1.0, Quartz 4.10.0, Scalar 3.5.0 and Serilog.Sinks.File 8.0.0.
+
 ## [0.1.22] — 2026-12-15
 
 Jellyfin and Navidrome scans, a Deezer preview check for songs AcoustID does not know, Soulseek uploads on Activity, and a fix for FLAC imports failing on the track total. Update by pulling `:0.1` (or `:0.1.22`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
