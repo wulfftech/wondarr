@@ -63,7 +63,7 @@ public sealed class AutopulseConnectionTests : IDisposable
             new AutopulseInput("http://ap:2875", string.Empty, Password, null, null),
             CancellationToken.None);
 
-        saved.Should().Be(new AutopulseState(true, "http://ap:2875", string.Empty, null, "wondarr", []));
+        saved.Should().BeEquivalentTo(new AutopulseState(true, "http://ap:2875", string.Empty, null, "wondarr", []));
         (await _harness.ReadRawSettingsAsync()).Should().NotContain(Password);
 
         var context = await _harness.CreateService().GetAutopulseContextAsync(CancellationToken.None);
