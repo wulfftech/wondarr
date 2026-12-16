@@ -17,7 +17,7 @@ public interface ILibraryScanNotifier
 
 /// <summary>
 /// The <see cref="ILibraryScanNotifier"/> the application hands out: it passes a request to Plex and to
-/// the Jellyfin and Navidrome updater, and one of them throwing never stops the other.
+/// the Jellyfin, Navidrome and autopulse updater, and one of them throwing never stops the other.
 /// </summary>
 public sealed partial class LibraryScanNotifier : ILibraryScanNotifier
 {
@@ -27,7 +27,7 @@ public sealed partial class LibraryScanNotifier : ILibraryScanNotifier
 
     /// <summary>Initialises a new instance of the <see cref="LibraryScanNotifier"/> class.</summary>
     /// <param name="plex">The Plex updater.</param>
-    /// <param name="mediaServers">The Jellyfin and Navidrome updater.</param>
+    /// <param name="mediaServers">The Jellyfin, Navidrome and autopulse updater.</param>
     /// <param name="logger">The log sink.</param>
     public LibraryScanNotifier(
         IPlexLibraryUpdater plex,
@@ -47,7 +47,7 @@ public sealed partial class LibraryScanNotifier : ILibraryScanNotifier
     public void RequestFolder(long libraryId, string localFolder)
     {
         Forward("Plex", _plex, libraryId, localFolder);
-        Forward("Jellyfin and Navidrome", _mediaServers, libraryId, localFolder);
+        Forward("Jellyfin, Navidrome and autopulse", _mediaServers, libraryId, localFolder);
     }
 
     private void Forward(string target, ILibraryScanNotifier notifier, long libraryId, string localFolder)

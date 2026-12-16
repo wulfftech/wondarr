@@ -45,9 +45,12 @@ public sealed class MediaServerHealthCheck : IHealthCheck
             return new HealthReport(Name, HealthCheckResult.Ok, $"{_server} scan requests are up to date", WikiUrl: null);
         }
 
-        var connected = _server == MediaServerKind.Jellyfin
-            ? await _connection.GetJellyfinContextAsync(cancellationToken).ConfigureAwait(false) is not null
-            : await _connection.GetNavidromeContextAsync(cancellationToken).ConfigureAwait(false) is not null;
+        var connected = _server switch
+        {
+            MediaServerKind.Jellyfin => await _connection.GetJellyfinContextAsync(cancellationToken).ConfigureAwait(false) is not null,
+            MediaServerKind.Autopulse => await _connection.GetAutopulseContextAsync(cancellationToken).ConfigureAwait(false) is not null,
+            _ => await _connection.GetNavidromeContextAsync(cancellationToken).ConfigureAwait(false) is not null,
+        };
 
         if (!connected)
         {

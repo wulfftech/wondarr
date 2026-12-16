@@ -8,6 +8,9 @@ public enum MediaServerKind
 
     /// <summary>A Navidrome server.</summary>
     Navidrome,
+
+    /// <summary>An autopulse instance, which scans Jellyfin, Plex and the rest on its own host.</summary>
+    Autopulse,
 }
 
 /// <summary>

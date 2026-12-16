@@ -55,10 +55,45 @@ public sealed record NavidromeResource(bool Configured, string? Url, string? Use
     }
 }
 
-/// <summary>Both media server connections.</summary>
+/// <summary>The autopulse connection as the Settings UI reads it. The password is the mask, never the password.</summary>
+/// <param name="Configured">Whether a connection is stored.</param>
+/// <param name="Url">The autopulse URL.</param>
+/// <param name="Username">The user name, blank when authentication is off.</param>
+/// <param name="Password">The mask when a password is stored, otherwise <see langword="null"/>.</param>
+/// <param name="Trigger">The name of the <c>manual</c> trigger.</param>
+/// <param name="Paths">The library roots as autopulse should be told them.</param>
+public sealed record AutopulseResource(
+    bool Configured,
+    string? Url,
+    string? Username,
+    string? Password,
+    string? Trigger,
+    List<LibraryPathResource> Paths)
+{
+    /// <summary>Maps the service's state onto the resource.</summary>
+    /// <param name="state">The state the service reports.</param>
+    public static AutopulseResource From(AutopulseState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        return new AutopulseResource(
+            state.Configured,
+            state.Url,
+            state.Username,
+            state.Password,
+            state.Trigger,
+            [.. state.Paths.Select(LibraryPathResource.From)]);
+    }
+}
+
+/// <summary>The media server connections.</summary>
 /// <param name="Jellyfin">The Jellyfin connection.</param>
 /// <param name="Navidrome">The Navidrome connection.</param>
-public sealed record MediaServerStateResource(JellyfinResource Jellyfin, NavidromeResource Navidrome);
+/// <param name="Autopulse">The autopulse connection.</param>
+public sealed record MediaServerStateResource(
+    JellyfinResource Jellyfin,
+    NavidromeResource Navidrome,
+    AutopulseResource Autopulse);
 
 /// <summary>What a save or a test of the Jellyfin connection carries. The key may be the mask.</summary>
 /// <param name="Url">The server URL.</param>
@@ -83,6 +118,30 @@ public sealed record NavidromeUpdateResource(string? Url, string? Username, stri
 {
     /// <summary>Maps the request onto the core input.</summary>
     public NavidromeInput ToInput() => new(Url, Username, Password);
+}
+
+/// <summary>What a save or a test of the autopulse connection carries. The password may be the mask.</summary>
+/// <param name="Url">The autopulse URL.</param>
+/// <param name="Username">The user name, or blank when authentication is off.</param>
+/// <param name="Password">The password, or the mask to keep the stored one.</param>
+/// <param name="Trigger">The <c>manual</c> trigger's name, or blank for the default.</param>
+/// <param name="Paths">The library roots as autopulse should be told them.</param>
+public sealed record AutopulseUpdateResource(
+    string? Url,
+    string? Username,
+    string? Password,
+    string? Trigger,
+    List<LibraryPathResource>? Paths)
+{
+    /// <summary>Maps the request onto the core input.</summary>
+    public AutopulseInput ToInput() => new(
+        Url,
+        Username,
+        Password,
+        Trigger,
+        Paths?.Where(path => path is not null)
+            .Select(path => new LibraryPathMapping(path.LibraryId, path.Path ?? string.Empty))
+            .ToList());
 }
 
 /// <summary>A Wondarr library no Jellyfin folder contains.</summary>

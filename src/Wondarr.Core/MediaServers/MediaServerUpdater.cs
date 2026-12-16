@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Wondarr.Core.MediaServers;
 
-/// <summary>Tells Jellyfin and Navidrome to scan what Wondarr has just changed.</summary>
+/// <summary>Tells Jellyfin, Navidrome and autopulse to scan what Wondarr has just changed.</summary>
 public interface IMediaServerUpdater : ILibraryScanNotifier
 {
     /// <summary>
@@ -20,7 +20,7 @@ public interface IMediaServerUpdater : ILibraryScanNotifier
 }
 
 /// <summary>
-/// Asks a connected Jellyfin and Navidrome to scan after files landed, were moved or were deleted,
+/// Asks a connected Jellyfin, Navidrome and autopulse to scan after files landed, were moved or were deleted,
 /// the way <see cref="Plex.PlexLibraryUpdater"/> does for Plex.
 /// </summary>
 /// <remarks>
@@ -30,7 +30,8 @@ public interface IMediaServerUpdater : ILibraryScanNotifier
 /// repeats a scan of Navidrome. A failed request is retried after <see cref="RetryDelay"/>, and after
 /// <see cref="MaxAttempts"/> failures in a row the batch is dropped; a refused credential is never
 /// retried. Jellyfin gets one call carrying every folder (the library root past
-/// <see cref="MaxFoldersPerLibrary"/> folders in one library); Navidrome gets a quick scan, held back
+/// <see cref="MaxFoldersPerLibrary"/> folders in one library); autopulse gets one request per folder,
+/// under the same cap, since its trigger takes a single path; Navidrome gets a quick scan, held back
 /// while one is already running because a scan requested then would be lost. Nothing here can fail an
 /// import: the publisher only hands over a file id, and every failure is a log line and a health
 /// warning.
@@ -66,6 +67,7 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
     private readonly ILogger<MediaServerUpdater> _logger;
     private readonly ServerQueue _jellyfin = new(MediaServerKind.Jellyfin);
     private readonly ServerQueue _navidrome = new(MediaServerKind.Navidrome);
+    private readonly ServerQueue _autopulse = new(MediaServerKind.Autopulse);
 
     /// <summary>Initialises a new instance of the <see cref="MediaServerUpdater"/> class.</summary>
     /// <param name="scopes">Creates the scope each scan reads the database and the clients in.</param>
@@ -135,16 +137,24 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
 
     /// <inheritdoc />
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(RunAsync(_jellyfin, stoppingToken), RunAsync(_navidrome, stoppingToken));
+        Task.WhenAll(
+            RunAsync(_jellyfin, stoppingToken),
+            RunAsync(_navidrome, stoppingToken),
+            RunAsync(_autopulse, stoppingToken));
 
-    private ServerQueue QueueOf(MediaServerKind server) =>
-        server == MediaServerKind.Jellyfin ? _jellyfin : _navidrome;
+    private ServerQueue QueueOf(MediaServerKind server) => server switch
+    {
+        MediaServerKind.Jellyfin => _jellyfin,
+        MediaServerKind.Navidrome => _navidrome,
+        _ => _autopulse,
+    };
 
-    /// <summary>Hands one request to both servers' queues: which are connected is read when the scan runs.</summary>
+    /// <summary>Hands one request to every server's queue: which are connected is read when the scan runs.</summary>
     private void Request(long? fileId, (long LibraryId, string Folder)? folder)
     {
         Add(_jellyfin, fileId, folder);
         Add(_navidrome, fileId, folder);
+        Add(_autopulse, fileId, folder);
     }
 
     private void Add(ServerQueue queue, long? fileId, (long LibraryId, string Folder)? folder)
@@ -251,6 +261,11 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
                 await FlushJellyfinAsync(queue, scope.ServiceProvider, fileIds, folders, cancellationToken)
                     .ConfigureAwait(false);
             }
+            else if (queue.Kind == MediaServerKind.Autopulse)
+            {
+                await FlushAutopulseAsync(queue, scope.ServiceProvider, fileIds, folders, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             else
             {
                 await FlushNavidromeAsync(queue, scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
@@ -312,7 +327,7 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
         }
 
         var database = services.GetRequiredService<WondarrDbContext>();
-        var paths = await ResolveJellyfinPathsAsync(database, context, fileIds, folders, cancellationToken)
+        var paths = await ResolvePathsAsync(database, context.Paths, "Jellyfin", fileIds, folders, cancellationToken)
             .ConfigureAwait(false);
 
         if (paths.Count > 0)
@@ -321,6 +336,50 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
 
             await client.NotifyUpdatedAsync(context.Server, context.ApiKey, paths, cancellationToken)
                 .ConfigureAwait(false);
+
+            LogRequested(_logger, queue.Kind, paths.Count);
+        }
+
+        Succeeded(queue);
+    }
+
+    private async Task FlushAutopulseAsync(
+        ServerQueue queue,
+        IServiceProvider services,
+        List<long> fileIds,
+        List<(long LibraryId, string Folder)> folders,
+        CancellationToken cancellationToken)
+    {
+        if (fileIds.Count == 0 && folders.Count == 0)
+        {
+            return;
+        }
+
+        var connection = services.GetRequiredService<IMediaServerConnectionService>();
+        var context = await connection.GetAutopulseContextAsync(cancellationToken).ConfigureAwait(false);
+
+        if (context is null)
+        {
+            LogNoServer(_logger, queue.Kind);
+            Forget(queue);
+
+            return;
+        }
+
+        var database = services.GetRequiredService<WondarrDbContext>();
+        var paths = await ResolvePathsAsync(database, context.Paths, "autopulse", fileIds, folders, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (paths.Count > 0)
+        {
+            var client = services.GetRequiredService<IAutopulseClient>();
+
+            // One request per folder: the manual trigger takes a single path. A failure part-way retries
+            // the whole batch, and autopulse queues a path it already holds only once.
+            foreach (var path in paths)
+            {
+                await client.NotifyUpdatedAsync(context.Connection, path, cancellationToken).ConfigureAwait(false);
+            }
 
             LogRequested(_logger, queue.Kind, paths.Count);
         }
@@ -369,13 +428,14 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
     }
 
     /// <summary>
-    /// Maps the folders to scan onto Jellyfin's paths: a song file that is gone is dropped, as is a
+    /// Maps the folders to scan onto a server's paths: a song file that is gone is dropped, as is a
     /// library that no longer exists; the folders of one library collapse to its root when there are
     /// too many of them for a single call to stay specific.
     /// </summary>
-    private async Task<IReadOnlyList<string>> ResolveJellyfinPathsAsync(
+    private async Task<IReadOnlyList<string>> ResolvePathsAsync(
         WondarrDbContext database,
-        JellyfinContext context,
+        IReadOnlyDictionary<long, string> roots,
+        string server,
         List<long> fileIds,
         List<(long LibraryId, string Folder)> folders,
         CancellationToken cancellationToken)
@@ -419,19 +479,19 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
 
         foreach (var library in libraries)
         {
-            var root = context.Paths.GetValueOrDefault(library.Id);
+            var root = roots.GetValueOrDefault(library.Id);
             var pending = byLibrary[library.Id];
 
             if (pending.Count > MaxFoldersPerLibrary)
             {
-                LogTooManyFolders(_logger, library.Name, pending.Count);
+                LogTooManyFolders(_logger, server, library.Name, pending.Count);
                 paths.Add(ServerPathMapper.ToServerPath(library.RootPath, root, library.RootPath));
 
                 continue;
             }
 
-            // Deleted folders are sent as they are: a path that no longer exists climbs to its
-            // nearest existing parent in Jellyfin.
+            // Deleted folders are sent as they are: Jellyfin climbs a path that no longer exists to its
+            // nearest existing parent, and autopulse hands the path on to the servers it scans.
             paths.AddRange(pending
                 .OrderBy(folder => folder, StringComparer.Ordinal)
                 .Select(folder => ServerPathMapper.ToServerPath(library.RootPath, root, folder)));
@@ -643,8 +703,8 @@ public sealed partial class MediaServerUpdater : BackgroundService, IHandle<Song
     [LoggerMessage(Level = LogLevel.Debug, Message = "No {Server} server is connected; nothing to scan")]
     private static partial void LogNoServer(ILogger logger, MediaServerKind server);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "{Count} folders changed in {Library}; sending its root to Jellyfin instead")]
-    private static partial void LogTooManyFolders(ILogger logger, string library, int count);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Count} folders changed in {Library}; sending its root to {Server} instead")]
+    private static partial void LogTooManyFolders(ILogger logger, string server, string library, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A scan request to {Server} failed unexpectedly")]
     private static partial void LogUnexpected(ILogger logger, MediaServerKind server, Exception exception);
