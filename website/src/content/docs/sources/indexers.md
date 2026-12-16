@@ -62,7 +62,8 @@ An indexer that does not answer within 20 seconds, cannot be reached, or answers
 
 - **URL**: Prowlarr's address, for example `http://prowlarr:9696`.
 - **API key**: from Prowlarr's **Settings → General**.
-- **Indexer ids**: comma-separated Prowlarr indexer IDs to ask, searched exactly as given. Empty asks every enabled indexer that fits the row, as described above.
+- **Indexer ids**: comma-separated Prowlarr indexer IDs to ask, searched exactly as given. Empty ids and empty tags ask every enabled indexer that fits the row, as described above.
+- **Tags**: comma-separated Prowlarr tag names. The row asks only the indexers that carry at least one of them, the rule Prowlarr uses to sync indexers to Sonarr and Radarr; an untagged indexer is never asked. A name Prowlarr does not have is skipped and logged, and when no indexer is left the row searches nothing. If Prowlarr's indexer or tag list cannot be read, the row's search fails instead of asking every indexer. Indexer ids and tags cannot both be set.
 - **Categories**: as above.
 - **Minimum seeders**: releases with fewer seeders are skipped, as for Torznab. Default 1. Usenet results are not filtered.
 
