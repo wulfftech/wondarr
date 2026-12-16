@@ -4,6 +4,11 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **autopulse as a scan target.** Connect it under Settings → autopulse, and Wondarr sends it every folder it changes through autopulse's `manual` trigger, so autopulse can scan Jellyfin, Plex and the rest on another host. ([#125](https://github.com/wulfftech/wondarr/issues/125))
+- **The `Download` webhook carries Lidarr's `trackFiles`**, a list holding the imported file, beside `trackFile`, so autopulse's `lidarr` trigger and other Lidarr consumers read it. ([#125](https://github.com/wulfftech/wondarr/issues/125))
+
 ### Changed
 
 - Dependencies updated: Mantine 9.9.1, TanStack Query 5.108.7, MailKit 5.1.0, Quartz 4.10.0, Scalar 3.5.0 and Serilog.Sinks.File 8.0.0.

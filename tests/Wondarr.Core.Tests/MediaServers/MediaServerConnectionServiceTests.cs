@@ -25,6 +25,8 @@ public sealed class MediaServerConnectionServiceTests : IDisposable
             new JellyfinState(false, null, null, []));
         (await service.GetNavidromeAsync(CancellationToken.None)).Should().Be(
             new NavidromeState(false, null, null, null));
+        (await service.GetAutopulseAsync(CancellationToken.None)).Should().Be(
+            new AutopulseState(false, null, null, null, null, []));
         (await service.GetJellyfinContextAsync(CancellationToken.None)).Should().BeNull();
         (await service.GetNavidromeContextAsync(CancellationToken.None)).Should().BeNull();
     }
@@ -246,6 +248,7 @@ public sealed class MediaServerConnectionServiceTests : IDisposable
             _harness.Database.CreateContext(_harness.Time),
             _harness.Jellyfin,
             _harness.Navidrome,
+            _harness.Autopulse,
             restarted,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<MediaServerConnectionService>.Instance);
 
