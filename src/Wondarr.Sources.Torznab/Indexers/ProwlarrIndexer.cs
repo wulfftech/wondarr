@@ -14,8 +14,9 @@ namespace Wondarr.Sources.Torznab.Indexers;
 /// <param name="ApiKey">Prowlarr's API key; a secret, sent only in the <c>X-Api-Key</c> header.</param>
 /// <param name="IndexerIds">The Prowlarr indexers to ask, as given; empty asks every enabled indexer of the row's protocol that fits its categories.</param>
 /// <param name="Categories">The newznab categories to search.</param>
+/// <param name="Tags">The Prowlarr tag labels to ask the indexers of, lowercase and without duplicates; empty when the row does not choose by tag.</param>
 /// <param name="MinimumSeeders">Torrents with fewer seeders are skipped, as a Torznab row does; usenet results are not filtered.</param>
-public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<int> IndexerIds, IReadOnlyList<int> Categories, int MinimumSeeders = IndexerEndpoint.DefaultMinimumSeeders)
+public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<int> IndexerIds, IReadOnlyList<int> Categories, IReadOnlyList<string> Tags, int MinimumSeeders = IndexerEndpoint.DefaultMinimumSeeders)
 {
     /// <summary>Reads a row's (or a draft's) settings.</summary>
     /// <param name="settings">The settings JSON.</param>
@@ -24,6 +25,7 @@ public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<i
         Text(settings, "apiKey").Trim(),
         Numbers(Text(settings, "indexerIds")),
         Numbers(Text(settings, "categories")) is { Count: > 0 } categories ? categories : [3000],
+        Labels(Text(settings, "tags")),
         int.TryParse(Text(settings, "minimumSeeders"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var minimum) ? minimum : IndexerEndpoint.DefaultMinimumSeeders);
 
     private static string Text(JsonElement settings, string name) =>
@@ -35,6 +37,11 @@ public sealed record ProwlarrSettings(string Url, string ApiKey, IReadOnlyList<i
                 _ => string.Empty,
             }
             : string.Empty;
+
+    private static List<string> Labels(string text) =>
+        [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(label => label.ToLowerInvariant())
+            .Distinct()];
 
     private static List<int> Numbers(string text) =>
         [.. text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -74,7 +81,8 @@ public sealed class ProwlarrIndexerType : IIndexerType
     [
         new("url", "URL", "text", Required: true, HelpText: "Prowlarr's address, for example http://prowlarr:9696", Target: true),
         new("apiKey", "API key", "password", Required: true, Secret: true, HelpText: "Prowlarr's API key (Settings → General)."),
-        new("indexerIds", "Indexer ids", "text", Required: false, HelpText: "The Prowlarr indexers to ask, comma-separated, exactly as given; empty asks every enabled indexer of the row's protocol that has one of the row's categories."),
+        new("indexerIds", "Indexer ids", "text", Required: false, HelpText: "The Prowlarr indexers to ask, comma-separated, exactly as given; empty ids and empty tags ask every enabled indexer of the row's protocol that has one of the row's categories."),
+        new("tags", "Tags", "text", Required: false, HelpText: "Prowlarr tags, comma-separated"),
         new("categories", "Categories", "text", Required: false, HelpText: "The newznab category ids to search, comma-separated; 3000 is music."),
         new("minimumSeeders", "Minimum seeders", "number", Required: false, HelpText: "Releases with fewer seeders than this are skipped."),
     ];
@@ -94,6 +102,15 @@ public sealed class ProwlarrIndexerType : IIndexerType
         {
             messages.Add("An API key is required.");
         }
+
+        if (parsed.IndexerIds.Count > 0 && parsed.Tags.Count > 0)
+        {
+            messages.Add("Set indexer ids or tags, not both.");
+        }
+
+        messages.AddRange(parsed.Tags
+            .Where(label => !label.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+            .Select(label => $"Tag \"{label}\" is not a Prowlarr tag name."));
 
         return messages;
     }
@@ -115,17 +132,47 @@ public sealed class ProwlarrIndexerType : IIndexerType
             request.Headers.Add("X-Api-Key", parsed.ApiKey);
             using var response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, cancellationToken).ConfigureAwait(false);
 
-            return response.StatusCode switch
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
-                System.Net.HttpStatusCode.Unauthorized => new ProviderTestResult(false, "Prowlarr refused the API key."),
-                _ when response.IsSuccessStatusCode => new ProviderTestResult(true, null),
-                _ => new ProviderTestResult(false, $"Prowlarr answered {(int)response.StatusCode}."),
-            };
+                return new ProviderTestResult(false, "Prowlarr refused the API key.");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new ProviderTestResult(false, $"Prowlarr answered {(int)response.StatusCode}.");
+            }
+
+            return parsed.Tags.Count == 0 ? new ProviderTestResult(true, null) : await TestTagsAsync(parsed, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
             return new ProviderTestResult(false, "Prowlarr could not be reached.");
         }
+    }
+
+    private async Task<ProviderTestResult> TestTagsAsync(ProwlarrSettings settings, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{settings.Url}/api/v1/tag"));
+        request.Headers.Add("X-Api-Key", settings.ApiKey);
+        using var response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return new ProviderTestResult(false, $"Prowlarr answered {(int)response.StatusCode}.");
+        }
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+        if (ProwlarrUpstreams.ParseTags(body) is not { } tags)
+        {
+            return new ProviderTestResult(false, "Prowlarr's tag list could not be read.");
+        }
+
+        var unknown = settings.Tags.Where(label => !tags.Any(tag => tag.Label == label)).ToList();
+
+        return unknown.Count == 0
+            ? new ProviderTestResult(true, null)
+            : new ProviderTestResult(false, "Prowlarr has no tag: " + string.Join(", ", unknown));
     }
 }
 
@@ -175,6 +222,12 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
         var list = await ReadListAsync(indexer, settings, cancellationToken).ConfigureAwait(false);
 
+        if (list is null && settings.Tags.Count > 0)
+        {
+            // The all-at-once request would ask untagged indexers too, so a tagged row fails instead.
+            throw new IndexerException("Prowlarr's indexer list could not be read.");
+        }
+
         if (list is null)
         {
             // The list cannot be read: one request for every indexer (or the row's own ids), as before.
@@ -183,7 +236,23 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
         List<(int Id, string Name)> targets;
 
-        if (settings.IndexerIds.Count > 0)
+        if (settings.Tags.Count > 0)
+        {
+            var tags = await ReadTagsAsync(indexer, settings, cancellationToken).ConfigureAwait(false)
+                ?? throw new IndexerException("Prowlarr's tag list could not be read.");
+            var tagIds = tags.Where(tag => settings.Tags.Contains(tag.Label)).Select(tag => tag.Id).ToHashSet();
+
+            targets = [.. ProwlarrUpstreams.Fit(ProwlarrUpstreams.WithTags(list, tagIds), indexer.Protocol, settings.Categories).Select(info => (info.Id, info.Name))];
+
+            if (targets.Count == 0)
+            {
+                // Never broadened: an empty answer is the right one for a tag nobody carries.
+                LogNoTaggedIndexer(_logger, indexer.Name, string.Join(", ", settings.Tags));
+
+                return [];
+            }
+        }
+        else if (settings.IndexerIds.Count > 0)
         {
             // The owner chose these: searched as given, whatever Prowlarr's list says about them.
             targets =
@@ -387,6 +456,64 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
         return null;
     }
 
+    /// <summary>Prowlarr's tag list, from memory when it was read lately; null when it cannot be read.</summary>
+    private async Task<IReadOnlyList<ProwlarrTag>?> ReadTagsAsync(Indexer indexer, ProwlarrSettings settings, CancellationToken cancellationToken)
+    {
+        if (_upstreams.TryGetTags(indexer.Id, settings.Url, out var remembered))
+        {
+            return remembered;
+        }
+
+        string reason;
+
+        try
+        {
+            using var limit = new CancellationTokenSource(_upstreams.RequestLimit, _upstreams.Time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{settings.Url}/api/v1/tag"));
+            request.Headers.Add("X-Api-Key", settings.ApiKey);
+            using var response = await _clients.CreateClient(IndexerHttp.ClientName).SendAsync(request, linked.Token).ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
+
+                if (ProwlarrUpstreams.ParseTags(body) is { } tags)
+                {
+                    _upstreams.StoreTags(indexer.Id, settings.Url, tags);
+
+                    var unknown = settings.Tags.Where(label => !tags.Any(tag => tag.Label == label)).ToList();
+
+                    if (unknown.Count > 0)
+                    {
+                        LogUnknownTags(_logger, indexer.Name, string.Join(", ", unknown));
+                    }
+
+                    return tags;
+                }
+
+                reason = "answered with something that is not a tag list";
+            }
+            else
+            {
+                reason = $"answered {(int)response.StatusCode}";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            reason = "could not be reached";
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            reason = TimedOut();
+        }
+
+        _upstreams.StoreTags(indexer.Id, settings.Url, null);
+        LogTagsUnreadable(_logger, indexer.Name, reason);
+
+        return null;
+    }
+
     private async Task<UpstreamResult> SearchUpstreamAsync(
         Indexer indexer,
         ReleaseQuery query,
@@ -563,6 +690,15 @@ public sealed partial class ProwlarrSearchClient : IIndexerClient
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Prowlarr ({Row}) → {Upstream} is cooling down after a failure; skipped")]
     private static partial void LogSkipped(ILogger logger, string row, string upstream);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Prowlarr ({Row}) has no tag named {Labels}; the tags it has are used")]
+    private static partial void LogUnknownTags(ILogger logger, string row, string labels);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Prowlarr ({Row}) has no enabled indexer of this row's protocol and categories with the tags {Labels}; nothing was searched")]
+    private static partial void LogNoTaggedIndexer(ILogger logger, string row, string labels);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Prowlarr ({Row}) {Reason} when asked for its tag list; this row's search fails until it can be read")]
+    private static partial void LogTagsUnreadable(ILogger logger, string row, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Prowlarr ({Row}) {Reason} when asked for its indexer list; searching all its indexers in one request instead")]
     private static partial void LogListUnreadable(ILogger logger, string row, string reason);
