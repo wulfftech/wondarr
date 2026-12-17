@@ -4,6 +4,12 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.24] — 2026-12-17
+
+The bundled slskd recovers from a Soulseek login that stays lost, and health reports it. Update by pulling `:0.1` (or `:0.1.24`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.23:** no database migration and nothing to change.
+
 ### Fixed
 
 - The bundled slskd is reconnected after 2 minutes logged out of Soulseek and restarted after 5, with longer waits between repeated restarts, and health warns after 2 minutes and errors after 15 instead of staying OK. ([#126](https://github.com/wulfftech/wondarr/issues/126))
