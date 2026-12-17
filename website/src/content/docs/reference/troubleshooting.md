@@ -13,6 +13,7 @@ description: What the health messages mean, why a song stays wanted, and the usu
 |---|---|
 | `Soulseek rejected the login for <name>: invalid username or password` | Correct the account under **Settings → Soulseek**. |
 | `Soulseek disconnected: another client logged in as <name>. Use a dedicated Soulseek account for Wondarr.` | Another client (a desktop app, say) signed in with the same account and kicked Wondarr off. slskd does not reconnect by itself. Stop the other client or give Wondarr its own account, then save the Soulseek settings to restart slskd. |
+| `Soulseek logged out for <n> min` | The bundled slskd is up but not logged in. Wondarr asks it to reconnect after 2 minutes and restarts it after 5, then waits 5, 10, 20, 40 and 60 minutes between restarts until it logs in. It is a warning after 2 minutes and an error after 15. If it persists, check that Soulseek is reachable and the account is correct. |
 | `slskd is not running: …` / `slskd is running but not reachable` | Read the rest of the message and the Logs page, which include slskd's output. |
 | `slskd binary not found at …; the Soulseek source is unavailable` | The image is damaged or the path was changed; pull the image again. |
 | `slskd is not logged in to Soulseek` (your own slskd) | Check that slskd's own account is set up and connected. |

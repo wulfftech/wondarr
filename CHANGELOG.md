@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- The bundled slskd is reconnected after 2 minutes logged out of Soulseek and restarted after 5, with longer waits between repeated restarts, and health warns after 2 minutes and errors after 15 instead of staying OK. ([#126](https://github.com/wulfftech/wondarr/issues/126))
+
 ## [0.1.23] — 2026-12-16
 
 autopulse as a scan target, Prowlarr indexers picked by tag, and Lidarr's `trackFiles` in the webhook. Update by pulling `:0.1` (or `:0.1.23`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
