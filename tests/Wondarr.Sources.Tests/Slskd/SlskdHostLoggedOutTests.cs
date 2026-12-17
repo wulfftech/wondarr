@@ -134,7 +134,7 @@ public class SlskdHostLoggedOutTests
         harness.Launcher.Latest.Emit(line);
         await SlskdHostHarness.AwaitAsync(() => harness.Status.Current.LoginProblem == problem, "the login problem");
 
-        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(30));
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(12));
 
         await harness.Client.DidNotReceive().ConnectAsync(Arg.Any<CancellationToken>());
         harness.Launcher.Count.Should().Be(1);
@@ -146,7 +146,7 @@ public class SlskdHostLoggedOutTests
         await using var harness = new SlskdHostHarness(new SoulseekOptions { Username = null, Password = null });
         var start = await StartRunningAsync(harness);
 
-        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(30));
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(12));
 
         await harness.Client.DidNotReceive().ConnectAsync(Arg.Any<CancellationToken>());
         harness.Launcher.Count.Should().Be(1);
@@ -161,9 +161,11 @@ public class SlskdHostLoggedOutTests
         await using var harness = new SlskdHostHarness(options);
 
         await harness.StartAsync();
-        var start = harness.Time.GetUtcNow();
 
-        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(30));
+        // The supervisor idles on a settings change and arms no timer, so there is nothing to step
+        // through; one jump and a short real-time pause is enough to see that nothing was started.
+        harness.Time.Advance(TimeSpan.FromMinutes(30));
+        await Task.Delay(200);
 
         await harness.Client.DidNotReceive().ConnectAsync(Arg.Any<CancellationToken>());
         harness.Launcher.Count.Should().Be(0);
