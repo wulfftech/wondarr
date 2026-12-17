@@ -26,6 +26,13 @@ public interface ISlskdClient
 
     /// <summary>Asks slskd to rescan its shared folders (<c>PUT /api/v0/shares</c>).</summary>
     Task<SlskdRescanOutcome> RescanSharesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks slskd to connect to the Soulseek server (<c>PUT /api/v0/server</c>). slskd answers 200
+    /// when it started trying and 205 when it was already trying and restarted its retry loop; both
+    /// are success.
+    /// </summary>
+    Task ConnectAsync(CancellationToken cancellationToken);
 }
 
 /// <inheritdoc />
@@ -42,6 +49,9 @@ public sealed class SlskdClient : ISlskdClient
 
     /// <summary>Path of the shares endpoint; a PUT starts a rescan.</summary>
     public const string SharesPath = "/api/v0/shares";
+
+    /// <summary>Path of the server endpoint; a PUT asks slskd to connect to Soulseek.</summary>
+    public const string ServerPath = "/api/v0/server";
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -100,5 +110,20 @@ public sealed class SlskdClient : ISlskdClient
         response.EnsureSuccessStatusCode();
 
         return SlskdRescanOutcome.Started;
+    }
+
+    /// <inheritdoc />
+    public async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        var (baseAddress, apiKey) = await _endpoint.ResolveAsync(cancellationToken).ConfigureAwait(false);
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(baseAddress, ServerPath));
+        request.Headers.Add(ApiKeyHeader, apiKey);
+
+        using var response = await _http
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        response.EnsureSuccessStatusCode();
     }
 }

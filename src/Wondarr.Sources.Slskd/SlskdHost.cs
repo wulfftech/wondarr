@@ -71,6 +71,30 @@ public sealed partial class SlskdHost : BackgroundService
     /// <summary>Uptime after which the restart backoff starts from the beginning again.</summary>
     public static readonly TimeSpan BackoffResetUptime = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// How long a running slskd may be logged out of Soulseek, with credentials set and no login
+    /// problem, before Wondarr asks it to reconnect. slskd reconnects on its own after a normal
+    /// server reset, so a shorter gap is left alone.
+    /// </summary>
+    public static readonly TimeSpan LoggedOutGrace = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long slskd may stay logged out before the bundled child is restarted.</summary>
+    public static readonly TimeSpan LoggedOutRestartAfter = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Waits between restarts caused by a logged-out slskd, measured from the previous such restart,
+    /// in order; the last entry repeats. The Soulseek server may be down for everyone, and repeated
+    /// logins can get an account throttled.
+    /// </summary>
+    private static readonly TimeSpan[] LoggedOutRestartSpacing =
+    [
+        TimeSpan.FromMinutes(5),
+        TimeSpan.FromMinutes(10),
+        TimeSpan.FromMinutes(20),
+        TimeSpan.FromMinutes(40),
+        TimeSpan.FromMinutes(60),
+    ];
+
     /// <summary>Waits between restarts, in order; the last entry repeats.</summary>
     private static readonly TimeSpan[] RestartBackoff =
     [
@@ -111,6 +135,11 @@ public sealed partial class SlskdHost : BackgroundService
     private string? _settingsWriteError;
     private CancellationToken _stoppingToken;
     private int _backoffIndex;
+
+    // Logged-out restarts since slskd was last seen logged in, and when the latest one was done.
+    // Host state, not per generation: the ladder has to survive the child it restarts.
+    private int _loggedOutRestarts;
+    private DateTimeOffset _lastLoggedOutRestartAt;
     private int _settingsRevision;
     private int _modeSeen;
 
@@ -246,7 +275,9 @@ public sealed partial class SlskdHost : BackgroundService
 
         if (generation is not null)
         {
-            if (await MonitorAsync(generation.Value, stoppingToken).ConfigureAwait(false) == MonitorOutcome.Replaced)
+            var outcome = await MonitorAsync(generation.Value, stoppingToken).ConfigureAwait(false);
+
+            if (outcome == MonitorOutcome.Replaced)
             {
                 // A settings change replaced the process, or the mode changed; the caller decides.
                 return;
@@ -270,8 +301,10 @@ public sealed partial class SlskdHost : BackgroundService
                 _lifecycle.Release();
             }
 
-            if (replacedMeanwhile)
+            if (replacedMeanwhile || outcome == MonitorOutcome.LoggedOut)
             {
+                // A logged-out restart is not a crash: no backoff, the caller starts a new child at
+                // once. Its spacing is the logged-out ladder's business.
                 return;
             }
         }
@@ -371,6 +404,7 @@ public sealed partial class SlskdHost : BackgroundService
 
                 Volatile.Write(ref _runningOptions, null);
                 Volatile.Write(ref _settingsWriteError, null);
+                _loggedOutRestarts = 0;
             }
             finally
             {
@@ -488,6 +522,7 @@ public sealed partial class SlskdHost : BackgroundService
         var startingDeadline = Now + StartupTimeout;
         var seenRunning = false;
         var failedPolls = 0;
+        var connectRequested = false;
 
         while (true)
         {
@@ -522,6 +557,20 @@ public sealed partial class SlskdHost : BackgroundService
                         return MonitorOutcome.Replaced;
                     }
                 }
+
+                var loggedOutStep = await CheckLoggedOutAsync(connectRequested, cancellationToken).ConfigureAwait(false);
+
+                if (loggedOutStep == LoggedOutStep.Restart)
+                {
+                    return ChildFor(generation) is null ? MonitorOutcome.Replaced : MonitorOutcome.LoggedOut;
+                }
+
+                connectRequested = loggedOutStep switch
+                {
+                    LoggedOutStep.Connected => true,
+                    LoggedOutStep.LoggedIn => false,
+                    _ => connectRequested,
+                };
 
                 await Task.Delay(RunningPollInterval, _timeProvider, cancellationToken).ConfigureAwait(false);
                 continue;
@@ -570,6 +619,93 @@ public sealed partial class SlskdHost : BackgroundService
     }
 
     /// <summary>
+    /// What a running poll means for a logged-out slskd: nothing yet, a reconnect request was just
+    /// made, the child is to be restarted, or slskd is logged in (so a spell, if any, is over).
+    /// </summary>
+    private enum LoggedOutStep
+    {
+        /// <summary>Nothing to do: logged out within the grace, waiting out the ladder, or not applicable.</summary>
+        None,
+
+        /// <summary>slskd is logged in; the logged-out spell and the restart ladder are over.</summary>
+        LoggedIn,
+
+        /// <summary>A reconnect was just requested; it is not asked again for this child.</summary>
+        Connected,
+
+        /// <summary>The child is to be restarted.</summary>
+        Restart,
+    }
+
+    /// <summary>
+    /// Acts on a poll that showed slskd logged out: after <see cref="LoggedOutGrace"/> one reconnect
+    /// request, after <see cref="LoggedOutRestartAfter"/> a restart, spaced by the ladder. Applies only
+    /// to a bundled slskd with credentials and no login problem; a rejected password or a duplicate
+    /// login needs the user, not a retry.
+    /// </summary>
+    private async Task<LoggedOutStep> CheckLoggedOutAsync(bool connectRequested, CancellationToken cancellationToken)
+    {
+        var snapshot = _status.Current;
+
+        if (snapshot.IsLoggedIn)
+        {
+            _loggedOutRestarts = 0;
+
+            return LoggedOutStep.LoggedIn;
+        }
+
+        var options = _options.CurrentValue;
+
+        if (snapshot.LoggedOutSince is not { } since
+            || options.Mode != SoulseekMode.Bundled
+            || !options.HasCredentials
+            || (snapshot.LoginProblem ?? SlskdLoginProblem.None) != SlskdLoginProblem.None)
+        {
+            return LoggedOutStep.None;
+        }
+
+        var loggedOutFor = Now - since;
+
+        if (loggedOutFor >= LoggedOutRestartAfter
+            && (_loggedOutRestarts == 0
+                || Now - _lastLoggedOutRestartAt >= LoggedOutRestartSpacing[Math.Min(_loggedOutRestarts, LoggedOutRestartSpacing.Length) - 1]))
+        {
+            _loggedOutRestarts++;
+            _lastLoggedOutRestartAt = Now;
+
+            LogLoggedOutRestart(_logger, (int)loggedOutFor.TotalMinutes);
+
+            return LoggedOutStep.Restart;
+        }
+
+        if (loggedOutFor >= LoggedOutGrace && !connectRequested)
+        {
+            await ConnectAsync(cancellationToken).ConfigureAwait(false);
+
+            return LoggedOutStep.Connected;
+        }
+
+        return LoggedOutStep.None;
+    }
+
+    /// <summary>Asks slskd to connect to Soulseek. A failure is logged and otherwise ignored.</summary>
+    private async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var client = scope.ServiceProvider.GetRequiredService<ISlskdClient>();
+            await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+
+            LogReconnectRequested(_logger);
+        }
+        catch (Exception exception) when (!CancellationRules.IsCallerCancellation(exception, cancellationToken))
+        {
+            LogReconnectFailed(_logger, exception.Message);
+        }
+    }
+
+    /// <summary>
     /// Reads slskd's application state and publishes it, returning whether slskd answered. The
     /// client is resolved from a scope, because it uses the settings repository.
     /// </summary>
@@ -605,6 +741,9 @@ public sealed partial class SlskdHost : BackgroundService
                 // A settings change that has not been written yet is still the outstanding problem.
                 LastError = Volatile.Read(ref _settingsWriteError),
                 LastCheckedAt = now,
+
+                // The first answered poll that showed logged out starts the spell; any logged-in poll ends it.
+                LoggedOutSince = state.Server.IsLoggedIn ? null : snapshot.LoggedOutSince ?? now,
             });
 
             return true;
@@ -1155,6 +1294,15 @@ public sealed partial class SlskdHost : BackgroundService
     [LoggerMessage(Level = LogLevel.Warning, Message = "slskd (generation {Generation}) exited unexpectedly with code {ExitCode}")]
     private static partial void LogExitedUnexpectedly(ILogger logger, long generation, string exitCode);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "slskd logged out of Soulseek for {Minutes} min; restarting it")]
+    private static partial void LogLoggedOutRestart(ILogger logger, int minutes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Asked slskd to reconnect to Soulseek")]
+    private static partial void LogReconnectRequested(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not ask slskd to reconnect to Soulseek: {Reason}")]
+    private static partial void LogReconnectFailed(ILogger logger, string reason);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Restarting slskd in {DelaySeconds} seconds")]
     private static partial void LogRestartScheduled(ILogger logger, double delaySeconds);
 
@@ -1216,5 +1364,8 @@ public sealed partial class SlskdHost : BackgroundService
 
         /// <summary>The process exited, or never became reachable.</summary>
         Crashed,
+
+        /// <summary>The process runs and answers but stayed logged out of Soulseek; it is to be restarted.</summary>
+        LoggedOut,
     }
 }

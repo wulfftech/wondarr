@@ -65,6 +65,10 @@ public enum SlskdLoginProblem
 /// <param name="LoginProblemAt">When that problem was reported.</param>
 /// <param name="SharedDirectories">How many directories slskd last reported sharing, if it answered.</param>
 /// <param name="SharedFiles">How many files slskd last reported sharing, if it answered.</param>
+/// <param name="LoggedOutSince">
+/// When the first answered poll of the current logged-out spell showed slskd logged out of Soulseek;
+/// <see langword="null"/> while it is logged in or has not answered.
+/// </param>
 public sealed record SlskdStatusSnapshot(
     SlskdState State,
     int? ProcessId = null,
@@ -79,7 +83,8 @@ public sealed record SlskdStatusSnapshot(
     SlskdLoginProblem? LoginProblem = null,
     DateTimeOffset? LoginProblemAt = null,
     int? SharedDirectories = null,
-    int? SharedFiles = null)
+    int? SharedFiles = null,
+    DateTimeOffset? LoggedOutSince = null)
 {
     /// <summary>The state before the supervisor has looked at anything.</summary>
     public static SlskdStatusSnapshot NotConfigured { get; } = new(SlskdState.NotConfigured);

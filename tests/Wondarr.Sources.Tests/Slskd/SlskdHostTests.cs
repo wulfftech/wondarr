@@ -420,7 +420,13 @@ public class SlskdHostTests
         child.KillCount.Should().Be(0, "slskd gets its grace first");
 
         await harness.AdvanceUntilAsync(() => stopping.IsCompleted, TimeSpan.FromSeconds(1), 20, "the stop to finish");
-        (harness.Time.GetUtcNow() - stopStarted).Should().BeLessThan(TimeSpan.FromSeconds(6));
+
+        // The clock moves in whole-second steps, so the stop can finish on the very step that crosses
+        // the worst case (4 s of grace plus 2 s for the kill). What matters is that it fits the
+        // shutdown budget the host gives it, and that slskd was given its grace first.
+        var took = harness.Time.GetUtcNow() - stopStarted;
+        took.Should().BeGreaterThanOrEqualTo(SlskdHost.GracefulStopTimeout);
+        took.Should().BeLessThanOrEqualTo(SlskdHost.ShutdownBudget);
         await stopping;
 
         child.KillCount.Should().Be(1);

@@ -1,6 +1,7 @@
 using Wondarr.Core.HealthCheck;
 using Wondarr.Sources.Slskd;
 using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Wondarr.Sources.Tests.Slskd;
@@ -226,12 +227,74 @@ public class SlskdHealthCheckTests
         return options;
     }
 
-    private static Task<HealthCheck> CheckAsync(SlskdStatusSnapshot snapshot, SoulseekOptions options)
+    [Theory]
+    [InlineData(0, HealthCheckResult.Ok, "slskd 0.26.0.0 running; Soulseek: logged out")]
+    [InlineData(119, HealthCheckResult.Ok, "slskd 0.26.0.0 running; Soulseek: logged out")]
+    [InlineData(120, HealthCheckResult.Warning, "Soulseek logged out for 2 min")]
+    [InlineData(14 * 60 + 59, HealthCheckResult.Warning, "Soulseek logged out for 14 min")]
+    [InlineData(15 * 60, HealthCheckResult.Error, "Soulseek logged out for 15 min")]
+    [InlineData(119 * 60 + 59, HealthCheckResult.Error, "Soulseek logged out for 119 min")]
+    [InlineData(120 * 60, HealthCheckResult.Error, "Soulseek logged out for 2 h")]
+    [InlineData(5 * 3600 + 3599, HealthCheckResult.Error, "Soulseek logged out for 5 h")]
+    public async Task A_logged_out_slskd_with_credentials_is_judged_by_how_long_it_has_been_logged_out(
+        int seconds,
+        HealthCheckResult expected,
+        string message)
+    {
+        var time = new FakeTimeProvider();
+        var snapshot = new SlskdStatusSnapshot(
+            SlskdState.Running,
+            Version: "0.26.0.0",
+            IsReachable: true,
+            LoggedOutSince: time.GetUtcNow() - TimeSpan.FromSeconds(seconds));
+
+        var result = await CheckAsync(snapshot, Configured(), time);
+
+        result.Type.Should().Be(expected);
+        result.Message.Should().Be(message);
+    }
+
+    [Fact]
+    public async Task A_logged_out_slskd_without_credentials_stays_not_configured()
+    {
+        var time = new FakeTimeProvider();
+        var snapshot = new SlskdStatusSnapshot(
+            SlskdState.Running,
+            Version: "0.26.0.0",
+            IsReachable: true,
+            LoggedOutSince: time.GetUtcNow() - TimeSpan.FromHours(3));
+
+        var result = await CheckAsync(snapshot, new SoulseekOptions { Username = null, Password = null }, time);
+
+        result.Type.Should().Be(HealthCheckResult.Ok);
+        result.Message.Should().Be("slskd 0.26.0.0 running; Soulseek: not configured");
+    }
+
+    [Fact]
+    public async Task A_login_problem_keeps_its_own_error_whatever_the_logged_out_age()
+    {
+        var time = new FakeTimeProvider();
+        var snapshot = new SlskdStatusSnapshot(
+            SlskdState.Running,
+            Version: "0.26.0.0",
+            IsReachable: true,
+            SoulseekUsername: "wondarr-soulseek",
+            LoginProblem: SlskdLoginProblem.InvalidCredentials,
+            LoginProblemAt: time.GetUtcNow(),
+            LoggedOutSince: time.GetUtcNow() - TimeSpan.FromMinutes(30));
+
+        var result = await CheckAsync(snapshot, Configured(), time);
+
+        result.Type.Should().Be(HealthCheckResult.Error);
+        result.Message.Should().Be("Soulseek rejected the login for wondarr-soulseek: invalid username or password");
+    }
+
+    private static Task<HealthCheck> CheckAsync(SlskdStatusSnapshot snapshot, SoulseekOptions options, TimeProvider? time = null)
     {
         var status = new SlskdStatus();
         status.Set(snapshot);
 
-        var check = new SlskdHealthCheck(status, SlskdTestData.Monitor(options));
+        var check = new SlskdHealthCheck(status, SlskdTestData.Monitor(options), time ?? TimeProvider.System);
 
         return check.CheckAsync(CancellationToken.None);
     }

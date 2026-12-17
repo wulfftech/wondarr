@@ -67,6 +67,33 @@ public class SlskdClientTests
             .Should().ContainSingle().Which.Should().Be("external-key-0123456789");
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.ResetContent)]
+    public async Task ConnectAsync_puts_to_the_server_route_with_the_api_key(HttpStatusCode status)
+    {
+        var handler = StubHttpMessageHandler.Status(status);
+
+        await Client(handler).ConnectAsync(CancellationToken.None);
+
+        handler.Requests.Should().ContainSingle();
+        handler.Requests[0].Method.Should().Be(HttpMethod.Put);
+        handler.Requests[0].RequestUri!.ToString().Should().Be("http://127.0.0.1:5030/api/v0/server");
+        handler.Requests[0].Headers.GetValues(SlskdClient.ApiKeyHeader)
+            .Should().ContainSingle().Which.Should().Be(SlskdTestData.Secrets.ApiKey);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_surfaces_a_403_as_an_http_request_exception()
+    {
+        var handler = StubHttpMessageHandler.Status(HttpStatusCode.Forbidden);
+
+        var act = () => Client(handler).ConnectAsync(CancellationToken.None);
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private static SlskdClient Client(StubHttpMessageHandler handler)
     {
         var http = new HttpClient(handler);

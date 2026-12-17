@@ -85,6 +85,8 @@ Wondarr checks slskd and reports problems in the health badge at the top of the 
 - Sharing: a warning when **Share my library** is off, or when none of the shared folders exists.
 - Media tools (`ffprobe`, `ffmpeg`, `fpcalc`) answer. Without them downloads cannot be verified.
 
+When the bundled slskd stays logged out with credentials set, Wondarr asks it to reconnect after 2 minutes and restarts it after 5. Further restarts wait longer each time (5, 10, 20, 40, then 60 minutes) until slskd logs in. Health shows a warning after 2 minutes logged out and an error after 15. A rejected password or a duplicate login is never retried.
+
 ## Use your own slskd
 
 If you already run slskd, use it instead of the bundled one. It must be version 0.26.0 or newer.

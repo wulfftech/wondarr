@@ -99,7 +99,7 @@ internal sealed class SlskdHostHarness : IAsyncDisposable
             Time,
             _loggerFactory);
 
-        HealthCheck = new SlskdHealthCheck(Status, Monitor);
+        HealthCheck = new SlskdHealthCheck(Status, Monitor, Time);
     }
 
     private readonly List<Action<SoulseekOptions, string?>> _listeners = [];
