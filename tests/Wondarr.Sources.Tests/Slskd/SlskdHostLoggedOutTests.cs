@@ -1,4 +1,5 @@
 using System.Net;
+using Wondarr.Core.HealthCheck;
 using Wondarr.Sources.Slskd;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -190,6 +191,102 @@ public class SlskdHostLoggedOutTests
         await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(5));
         await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 2, "the restart after a failed reconnect");
         await harness.Client.Received(1).ConnectAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Health_keeps_counting_the_whole_outage_across_logged_out_restarts()
+    {
+        await using var harness = new SlskdHostHarness(Credentials());
+        var start = await StartRunningAsync(harness);
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(5));
+        await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 2, "the first restart");
+
+        // The new child's own first poll is not the start of a new outage.
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(330));
+        harness.Status.Current.LoggedOutSince.Should().Be(start);
+
+        var health = await harness.HealthCheck.CheckAsync(CancellationToken.None);
+        health.Type.Should().Be(HealthCheckResult.Warning);
+        health.Message.Should().Be("Soulseek logged out for 5 min");
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(10));
+        await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 3, "the second restart");
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(870));
+
+        health = await harness.HealthCheck.CheckAsync(CancellationToken.None);
+        health.Type.Should().Be(HealthCheckResult.Warning);
+        health.Message.Should().Be("Soulseek logged out for 14 min");
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(15));
+
+        health = await harness.HealthCheck.CheckAsync(CancellationToken.None);
+        health.Type.Should().Be(HealthCheckResult.Error);
+        health.Message.Should().Be("Soulseek logged out for 15 min");
+    }
+
+    [Fact]
+    public async Task A_child_started_by_a_logged_out_restart_gets_its_own_grace_before_a_reconnect()
+    {
+        await using var harness = new SlskdHostHarness(Credentials());
+        var start = await StartRunningAsync(harness);
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(3));
+        await harness.Client.Received(1).ConnectAsync(Arg.Any<CancellationToken>());
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(5));
+        await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 2, "the restart");
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(6 * 60 + 30));
+        await harness.Client.Received(1).ConnectAsync(Arg.Any<CancellationToken>());
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(7));
+        await harness.Client.Received(2).ConnectAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_logged_in_poll_clears_the_carried_outage_start()
+    {
+        await using var harness = new SlskdHostHarness(Credentials());
+        var start = await StartRunningAsync(harness);
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(5));
+        await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 2, "the restart");
+
+        harness.ApplicationState = LoggedIn();
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(360));
+        harness.Status.Current.LoggedOutSince.Should().BeNull();
+
+        harness.ApplicationState = LoggedOut();
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(420));
+
+        harness.Status.Current.LoggedOutSince.Should().BeAfter(start + TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task A_settings_restart_clears_the_carried_outage_start()
+    {
+        await using var harness = new SlskdHostHarness(Credentials());
+        var start = await StartRunningAsync(harness);
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromMinutes(5));
+        await SlskdHostHarness.AwaitAsync(() => harness.Launcher.Count == 2, "the restart");
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(330));
+        harness.Status.Current.LoggedOutSince.Should().Be(start);
+
+        var next = Credentials();
+        next.Password = "another-not-a-real-password";
+        next.BinaryPath = harness.Options.BinaryPath;
+        next.DownloadsDir = harness.Options.DownloadsDir;
+        next.IncompleteDir = harness.Options.IncompleteDir;
+        next.SharedFolders = [.. harness.Options.SharedFolders];
+        harness.CurrentOptions = next;
+
+        await harness.Host.ApplySettingsAsync(next, CancellationToken.None);
+        harness.Launcher.Count.Should().Be(3);
+
+        await AdvanceToAsync(harness, start, TimeSpan.FromSeconds(390));
+        harness.Status.Current.LoggedOutSince.Should().BeAfter(start + TimeSpan.FromMinutes(5));
     }
 
     private static SoulseekOptions Credentials() => new()

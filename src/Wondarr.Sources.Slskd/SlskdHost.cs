@@ -139,6 +139,12 @@ public sealed partial class SlskdHost : BackgroundService
     // Logged-out restarts since slskd was last seen logged in, and when the latest one was done.
     // Host state, not per generation: the ladder has to survive the child it restarts.
     private int _loggedOutRestarts;
+
+    // When the current outage began, carried across logged-out restarts so the snapshot (and health)
+    // keep counting from the first logged-out poll instead of starting over with every new child.
+    // Set by a logged-out restart; cleared by a logged-in poll, a switch to external and a settings
+    // restart.
+    private DateTimeOffset? _outageStart;
     private DateTimeOffset _lastLoggedOutRestartAt;
     private int _settingsRevision;
     private int _modeSeen;
@@ -405,6 +411,7 @@ public sealed partial class SlskdHost : BackgroundService
                 Volatile.Write(ref _runningOptions, null);
                 Volatile.Write(ref _settingsWriteError, null);
                 _loggedOutRestarts = 0;
+                _outageStart = null;
             }
             finally
             {
@@ -459,6 +466,9 @@ public sealed partial class SlskdHost : BackgroundService
             }
 
             LogRestartForSettings(_logger);
+
+            // A new account or settings is a fresh start: the outage the old child had no longer counts.
+            _outageStart = null;
 
             // The replacement starts from the new settings, so whatever the log last said about the
             // previous account no longer applies.
@@ -524,6 +534,11 @@ public sealed partial class SlskdHost : BackgroundService
         var failedPolls = 0;
         var connectRequested = false;
 
+        // When this child was first seen logged out. The reconnect and restart steps are measured from
+        // here, so a child started by a logged-out restart gets its own grace, while the snapshot's
+        // LoggedOutSince keeps the start of the whole outage.
+        DateTimeOffset? childLoggedOutSince = null;
+
         while (true)
         {
             var child = ChildFor(generation);
@@ -558,7 +573,10 @@ public sealed partial class SlskdHost : BackgroundService
                     }
                 }
 
-                var loggedOutStep = await CheckLoggedOutAsync(connectRequested, cancellationToken).ConfigureAwait(false);
+                childLoggedOutSince = _status.Current.IsLoggedIn ? null : childLoggedOutSince ?? Now;
+
+                var loggedOutStep = await CheckLoggedOutAsync(childLoggedOutSince, connectRequested, cancellationToken)
+                    .ConfigureAwait(false);
 
                 if (loggedOutStep == LoggedOutStep.Restart)
                 {
@@ -643,20 +661,25 @@ public sealed partial class SlskdHost : BackgroundService
     /// to a bundled slskd with credentials and no login problem; a rejected password or a duplicate
     /// login needs the user, not a retry.
     /// </summary>
-    private async Task<LoggedOutStep> CheckLoggedOutAsync(bool connectRequested, CancellationToken cancellationToken)
+    private async Task<LoggedOutStep> CheckLoggedOutAsync(
+        DateTimeOffset? childLoggedOutSince,
+        bool connectRequested,
+        CancellationToken cancellationToken)
     {
         var snapshot = _status.Current;
 
         if (snapshot.IsLoggedIn)
         {
             _loggedOutRestarts = 0;
+            _outageStart = null;
 
             return LoggedOutStep.LoggedIn;
         }
 
         var options = _options.CurrentValue;
 
-        if (snapshot.LoggedOutSince is not { } since
+        if (snapshot.LoggedOutSince is not { } outageSince
+            || childLoggedOutSince is not { } since
             || options.Mode != SoulseekMode.Bundled
             || !options.HasCredentials
             || (snapshot.LoginProblem ?? SlskdLoginProblem.None) != SlskdLoginProblem.None)
@@ -672,8 +695,9 @@ public sealed partial class SlskdHost : BackgroundService
         {
             _loggedOutRestarts++;
             _lastLoggedOutRestartAt = Now;
+            _outageStart = outageSince;
 
-            LogLoggedOutRestart(_logger, (int)loggedOutFor.TotalMinutes);
+            LogLoggedOutRestart(_logger, (int)(Now - outageSince).TotalMinutes);
 
             return LoggedOutStep.Restart;
         }
@@ -743,7 +767,7 @@ public sealed partial class SlskdHost : BackgroundService
                 LastCheckedAt = now,
 
                 // The first answered poll that showed logged out starts the spell; any logged-in poll ends it.
-                LoggedOutSince = state.Server.IsLoggedIn ? null : snapshot.LoggedOutSince ?? now,
+                LoggedOutSince = state.Server.IsLoggedIn ? null : snapshot.LoggedOutSince ?? _outageStart ?? now,
             });
 
             return true;
@@ -822,7 +846,8 @@ public sealed partial class SlskdHost : BackgroundService
             ProcessId: child.Id,
             Version: snapshot.Version,
             RestartCount: snapshot.RestartCount + 1,
-            LastCheckedAt: Now));
+            LastCheckedAt: Now,
+            LoggedOutSince: _outageStart));
 
         // Subscribed only now: this snapshot replaces the whole status, so a login line that arrived
         // between the launch and here would otherwise be recorded and then overwritten by it.
