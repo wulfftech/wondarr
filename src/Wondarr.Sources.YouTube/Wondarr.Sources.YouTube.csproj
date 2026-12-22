@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="z440.atl.core" />
   </ItemGroup>
 
   <ItemGroup>
