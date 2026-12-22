@@ -239,6 +239,7 @@ public sealed class TagWriterTests(ITestOutputHelper output)
     [InlineData("tone-320.mp3")]
     [InlineData("tone.flac")]
     [InlineData("tone-256.m4a")]
+    [InlineData("tone-160.opus")]
     public async Task Removes_stale_tags_from_the_source_file(string fixture)
     {
         using var media = new TestMedia();
@@ -264,6 +265,21 @@ public sealed class TagWriterTests(ITestOutputHelper output)
         Additional(read, albumIdKey).Should().Be(ReleaseId);
         read.EmbeddedPictures.Should().ContainSingle("the stale back cover is replaced by the front cover");
         read.EmbeddedPictures[0].PictureData.Should().Equal(TestMedia.CoverJpeg);
+    }
+
+    [Theory]
+    [InlineData("tone.flac")]
+    [InlineData("tone-160.opus")]
+    public async Task Keeps_the_vendor_string_that_names_the_encoder(string fixture)
+    {
+        using var media = new TestMedia();
+        var path = media.Copy(fixture);
+        var before = Additional(new Track(path), "VORBIS-VENDOR");
+        before.Should().NotBeNullOrEmpty();
+
+        (await Writer.WriteAsync(path, GetLucky, CancellationToken.None)).Success.Should().BeTrue();
+
+        Additional(new Track(path), "VORBIS-VENDOR").Should().Be(before);
     }
 
     [Theory]

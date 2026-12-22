@@ -4,6 +4,11 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- Tagging an Opus file removes the tags it came with, such as old ReplayGain values and custom fields; they used to survive.
+- Adding ReplayGain to a file without a title no longer writes a temporary file name as its title.
+
 ## [0.1.24] — 2026-12-17
 
 The bundled slskd recovers from a Soulseek login that stays lost, and health reports it. Update by pulling `:0.1` (or `:0.1.24`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

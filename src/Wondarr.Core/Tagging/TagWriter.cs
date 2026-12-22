@@ -58,11 +58,11 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
     private static readonly IReadOnlyDictionary<string, string> EmptyWritten =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    static TagWriter()
-    {
-        // ATL settings are global (and therefore process-wide): write ID3v2.4, whose text frames are UTF-8.
-        Settings.ID3v2_tagSubVersion = 4;
-    }
+    /// <summary>The character ATL joins and splits a multi-valued field with.</summary>
+    private const char ValueSeparator = ';';
+
+    /// <summary>ATL's key for the vendor string of a Vorbis comment block, which names the encoder.</summary>
+    private const string VorbisVendorKey = "VORBIS-VENDOR";
 
     /// <inheritdoc />
     public async Task<TagWriteResult> WriteAsync(
@@ -90,7 +90,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         {
             File.Copy(path, tempPath, overwrite: false);
 
-            ReplaceTags(new Track(tempPath), tags);
+            ReplaceTags(OpenTrack(tempPath), tags);
 
             var written = ReadBack(tempPath, tags);
 
@@ -148,7 +148,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
             File.Copy(path, tempPath, overwrite: false);
 
             var keys = KeysFor(tempPath);
-            var track = new Track(tempPath);
+            var track = OpenTrack(tempPath);
 
             if (track.DurationMs <= 0)
             {
@@ -157,8 +157,8 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
 
             // Picard writes the keys in lower case, and ATL matches keys case-insensitively but keeps
             // the casing it read: setting the upper-case key would rewrite the lower-case field. So an
-            // old pair in another casing is deleted first (ATL deletes a field whose value is emptied)
-            // and the file reloaded, and the new pair is then written under the exact keys.
+            // old pair in another casing is deleted first (removed, not emptied: ATL 8 keeps an emptied
+            // field) and the file reloaded, and the new pair is then written under the exact keys.
             var stale = track.AdditionalFields.Keys
                 .Where(key => (string.Equals(key, keys.ReplayGainTrackGain, StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(key, keys.ReplayGainTrackGain, StringComparison.Ordinal))
@@ -170,7 +170,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
             {
                 foreach (var key in stale)
                 {
-                    track.AdditionalFields[key] = string.Empty;
+                    track.AdditionalFields.Remove(key);
                 }
 
                 if (!track.Save())
@@ -178,7 +178,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
                     throw new InvalidOperationException("ATL refused to save the tag.");
                 }
 
-                track = new Track(tempPath);
+                track = OpenTrack(tempPath);
             }
 
             // Save() rewrites the tag it loaded, so everything else the file carries stays as it is.
@@ -190,17 +190,15 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
                 throw new InvalidOperationException("ATL refused to save the tag.");
             }
 
-            var reread = new Track(tempPath);
+            var reread = OpenTrack(tempPath);
             var written = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["ReplayGainTrackGain"] = gain,
                 ["ReplayGainTrackPeak"] = peakText,
             };
 
-            // Case-insensitive: ID3 cannot delete a stale lower-case TXXX frame through ATL, so its
-            // description keeps the casing it had (ReplayGain field names are case-insensitive).
-            if (GetAdditionalIgnoreCase(reread, keys.ReplayGainTrackGain) != gain
-                || GetAdditionalIgnoreCase(reread, keys.ReplayGainTrackPeak) != peakText)
+            if (GetAdditional(reread, keys.ReplayGainTrackGain) != gain
+                || GetAdditional(reread, keys.ReplayGainTrackPeak) != peakText)
             {
                 throw new InvalidOperationException("Tag read-back verification failed for: ReplayGain.");
             }
@@ -224,6 +222,19 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
             DeleteTemp(tempPath);
         }
     }
+
+    /// <summary>
+    /// Opens a file with the options every write depends on; a <see cref="Track"/> keeps them for its own
+    /// <c>Save</c> and <c>Remove</c>. ID3v2.4 because its text frames are UTF-8; no title from the file name
+    /// because a save would write the temporary copy's name into a file that has no title.
+    /// </summary>
+    private static Track OpenTrack(string path) =>
+        new(path, new ReadWriteOptions
+        {
+            ID3v2_tagSubVersion = 4,
+            DisplayValueSeparator = ValueSeparator,
+            UseFileNameWhenNoTitle = false,
+        });
 
     /// <summary>
     /// Reads every field back from the tagged copy and compares it with what was asked for; throws when
@@ -263,6 +274,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
 
         var encoder = track.Encoder;
         var encodedBy = track.EncodedBy;
+        var vendor = GetAdditional(track, VorbisVendorKey);
 
         foreach (var tagType in StrippableTagTypes)
         {
@@ -383,6 +395,9 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
             track.EncodedBy = encodedBy;
         }
 
+        // ATL 8 empties an Opus file's vendor string with the rest of the comment block.
+        WriteAdditional(track, VorbisVendorKey, vendor);
+
         if (tags.Artists.Count > 0)
         {
             track.AdditionalFields[keys.Artists] = JoinArtists(tags.Artists);
@@ -444,7 +459,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
 
     private static Dictionary<string, string> ReadFields(string tempPath, FormatKeys keys)
     {
-        var track = new Track(tempPath);
+        var track = OpenTrack(tempPath);
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
 
         AddString(values, "Title", track.Title);
@@ -672,12 +687,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         }
     }
 
-    private static string? GetAdditionalIgnoreCase(Track track, string key) =>
-        track.AdditionalFields
-            .Where(pair => string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase))
-            .Select(pair => pair.Value)
-            .FirstOrDefault();
-
+    /// <summary>Reads one additional field; ATL matches the key ignoring case.</summary>
     internal static string? GetAdditional(Track track, string key) =>
         track.AdditionalFields.TryGetValue(key, out var value) ? value : null;
 
@@ -685,11 +695,11 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         track.Lyrics.FirstOrDefault(lyrics => Has(lyrics.UnsynchronizedLyrics))?.UnsynchronizedLyrics;
 
     /// <summary>
-    /// ATL stores and splits multi-valued fields with its display separator, so a literal semicolon in
+    /// ATL stores and splits multi-valued fields with <see cref="ValueSeparator"/>, so a literal semicolon in
     /// an artist name would read back as two artists; MusicBrainz credit names never contain one.
     /// </summary>
     private static string JoinArtists(IReadOnlyList<string> artists) =>
-        string.Join(Settings.DisplayValueSeparator, artists);
+        string.Join(ValueSeparator, artists);
 
     /// <summary>
     /// Parses a <c>YYYY</c>, <c>YYYY-MM</c> or <c>YYYY-MM-DD</c> date. ATL exposes a date only as a
