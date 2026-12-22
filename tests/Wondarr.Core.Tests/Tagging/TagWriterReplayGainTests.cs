@@ -117,11 +117,27 @@ public sealed class TagWriterReplayGainTests
         read.AdditionalFields.Keys
             .Count(key => string.Equals(key, "REPLAYGAIN_TRACK_GAIN", StringComparison.OrdinalIgnoreCase))
             .Should().Be(1, "no duplicate stays beside the new field");
+        read.AdditionalFields.Keys.Should().Contain(key => key == "REPLAYGAIN_TRACK_GAIN", "the old lower-case field is gone");
         read.AdditionalFields.Keys
             .Count(key => string.Equals(key, "REPLAYGAIN_TRACK_PEAK", StringComparison.OrdinalIgnoreCase))
             .Should().Be(1);
         AssertKeys(path, fixture, "-8.52 dB", "1.047129");
         Encoding.Latin1.GetString(TestMedia.Bytes(path)).Should().NotContain("+0.50 dB");
+    }
+
+    [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task Updating_a_file_without_a_title_does_not_give_it_one(string fixture)
+    {
+        using var media = new TestMedia();
+        var path = media.Copy(fixture);
+
+        var result = await Writer.WriteReplayGainAsync(path, -8.52, 1.047129, CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        AssertKeys(path, fixture, "-8.52 dB", "1.047129");
+        new Track(path, new ReadWriteOptions { UseFileNameWhenNoTitle = false }).Title.Should().BeNullOrEmpty();
+        Encoding.Latin1.GetString(TestMedia.Bytes(path)).Should().NotContain(".wondarr-tag-");
     }
 
     [Fact]
@@ -148,8 +164,7 @@ public sealed class TagWriterReplayGainTests
     {
         var read = new Track(path);
 
-        // Keys are matched ignoring case: ReplayGain field names are case-insensitive, and ID3 keeps
-        // the description casing of a frame that was already there.
+        // Keys are matched ignoring case: ReplayGain field names are case-insensitive.
         Field(read, "REPLAYGAIN_TRACK_GAIN").Should().Be(gain);
         Field(read, "REPLAYGAIN_TRACK_PEAK").Should().Be(peak);
 
