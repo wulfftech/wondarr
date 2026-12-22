@@ -4,10 +4,20 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.25] — 2026-12-22
+
+Two tagging fixes, a new major version of the tag library, and dependency updates. Update by pulling `:0.1` (or `:0.1.25`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.24:** no database migration and nothing to change.
+
 ### Fixed
 
 - Tagging an Opus file removes the tags it came with, such as old ReplayGain values and custom fields; they used to survive.
 - Adding ReplayGain to a file without a title no longer writes a temporary file name as its title.
+
+### Changed
+
+- **Dependencies updated:** ATL 8.1.0 (the tag library), MailKit 5.1.1, YamlDotNet 18.1.2, Scalar 3.6.0, TanStack Query 5.108.9, lucide-react 1.94.0, and build tooling (eslint 10.17.0, typescript-eslint 8.76.0).
 
 ## [0.1.24] — 2026-12-17
 
