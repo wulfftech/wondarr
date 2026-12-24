@@ -4,6 +4,21 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+**Upgrading from 0.1.25:** one small database migration, applied at start.
+
+### Fixed
+
+- Compact, refile, moving a song to another library and converting a file keep the lyrics embedded in it, and its cover when none can be fetched; they used to be stripped.
+- An import that is cut off by a restart just after it filed its song is picked up where it stopped. A converted file was converted and filed a second time as "(2)", and a song whose library was mounted late was downloaded again.
+- A file moved between two mounts appears under its real name only once it is complete. A restart during the copy used to leave a truncated file in the library, or have a good usenet release refused and blocklisted.
+- Removing a finished download from the queue can no longer collide with its import.
+- A converted download is checked against the artist in its original file name; "Title - Artist.flac" could be refused as another artist's file.
+- A YouTube conversion that was interrupted can run again; it used to fail for good.
+- A download that can never be checked in time fails after five tries and the next candidate is grabbed; it used to be retried every 15 minutes for ever.
+- Refusing a converted download no longer leaves an empty folder behind.
+- A failed conversion reports ffmpeg's own error instead of its version banner.
+- A reference file tagged with an all-zero MusicBrainz id is identified by its other tags instead of staying Pending.
+
 ## [0.1.25] — 2026-12-22
 
 Two tagging fixes, a new major version of the tag library, and dependency updates. Update by pulling `:0.1` (or `:0.1.25`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
