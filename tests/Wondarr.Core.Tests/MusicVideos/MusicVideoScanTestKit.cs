@@ -77,6 +77,7 @@ internal static class MusicVideoScanTestKit
             new TestOptionsMonitor<ImportOptions>(harness.Import),
             new WondarrPaths(harness.Temp.Full("config")),
             new LibraryRoots(new DiskOperations()),
+            new DiskOperations(),
             harness.Time,
             NullLogger<MusicVideoFileScanner>.Instance);
 
@@ -88,6 +89,7 @@ internal static class MusicVideoScanTestKit
             context,
             new TestOptionsMonitor<MusicVideoOptions>(harness.Options),
             harness.Videos(context),
+            new DiskOperations(),
             NullLogger<MusicVideoMatchService>.Instance);
 
     /// <summary>Writes a video file (and optionally its <c>.nfo</c>) under the video root.</summary>

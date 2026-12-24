@@ -9,6 +9,7 @@ using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.References;
 using Wondarr.Core.Tests.Organizer;
+using Wondarr.Testing;
 using Xunit;
 
 namespace Wondarr.Core.Tests.MusicVideos;
@@ -841,6 +842,109 @@ public sealed class MusicVideoFileScanTests : IDisposable
         var (scan, _) = await _harness.ScanAndIdentifyAsync(_probe);
 
         scan.Seen.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_video_wondarr_files_while_the_scan_runs_is_not_listed_as_the_users()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var path = _harness.Video("Massive Attack/Massive Attack - Teardrop.mkv");
+        _harness.Video("Somebody - Else.mkv");
+        var filed = 0;
+        _probe.Answer = _ =>
+        {
+            // The download's row is saved after the walk saw its file.
+            if (Interlocked.Exchange(ref filed, 1) == 0)
+            {
+                using var context = _harness.NewContext();
+                context.MusicVideos.Add(new MusicVideo
+                {
+                    SongId = song.Id,
+                    Status = MusicVideoStatus.Present,
+                    YouTubeVideoId = "u7K72X4eo_s",
+                    FoundBy = MusicVideoFoundBy.MusicBrainz,
+                    Path = path,
+                });
+                context.SaveChanges();
+            }
+
+            return ScanProbe.Video();
+        };
+
+        await using (var context = _harness.NewContext())
+        {
+            (await _harness.Scanner(context, _probe).ScanAsync(null, CancellationToken.None)).Added.Should().Be(1);
+        }
+
+        (await _harness.FilesAsync()).Should().ContainSingle().Which.Path.Should().EndWith("Somebody - Else.mkv");
+    }
+
+    [UnixFact]
+    public async Task A_download_under_another_spelling_of_its_name_is_not_listed_as_the_users()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var walked = _harness.Video("massive attack - teardrop.mkv");
+
+        // A share that ignores case answers for both spellings with one file; a hard link does the same here.
+        var stored = _harness.Temp.Full("videos/Massive Attack - Teardrop.mkv");
+        new DiskOperations().TryCreateHardLink(walked, stored).Should().BeTrue();
+        await _harness.AddRowAsync(song.Id, MusicVideoStatus.Present, path: stored);
+
+        await using var context = _harness.NewContext();
+        await _harness.Scanner(context, _probe).ScanAsync(null, CancellationToken.None);
+
+        (await _harness.FilesAsync()).Should().BeEmpty();
+    }
+
+    [UnixFact]
+    public async Task Picking_the_songs_own_download_under_another_spelling_recycles_nothing()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var walked = _harness.Video("massive attack - teardrop.mkv");
+        await _harness.ScanAndIdentifyAsync(_probe);
+        var stored = _harness.Temp.Full("videos/Massive Attack - Teardrop.mkv");
+        new DiskOperations().TryCreateHardLink(walked, stored).Should().BeTrue();
+
+        await using var context = _harness.NewContext();
+        await context.MusicVideos.ExecuteDeleteAsync();
+        await _harness.AddRowAsync(song.Id, MusicVideoStatus.Present, path: stored);
+        var file = await context.MusicVideoFiles.SingleAsync();
+
+        var result = await _harness.Matches(context).ResolveAsync(file.Id, song.Id, replace: true, CancellationToken.None);
+
+        result.Outcome.Should().Be(MusicVideoMatchOutcome.Adopted);
+        File.Exists(stored).Should().BeTrue("it is the very file that was picked");
+        File.Exists(walked).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_picked_file_that_has_gone_since_the_scan_takes_no_songs_video(bool replace)
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var picked = _harness.Video("clip.mkv");
+        await _harness.ScanAndIdentifyAsync(_probe);
+        var downloaded = _harness.Video("Massive Attack/Massive Attack - Teardrop.mkv", "downloaded");
+
+        if (replace)
+        {
+            await _harness.AddRowAsync(song.Id, MusicVideoStatus.Present, path: downloaded);
+        }
+
+        File.Delete(picked);
+
+        await using var context = _harness.NewContext();
+        var file = await context.MusicVideoFiles.SingleAsync();
+        var result = await _harness.Matches(context).ResolveAsync(file.Id, song.Id, replace, CancellationToken.None);
+
+        result.Outcome.Should().Be(MusicVideoMatchOutcome.FileMissing);
+        File.Exists(downloaded).Should().BeTrue("the song keeps its good video");
+        (await context.MusicVideos.AsNoTracking().CountAsync()).Should().Be(replace ? 1 : 0);
     }
 
     [Fact]

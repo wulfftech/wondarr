@@ -99,6 +99,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
     private readonly IOptionsMonitor<ImportOptions> _importOptions;
     private readonly WondarrPaths _paths;
     private readonly ILibraryRoots _roots;
+    private readonly IDiskOperations _disk;
     private readonly TimeProvider _time;
     private readonly ILogger<MusicVideoFileScanner> _logger;
 
@@ -109,6 +110,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
     /// <param name="importOptions">Where the recycle bin is, which the walk leaves out.</param>
     /// <param name="paths">Where Wondarr's data directory is, for the root rules.</param>
     /// <param name="roots">Checks the root's marker.</param>
+    /// <param name="disk">Tells whether two spellings of a path are one file.</param>
     /// <param name="time">The clock the missing grace runs on.</param>
     /// <param name="logger">The logger.</param>
     public MusicVideoFileScanner(
@@ -118,6 +120,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         IOptionsMonitor<ImportOptions> importOptions,
         WondarrPaths paths,
         ILibraryRoots roots,
+        IDiskOperations disk,
         TimeProvider time,
         ILogger<MusicVideoFileScanner> logger)
     {
@@ -127,6 +130,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         ArgumentNullException.ThrowIfNull(importOptions);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -136,6 +140,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         _importOptions = importOptions;
         _paths = paths;
         _roots = roots;
+        _disk = disk;
         _time = time;
         _logger = logger;
     }
@@ -206,13 +211,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         }
 
         // The files Wondarr downloaded are in the folder too, and are not the scan's business.
-        var downloaded = (await _database.MusicVideos
-                .AsNoTracking()
-                .Where(video => video.FoundBy != MusicVideoFoundBy.Existing && video.Path != null)
-                .Select(video => video.Path!)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false))
-            .ToHashSet(StringComparer.Ordinal);
+        var downloaded = await DownloadedAsync(walked.Files, cancellationToken).ConfigureAwait(false);
 
         var found = walked.Files.Where(file => !downloaded.Contains(file.Path)).ToList();
         var byPath = rows.ToDictionary(row => row.Path, StringComparer.Ordinal);
@@ -366,7 +365,33 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
             throw new MusicVideoScanRootChangedException();
         }
 
-        await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // A download may have filed a video while the walk and the probes ran: what is Wondarr's own now is not listed. The
+        // transaction holds the write lock, so none can be filed between the question and the save.
+        await using (var transaction = await _database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            foreach (var path in await DownloadedAsync(walked.Files, cancellationToken).ConfigureAwait(false))
+            {
+                if (!byPath.TryGetValue(path, out var row))
+                {
+                    continue;
+                }
+
+                var entry = _database.Entry(row);
+
+                if (entry.State == EntityState.Added)
+                {
+                    added--;
+                    entry.State = EntityState.Detached;
+                }
+                else if (entry.State != EntityState.Deleted)
+                {
+                    _database.MusicVideoFiles.Remove(row);
+                }
+            }
+
+            await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         if (progress is not null)
         {
@@ -376,6 +401,47 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         LogScanned(_logger, found.Count, added, changed, missing);
 
         return new MusicVideoScanResult(found.Count, added, changed, unchanged, missing, work.Count, released, mountProblem);
+    }
+
+    /// <summary>
+    /// The paths of the videos Wondarr downloaded, and of every walked file that is one of them under another spelling:
+    /// on a share that ignores case, "A.mkv" in a row and "a.mkv" in the folder are one file.
+    /// </summary>
+    private async Task<HashSet<string>> DownloadedAsync(List<Found> walked, CancellationToken cancellationToken)
+    {
+        var paths = (await _database.MusicVideos
+                .AsNoTracking()
+                .Where(video => video.FoundBy != MusicVideoFoundBy.Existing && video.Path != null)
+                .Select(video => video.Path!)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var spellings = paths.ToLookup(path => path, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in walked)
+        {
+            if (paths.Contains(file.Path) || !spellings.Contains(file.Path))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await MusicVideoDisk
+                    .RunAsync(() => spellings[file.Path].Any(path => _disk.AreSameFile(path, file.Path)), cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    paths.Add(file.Path);
+                }
+            }
+            catch (MusicVideoTimeoutException)
+            {
+                throw new MusicVideoScanUnavailableException("the video folder did not answer in time");
+            }
+        }
+
+        return paths;
     }
 
     /// <summary>
