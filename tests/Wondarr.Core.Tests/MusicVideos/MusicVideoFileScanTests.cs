@@ -880,6 +880,53 @@ public sealed class MusicVideoFileScanTests : IDisposable
         (await _harness.FilesAsync()).Should().ContainSingle().Which.Path.Should().EndWith("Somebody - Else.mkv");
     }
 
+    [Fact]
+    public async Task A_found_video_replaced_under_its_own_name_while_the_scan_runs_does_not_fail_the_scan()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var path = _harness.Video("Massive Attack - Teardrop.mkv");
+        await _harness.ScanAndIdentifyAsync(_probe);
+        _harness.Video("Somebody - Else.mkv");
+        _probe.Answer = _ =>
+        {
+            // What the importer saves when its video takes the found one's name.
+            using var context = _harness.NewContext();
+            context.MusicVideoFiles.Where(file => file.Path == path).ExecuteDelete();
+            context.MusicVideos.Where(video => video.SongId == song.Id).ExecuteUpdate(set => set
+                .SetProperty(video => video.FoundBy, MusicVideoFoundBy.Manual)
+                .SetProperty(video => video.YouTubeVideoId, "u7K72X4eo_s"));
+
+            return ScanProbe.Video();
+        };
+
+        await using (var context = _harness.NewContext())
+        {
+            await _harness.Scanner(context, _probe).ScanAsync(null, CancellationToken.None);
+        }
+
+        (await _harness.FilesAsync()).Should().ContainSingle().Which.Path.Should().EndWith("Somebody - Else.mkv");
+    }
+
+    [Fact]
+    public async Task A_found_video_that_is_being_replaced_under_its_own_name_keeps_its_row()
+    {
+        await _harness.InitAsync();
+        await _harness.AddSongAsync("Teardrop", artist: "Massive Attack");
+        var path = _harness.Video("Massive Attack - Teardrop.mkv");
+        await _harness.ScanAndIdentifyAsync(_probe);
+        var placing = new MusicVideoPlacing(
+            path, _harness.VideoRoot, "u7K72X4eo_s", MusicVideoFoundBy.Manual, null, null, null, null, null, null, null, path);
+
+        await using (var context = _harness.NewContext())
+        {
+            await context.MusicVideos.ExecuteUpdateAsync(set => set.SetProperty(video => video.Placing, placing.Write()));
+            await _harness.Scanner(context, _probe).ScanAsync(null, CancellationToken.None);
+        }
+
+        (await _harness.FilesAsync()).Should().ContainSingle().Which.State.Should().Be(MusicVideoFileState.Adopted);
+    }
+
     [UnixFact]
     public async Task A_download_under_another_spelling_of_its_name_is_not_listed_as_the_users()
     {

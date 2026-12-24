@@ -373,6 +373,17 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         // transaction holds the write lock, so none can be filed between the question and the save.
         await using (var transaction = await _database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
+            // That download, or the user, may also have removed a row the scan still holds.
+            var ids = await _database.MusicVideoFiles.Select(row => row.Id).ToHashSetAsync(cancellationToken).ConfigureAwait(false);
+
+            foreach (var entry in _database.ChangeTracker.Entries<MusicVideoFile>().ToList())
+            {
+                if (entry.State != EntityState.Added && !ids.Contains(entry.Entity.Id))
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+
             foreach (var path in await DownloadedAsync(walked.Files, cancellationToken).ConfigureAwait(false))
             {
                 if (!byPath.TryGetValue(path, out var row))
@@ -387,7 +398,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
                     added--;
                     entry.State = EntityState.Detached;
                 }
-                else if (entry.State != EntityState.Deleted)
+                else if (entry.State is not (EntityState.Deleted or EntityState.Detached))
                 {
                     _database.MusicVideoFiles.Remove(row);
                 }
@@ -416,12 +427,15 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         var rows = await _database.MusicVideos
             .AsNoTracking()
             .Where(video => (video.FoundBy != MusicVideoFoundBy.Existing && video.Path != null) || video.Placing != null)
-            .Select(video => new { Path = video.FoundBy != MusicVideoFoundBy.Existing ? video.Path : null, video.Placing })
+            .Select(video => new { video.Path, Found = video.FoundBy == MusicVideoFoundBy.Existing, video.Placing })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // A found video that is being replaced under its own name is still the user's until its replacement is filed.
         var paths = rows
-            .SelectMany(row => new[] { row.Path, MusicVideoPlacing.Read(row.Placing)?.Path })
+            .SelectMany(row => row.Found
+                ? new[] { MusicVideoPlacing.Read(row.Placing) is { SamePlace: false } placing ? placing.Path : null }
+                : [row.Path, MusicVideoPlacing.Read(row.Placing)?.Path])
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
 

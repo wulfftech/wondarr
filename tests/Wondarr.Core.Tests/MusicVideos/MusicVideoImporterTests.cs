@@ -559,7 +559,7 @@ public sealed class MusicVideoImporterTests : IDisposable
                 _harness.Probe,
                 _harness.Videos(context),
                 _harness.Disk,
-                _harness.Recovery(context),
+                _harness.Recovery(),
                 new TestOptionsMonitor<ImportOptions>(_harness.Import),
                 logger);
 

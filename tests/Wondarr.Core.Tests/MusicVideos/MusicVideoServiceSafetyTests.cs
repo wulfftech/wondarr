@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -12,6 +13,7 @@ using Wondarr.Core.Persistence;
 using Wondarr.Core.Tests.Organizer;
 using Wondarr.Core.Tests.Persistence;
 using Wondarr.Core.Tests.Songs;
+using Wondarr.Testing;
 using Xunit;
 
 namespace Wondarr.Core.Tests.MusicVideos;
@@ -195,6 +197,30 @@ public sealed class MusicVideoServiceSafetyTests : IDisposable
         File.Exists(video.Path).Should().BeFalse();
         new[] { users, Path.ChangeExtension(users, ".nfo"), Path.ChangeExtension(users, ".jpg") }
             .Should().OnlyContain(path => File.Exists(path), "they may be the .mp4's");
+    }
+
+    [UnixFact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task A_folder_that_cannot_be_listed_does_not_stop_the_songs_deletion()
+    {
+        var (song, video) = await SeedWithFilesAsync();
+        var folder = Path.GetDirectoryName(video.Path!)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        try
+        {
+            await using var context = _database.CreateContext(_time);
+
+            await Service(context).RecycleForDeletedSongsAsync([song.Id], CancellationToken.None);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        File.Exists(video.Path).Should().BeFalse();
+        File.Exists(Path.ChangeExtension(video.Path!, ".nfo")).Should().BeTrue("another video may own it");
     }
 
     [Fact]

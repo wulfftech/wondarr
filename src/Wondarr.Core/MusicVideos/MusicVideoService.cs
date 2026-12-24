@@ -213,6 +213,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
     private readonly IDiskOperations _disk;
     private readonly ILogger<MusicVideoService> _logger;
     private readonly TimeProvider _time;
+    private readonly MusicVideoPlacementRecovery? _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoService"/> class.</summary>
     /// <param name="database">The database.</param>
@@ -221,13 +222,15 @@ public sealed partial class MusicVideoService : IMusicVideoService
     /// <param name="disk">Tells which files exist, and puts a file back when a later one fails.</param>
     /// <param name="logger">Logs each removal.</param>
     /// <param name="time">The clock a changed row's <c>updated_at</c> is read from; the system clock when absent.</param>
+    /// <param name="placements">Finishes a video a stop left unfinished before it is removed; none leaves it.</param>
     public MusicVideoService(
         WondarrDbContext database,
         IOptionsMonitor<MusicVideoOptions> options,
         IRecycleBin recycleBin,
         IDiskOperations disk,
         ILogger<MusicVideoService> logger,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        MusicVideoPlacementRecovery? placements = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(options);
@@ -241,6 +244,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
         _disk = disk;
         _logger = logger;
         _time = time ?? TimeProvider.System;
+        _placements = placements;
     }
 
     /// <inheritdoc />
@@ -306,11 +310,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
     /// <inheritdoc />
     public async Task<MusicVideoRemoval?> DeleteAsync(long songId, bool blocklist, CancellationToken cancellationToken)
     {
-        var video = await _database.MusicVideos
-            .FirstOrDefaultAsync(row => row.SongId == songId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (video is null)
+        if (!await _database.MusicVideos.AnyAsync(row => row.SongId == songId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -320,6 +320,17 @@ public sealed partial class MusicVideoService : IMusicVideoService
         if (await ActiveDownloads.ExistsAsync(_database, songId, cancellationToken).ConfigureAwait(false))
         {
             throw new MusicVideoDownloadInProgressException();
+        }
+
+        await SettleAsync(songId, cancellationToken).ConfigureAwait(false);
+
+        var video = await _database.MusicVideos
+            .FirstOrDefaultAsync(row => row.SongId == songId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (video is null)
+        {
+            return null;
         }
 
         var recycledPaths = await RecycleFilesAsync(video, cancellationToken).ConfigureAwait(false);
@@ -493,6 +504,18 @@ public sealed partial class MusicVideoService : IMusicVideoService
         if (songIds.Count == 0)
         {
             return;
+        }
+
+        var unfinished = await _database.MusicVideos
+            .AsNoTracking()
+            .Where(video => songIds.Contains(video.SongId) && video.Placing != null)
+            .Select(video => video.SongId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var songId in unfinished)
+        {
+            await SettleAsync(songId, cancellationToken).ConfigureAwait(false);
         }
 
         var videos = await _database.MusicVideos
@@ -715,11 +738,28 @@ public sealed partial class MusicVideoService : IMusicVideoService
 
         var name = Path.GetFileNameWithoutExtension(videoPath);
 
-        return Directory.EnumerateFiles(directory).Any(other =>
-            MusicVideoFileScanner.VideoExtensions.Contains(Path.GetExtension(other))
-            && string.Equals(Path.GetFileNameWithoutExtension(other), name, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Path.GetFileName(other), Path.GetFileName(videoPath), StringComparison.OrdinalIgnoreCase)
-            && (replacedBy is null || !PathRules.AreEqual(other, replacedBy)));
+        try
+        {
+            return Directory.EnumerateFiles(directory).Any(other =>
+                MusicVideoFileScanner.VideoExtensions.Contains(Path.GetExtension(other))
+                && string.Equals(Path.GetFileNameWithoutExtension(other), name, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Path.GetFileName(other), Path.GetFileName(videoPath), StringComparison.OrdinalIgnoreCase)
+                && (replacedBy is null || !PathRules.AreEqual(other, replacedBy)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A folder that cannot be listed: the sidecars stay, and the video itself still goes.
+            return true;
+        }
+    }
+
+    /// <summary>Finishes what a stop left of the song's video, so a removal takes the file that is really there.</summary>
+    private async Task SettleAsync(long songId, CancellationToken cancellationToken)
+    {
+        if (_placements is not null)
+        {
+            await _placements.RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task GuardReferenceLibrariesAsync(IEnumerable<string> files, CancellationToken cancellationToken)

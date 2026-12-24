@@ -167,7 +167,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         }
 
         // An earlier run may have put a video in place and stopped before the row said so.
-        if (string.Equals(await _recovery.RecoverAsync(songId, cancellationToken).ConfigureAwait(false), videoId, StringComparison.Ordinal))
+        if (string.Equals(await _recovery.RecoverAsync(songId, cancellationToken, isDownload: true).ConfigureAwait(false), videoId, StringComparison.Ordinal))
         {
             return prefix + "the video was already in place and is filed now.";
         }

@@ -11,13 +11,13 @@ namespace Wondarr.Core.MusicVideos;
 /// At startup, fails the music video rows that are still <see cref="MusicVideoStatus.Queued"/> or
 /// <see cref="MusicVideoStatus.Downloading"/> with no queued or running <c>MusicVideoDownload</c> command behind them:
 /// the last process was stopped before the download finished, and a list would otherwise show them as on their way for ever.
-/// A video that was already in place by then is filed instead (<see cref="MusicVideoPlacementRecovery"/>).
+/// A video that was already in place by then is filed a moment later (<see cref="MusicVideoPlacementRecovery"/>).
 /// </summary>
 /// <remarks>
 /// Registered after the command executor, which orphans the commands the last process left behind, so a command that is
 /// still queued or started here really is this process's.
 /// </remarks>
-public sealed partial class MusicVideoStartupReclaim : IHostedService
+public sealed partial class MusicVideoStartupReclaim : BackgroundService
 {
     /// <summary>The reason a reclaimed row gives.</summary>
     public const string Reason = "Wondarr restarted before the download finished";
@@ -25,32 +25,38 @@ public sealed partial class MusicVideoStartupReclaim : IHostedService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _time;
     private readonly ILogger<MusicVideoStartupReclaim> _logger;
+    private readonly MusicVideoPlacementRecovery _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoStartupReclaim"/> class.</summary>
     /// <param name="scopeFactory">Gives the database a scope of its own.</param>
+    /// <param name="placements">Finishes the videos that were in place already.</param>
     /// <param name="time">The clock <c>updated_at</c> is read from.</param>
     /// <param name="logger">The log sink.</param>
-    public MusicVideoStartupReclaim(IServiceScopeFactory scopeFactory, TimeProvider time, ILogger<MusicVideoStartupReclaim> logger)
+    public MusicVideoStartupReclaim(
+        IServiceScopeFactory scopeFactory,
+        MusicVideoPlacementRecovery placements,
+        TimeProvider time,
+        ILogger<MusicVideoStartupReclaim> logger)
     {
         ArgumentNullException.ThrowIfNull(scopeFactory);
+        ArgumentNullException.ThrowIfNull(placements);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
 
         _scopeFactory = scopeFactory;
+        _placements = placements;
         _time = time;
         _logger = logger;
     }
 
     /// <inheritdoc />
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public override async Task StartAsync(CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
 
-            // First what was already in place: its row is finished, not failed.
-            await scope.ServiceProvider.GetRequiredService<MusicVideoPlacementRecovery>().RecoverAllAsync(cancellationToken).ConfigureAwait(false);
             await ReclaimAsync(database, _time.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -58,10 +64,26 @@ public sealed partial class MusicVideoStartupReclaim : IHostedService
             // A reclaim that fails must never stop Wondarr from starting.
             LogFailed(_logger, exception);
         }
+
+        await base.StartAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>
+    /// Finishes the placements, in the background: it can copy a replaced video to the recycle bin, and the start does not
+    /// wait for that. What a stop interrupts is settled at the next start.
+    /// </summary>
+    /// <param name="stoppingToken">Triggered when Wondarr stops.</param>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await _placements.RecoverAllAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogFailed(_logger, exception);
+        }
+    }
 
     /// <summary>Fails the rows that wait for a download nobody is running.</summary>
     /// <param name="database">The database.</param>

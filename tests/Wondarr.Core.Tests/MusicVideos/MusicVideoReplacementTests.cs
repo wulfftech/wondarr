@@ -383,7 +383,7 @@ public sealed class MusicVideoReplacementTests : IDisposable
 
         await using (var context = _harness.NewContext())
         {
-            var reclaim = new MusicVideoStartupReclaim(Substitute.For<IServiceScopeFactory>(), _harness.Time, NullLogger<MusicVideoStartupReclaim>.Instance);
+            var reclaim = new MusicVideoStartupReclaim(Substitute.For<IServiceScopeFactory>(), _harness.Recovery(), _harness.Time, NullLogger<MusicVideoStartupReclaim>.Instance);
 
             (await reclaim.ReclaimAsync(context, now, CancellationToken.None)).Should().Be(2);
         }

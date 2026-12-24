@@ -146,6 +146,7 @@ public static class MusicVideoFileRules
         row.SizeBytes = file.Size > 0 ? file.Size : null;
         row.DurationMs = file.DurationMs;
         row.FailureReason = null;
+        row.Placing = null;
 
         file.State = MusicVideoFileState.Adopted;
         file.SongId = songId;

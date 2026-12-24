@@ -21,12 +21,12 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - An item removed from the queue while Wondarr is asking its source for progress stays removed; it could come back and be imported.
 - **Remove file** is refused while the library's folder is not mounted, and waits for a conversion of the same file. It used to forget a file that was still there, or leave the converted copy behind.
 - A video in the music video folder is linked to a song only when none of its names says it is another version, a reaction or footage about the video.
-- A music video that was being filed when Wondarr restarted is finished at the next start. It used to be left in the folder and later listed as your own file.
+- A music video that was being filed when Wondarr restarted is finished after the restart. It used to be left in the folder and later listed as your own file.
 - A music video Wondarr downloaded is no longer listed as your own file under another upper- or lower-case spelling, where picking it moved the song's only copy to the recycle bin.
 - Matching a music video file that has gone no longer removes the song's current video.
 - A downloaded music video can be removed or replaced after the video folder or the layout changed, and the `.nfo` and picture of another video with the same name stay.
 - The music video folder cannot overlap a Soulseek or YouTube download folder.
-- A song waiting to be imported is no longer pulled into a bundled download, and a bundled song no longer affects which releases are tried for the main song.
+- A song waiting to be imported is no longer pulled into a bundled download, and one left over from a bundle no longer makes the main song's next try follow the wrong blocklist.
 - **Missing Search** no longer spends places in its batch on songs that are waiting to be imported.
 - `search.max_auto_attempts_per_search` limits the whole search instead of starting again with every retry.
 - A scheduled task that could not start on time runs once as soon as it can instead of waiting for its next interval.

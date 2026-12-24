@@ -25,6 +25,7 @@ public sealed partial class MusicVideoScanCommandHandler : ICommandHandler
     private readonly IOptionsMonitor<MusicVideoOptions> _options;
     private readonly ILogger<MusicVideoScanCommandHandler> _logger;
     private readonly IMusicVideoTitleBackfill? _titles;
+    private readonly MusicVideoPlacementRecovery? _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoScanCommandHandler"/> class.</summary>
     /// <param name="scanner">Walks the video root.</param>
@@ -32,12 +33,14 @@ public sealed partial class MusicVideoScanCommandHandler : ICommandHandler
     /// <param name="options">The <c>music_videos</c> settings, for the on/off switch.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="titles">Fills the titles of videos downloaded before the title was kept; none leaves them empty.</param>
+    /// <param name="placements">Finishes the videos a stop left unfinished, before the folder is read; none leaves them.</param>
     public MusicVideoScanCommandHandler(
         IMusicVideoFileScanner scanner,
         IMusicVideoIdentifier identifier,
         IOptionsMonitor<MusicVideoOptions> options,
         ILogger<MusicVideoScanCommandHandler> logger,
-        IMusicVideoTitleBackfill? titles = null)
+        IMusicVideoTitleBackfill? titles = null,
+        MusicVideoPlacementRecovery? placements = null)
     {
         ArgumentNullException.ThrowIfNull(scanner);
         ArgumentNullException.ThrowIfNull(identifier);
@@ -49,6 +52,7 @@ public sealed partial class MusicVideoScanCommandHandler : ICommandHandler
         _options = options;
         _logger = logger;
         _titles = titles;
+        _placements = placements;
     }
 
     /// <inheritdoc />
@@ -62,6 +66,12 @@ public sealed partial class MusicVideoScanCommandHandler : ICommandHandler
         if (!_options.CurrentValue.Enabled)
         {
             return "Music videos are turned off.";
+        }
+
+        // The root may have been away at the start: what was being filed is settled now, before its file could count as found.
+        if (_placements is not null)
+        {
+            await _placements.RecoverAllAsync(cancellationToken).ConfigureAwait(false);
         }
 
         MusicVideoScanResult? scanned = null;

@@ -4,9 +4,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Wondarr.Core.Domain;
+using Wondarr.Core.Jobs;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.Tests.Media;
 using Xunit;
 
 namespace Wondarr.Core.Tests.MusicVideos;
@@ -150,6 +152,95 @@ public sealed class MusicVideoPlacementRecoveryTests : IDisposable
         (await fresh.MusicVideos.SingleAsync()).Path.Should().Be(Destination);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_video_a_finished_one_replaces_goes_to_the_recycle_bin(bool alreadyGone)
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop");
+        var old = _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.mp4", "old video");
+        _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.mkv", "new video");
+        var sidecar = _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.nfo", "sidecar");
+        await AddPlacingAsync(song.Id, old);
+
+        if (alreadyGone)
+        {
+            File.Delete(old);
+        }
+
+        await StartAsync();
+
+        File.Exists(old).Should().BeFalse();
+        File.Exists(sidecar).Should().Be(alreadyGone, "once the old video has left, its name's sidecar is the new one's");
+        await using var fresh = _harness.NewContext();
+        (await fresh.MusicVideos.SingleAsync()).Path.Should().Be(Destination);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Removing_a_video_or_its_song_takes_the_file_a_stop_left_unfinished(bool deleteSong)
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop");
+        await AddPlacingAsync(song.Id, replaces: null);
+        _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.mkv", "new video");
+
+        await using var context = _harness.NewContext();
+        var videos = _harness.Videos(context, _harness.Recovery());
+
+        if (deleteSong)
+        {
+            await videos.RecycleForDeletedSongsAsync([song.Id], CancellationToken.None);
+        }
+        else
+        {
+            await videos.DeleteAsync(song.Id, blocklist: false, CancellationToken.None);
+        }
+
+        File.Exists(Destination).Should().BeFalse("a file left behind would be listed as the user's own");
+    }
+
+    [Fact]
+    public async Task A_placement_whose_download_is_running_is_left_to_it()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop");
+        await AddPlacingAsync(song.Id, replaces: null);
+        _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.mkv", "new video");
+        await _harness.AddActiveDownloadAsync(song.Id, VideoId, CommandStatus.Started);
+
+        await StartAsync();
+
+        await using var fresh = _harness.NewContext();
+        (await fresh.MusicVideos.SingleAsync()).Placing.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task A_scan_first_finishes_what_a_late_mount_left_open()
+    {
+        await _harness.InitAsync();
+        var song = await _harness.AddSongAsync("Teardrop");
+        await AddPlacingAsync(song.Id, replaces: null);
+        _harness.Temp.CreateFile("videos/Massive Attack/Massive Attack - Teardrop.mkv", "new video");
+
+        await using (var context = _harness.NewContext())
+        {
+            var handler = new MusicVideoScanCommandHandler(
+                _harness.Scanner(context, new ScanProbe()),
+                _harness.Identifier(context),
+                new TestOptionsMonitor<MusicVideoOptions>(_harness.Options),
+                NullLogger<MusicVideoScanCommandHandler>.Instance,
+                placements: _harness.Recovery());
+
+            await handler.ExecuteAsync(new CommandContext(1, null, CommandTrigger.Manual, _ => Task.CompletedTask), CancellationToken.None);
+        }
+
+        await using var fresh = _harness.NewContext();
+        (await fresh.MusicVideos.SingleAsync()).Path.Should().Be(Destination);
+    }
+
     private async Task ImportAsync(long songId)
     {
         await using var context = _harness.NewContext();
@@ -161,13 +252,16 @@ public sealed class MusicVideoPlacementRecoveryTests : IDisposable
     {
         await using var services = new ServiceCollection()
             .AddScoped(_ => _harness.NewContext())
-            .AddScoped(provider => _harness.Recovery(provider.GetRequiredService<WondarrDbContext>()))
             .BuildServiceProvider();
 
-        await new MusicVideoStartupReclaim(
+        using var reclaim = new MusicVideoStartupReclaim(
             services.GetRequiredService<IServiceScopeFactory>(),
+            _harness.Recovery(),
             _harness.Time,
-            NullLogger<MusicVideoStartupReclaim>.Instance).StartAsync(CancellationToken.None);
+            NullLogger<MusicVideoStartupReclaim>.Instance);
+        await reclaim.StartAsync(CancellationToken.None);
+        await reclaim.ExecuteTask!;
+        await reclaim.StopAsync(CancellationToken.None);
     }
 
     /// <summary>A row as a stop leaves it: a filed video being replaced, or a first download.</summary>

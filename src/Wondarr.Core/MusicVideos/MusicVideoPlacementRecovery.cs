@@ -1,7 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Wondarr.Core.Domain;
+using Wondarr.Core.Importing;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 
@@ -131,46 +134,56 @@ internal sealed record MusicVideoPlacing(
     private sealed record ImportedHistoryData(string YouTubeVideoId, string FoundBy, string Path, IReadOnlyList<string> RecycledPaths);
 }
 
-/// <summary>Finishes the videos that were put in place, or were about to be, when the last process stopped.</summary>
-public sealed partial class MusicVideoPlacementRecovery
+/// <summary>
+/// Finishes the videos that were put in place, or were about to be, when the last process stopped. Every row is settled in a
+/// database scope of its own and one at a time, so it can be called from any other work on the same song.
+/// </summary>
+public sealed partial class MusicVideoPlacementRecovery : IDisposable
 {
-    private readonly WondarrDbContext _database;
-    private readonly IMusicVideoService _videos;
+    private readonly IServiceScopeFactory _scopes;
     private readonly IDiskOperations _disk;
     private readonly ILibraryRoots _roots;
+    private readonly IOptionsMonitor<ImportOptions> _importOptions;
     private readonly ILogger<MusicVideoPlacementRecovery> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoPlacementRecovery"/> class.</summary>
-    /// <param name="database">The database.</param>
-    /// <param name="videos">Recycles the video a finished one replaces.</param>
+    /// <param name="scopes">Gives each row its own database and <see cref="IMusicVideoService"/>.</param>
     /// <param name="disk">Tells what is in place, and renames a staged video.</param>
     /// <param name="roots">Tells whether the root is mounted.</param>
+    /// <param name="importOptions">The import settings, for the file mode.</param>
     /// <param name="logger">Logs what was finished.</param>
     public MusicVideoPlacementRecovery(
-        WondarrDbContext database,
-        IMusicVideoService videos,
+        IServiceScopeFactory scopes,
         IDiskOperations disk,
         ILibraryRoots roots,
+        IOptionsMonitor<ImportOptions> importOptions,
         ILogger<MusicVideoPlacementRecovery> logger)
     {
-        ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(videos);
+        ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(importOptions);
         ArgumentNullException.ThrowIfNull(logger);
 
-        _database = database;
-        _videos = videos;
+        _scopes = scopes;
         _disk = disk;
         _roots = roots;
+        _importOptions = importOptions;
         _logger = logger;
     }
+
+    /// <inheritdoc />
+    public void Dispose() => _gate.Dispose();
 
     /// <summary>Settles every row with an unfinished placement that no queued or running download owns.</summary>
     /// <param name="cancellationToken">Cancels the work between rows.</param>
     public async Task RecoverAllAsync(CancellationToken cancellationToken)
     {
-        var songIds = await _database.MusicVideos
+        await using var scope = _scopes.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
+
+        var songIds = await database.MusicVideos
             .AsNoTracking()
             .Where(video => video.Placing != null)
             .Select(video => video.SongId)
@@ -179,38 +192,50 @@ public sealed partial class MusicVideoPlacementRecovery
 
         foreach (var songId in songIds)
         {
-            if (await ActiveDownloads.ExistsAsync(_database, songId, cancellationToken).ConfigureAwait(false))
-            {
-                continue;
-            }
-
-            try
-            {
-                await RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MusicVideoTimeoutException or DbUpdateException)
-            {
-                // Kept on the row: the next start, or the next download for the song, asks again.
-                _database.ChangeTracker.Clear();
-                LogLeft(_logger, songId, exception);
-            }
+            await RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>
     /// Settles one song's unfinished placement: the row gets the video that is in place, or forgets a placement that never
-    /// happened. A root that is not ready says nothing about the file, so the placement is kept.
+    /// happened. A root that is not ready, or a disk that fails, says nothing about the file, so the placement is kept for
+    /// the next time. A song with a download on its way is left to that download.
     /// </summary>
     /// <param name="songId">The song.</param>
     /// <param name="cancellationToken">Cancels the work until a file is known to be in place.</param>
+    /// <param name="isDownload">Whether the caller is the song's download itself.</param>
     /// <returns>The id of the video that is filed now, or <see langword="null"/> when none was finished.</returns>
-    public async Task<string?> RecoverAsync(long songId, CancellationToken cancellationToken)
+    public async Task<string?> RecoverAsync(long songId, CancellationToken cancellationToken, bool isDownload = false)
     {
-        var row = await _database.MusicVideos
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await using var scope = _scopes.CreateAsyncScope();
+
+            return await SettleAsync(scope.ServiceProvider, songId, isDownload, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MusicVideoTimeoutException or DbUpdateException)
+        {
+            LogLeft(_logger, songId, exception);
+
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<string?> SettleAsync(IServiceProvider services, long songId, bool isDownload, CancellationToken cancellationToken)
+    {
+        var database = services.GetRequiredService<WondarrDbContext>();
+        var row = await database.MusicVideos
             .FirstOrDefaultAsync(video => video.SongId == songId && video.Placing != null, cancellationToken)
             .ConfigureAwait(false);
 
-        if (row is null)
+        // Asked under the gate: a download that starts later waits there before it files anything.
+        if (row is null || (!isDownload && await ActiveDownloads.ExistsAsync(database, songId, cancellationToken).ConfigureAwait(false)))
         {
             return null;
         }
@@ -219,8 +244,6 @@ public sealed partial class MusicVideoPlacementRecovery
 
         if (placing is not null && await _roots.CheckAsync(placing.Root, cancellationToken).ConfigureAwait(false) != LibraryRootStatus.Ready)
         {
-            _database.ChangeTracker.Clear();
-
             return null;
         }
 
@@ -229,23 +252,28 @@ public sealed partial class MusicVideoPlacementRecovery
 
         if (finished)
         {
-            var (recycled, oldRecycled) = await RecycleReplacedAsync(row, placing!).ConfigureAwait(false);
+            ApplyPermissions(songId, placing!.Path);
+
+            var (recycled, oldRecycled) = await RecycleReplacedAsync(services.GetRequiredService<IMusicVideoService>(), row, placing).ConfigureAwait(false);
             var replacedFound = row is { Status: MusicVideoStatus.Present, FoundBy: MusicVideoFoundBy.Existing } ? row.Path : null;
 
-            await placing!.ApplyAsync(_database, row, replacedFound, oldRecycled, recycled).ConfigureAwait(false);
-            LogFinished(_logger, placing.YouTubeVideoId, songId, placing.Path);
+            await placing.ApplyAsync(database, row, replacedFound, oldRecycled, recycled).ConfigureAwait(false);
         }
         else
         {
             row.Placing = null;
         }
 
-        await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
-        // The importer goes on in this context with updates that bypass the tracker.
-        _database.ChangeTracker.Clear();
+        if (!finished)
+        {
+            return null;
+        }
 
-        return finished ? placing!.YouTubeVideoId : null;
+        LogFinished(_logger, placing!.YouTubeVideoId, songId, placing.Path);
+
+        return placing.YouTubeVideoId;
     }
 
     /// <summary>
@@ -273,18 +301,36 @@ public sealed partial class MusicVideoPlacementRecovery
         return _disk.FileExists(placing.Path);
     }
 
-    private async Task<(IReadOnlyList<string> Recycled, bool OldRecycled)> RecycleReplacedAsync(MusicVideo row, MusicVideoPlacing placing)
+    private void ApplyPermissions(long songId, string path)
     {
-        if (placing.Replaces is null || placing.SamePlace)
-        {
-            return ([], placing.SamePlace);
-        }
-
         try
         {
-            var old = new MusicVideo { SongId = row.SongId, Path = placing.Replaces, FoundBy = row.FoundBy };
+            PlacementPermissions.Apply(_disk, _importOptions.CurrentValue, [path], []);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogPermissionsFailed(_logger, songId, exception);
+        }
+    }
 
-            return (await _videos.RecycleFilesAsync(old, CancellationToken.None, placing.Path).ConfigureAwait(false), true);
+    private async Task<(IReadOnlyList<string> Recycled, bool OldRecycled)> RecycleReplacedAsync(
+        IMusicVideoService videos,
+        MusicVideo row,
+        MusicVideoPlacing placing)
+    {
+        try
+        {
+            // One that has left already took its sidecars along; what carries its name now belongs to the new video.
+            if (placing.Replaces is not { } replaced
+                || placing.SamePlace
+                || !await MusicVideoDisk.RunAsync(() => _disk.FileExists(replaced), CancellationToken.None).ConfigureAwait(false))
+            {
+                return ([], placing.Replaces is not null);
+            }
+
+            var old = new MusicVideo { SongId = row.SongId, Path = replaced, FoundBy = row.FoundBy };
+
+            return (await videos.RecycleFilesAsync(old, CancellationToken.None, placing.Path).ConfigureAwait(false), true);
         }
         catch (Exception exception) when (exception is MusicVideoInReferenceLibraryException
             or MusicVideoPathException
@@ -292,7 +338,7 @@ public sealed partial class MusicVideoPlacementRecovery
             or MusicVideoTimeoutException)
         {
             // The new video is in place; the old one stays where it was, and the log says so.
-            LogOldVideoLeft(_logger, row.SongId, placing.Replaces, exception);
+            LogOldVideoLeft(_logger, row.SongId, placing.Replaces!, exception);
 
             return ([], false);
         }
@@ -303,6 +349,9 @@ public sealed partial class MusicVideoPlacementRecovery
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The unfinished music video of song {SongId} could not be settled and is tried again later")]
     private static partial void LogLeft(ILogger logger, long songId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The permissions of the music video of song {SongId} could not be set")]
+    private static partial void LogPermissionsFailed(ILogger logger, long songId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The new music video of song {SongId} is in place, but the old one at {Path} could not be recycled and stays where it is")]
     private static partial void LogOldVideoLeft(ILogger logger, long songId, string path, Exception exception);

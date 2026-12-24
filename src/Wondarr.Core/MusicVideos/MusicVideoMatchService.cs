@@ -189,6 +189,7 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
     private readonly IMusicVideoService _videos;
     private readonly IDiskOperations _disk;
     private readonly ILogger<MusicVideoMatchService> _logger;
+    private readonly MusicVideoPlacementRecovery? _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoMatchService"/> class.</summary>
     /// <param name="database">The database.</param>
@@ -196,12 +197,14 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
     /// <param name="videos">Recycles the video a replacement takes the place of.</param>
     /// <param name="disk">Tells whether the chosen file is there, and whether two paths are one file.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="placements">Finishes a video of the song that a stop left unfinished; none leaves it.</param>
     public MusicVideoMatchService(
         WondarrDbContext database,
         IOptionsMonitor<MusicVideoOptions> options,
         IMusicVideoService videos,
         IDiskOperations disk,
-        ILogger<MusicVideoMatchService> logger)
+        ILogger<MusicVideoMatchService> logger,
+        MusicVideoPlacementRecovery? placements = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(options);
@@ -214,6 +217,7 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
         _videos = videos;
         _disk = disk;
         _logger = logger;
+        _placements = placements;
     }
 
     /// <inheritdoc />
@@ -312,6 +316,12 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
     /// <inheritdoc />
     public async Task<MusicVideoMatchResult> ResolveAsync(long id, long songId, bool replace, CancellationToken cancellationToken)
     {
+        // Before anything is read: it can give the song its video and drop a file's row.
+        if (_placements is not null)
+        {
+            await _placements.RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
+        }
+
         var file = await _database.MusicVideoFiles.FirstOrDefaultAsync(row => row.Id == id, cancellationToken).ConfigureAwait(false);
 
         if (file is null)
