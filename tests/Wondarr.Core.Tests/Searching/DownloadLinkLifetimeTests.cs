@@ -196,6 +196,7 @@ public sealed class DownloadLinkLifetimeTests
         await using var context = host.Database.CreateContext(host.Time);
         var bundled = await context.Candidates.AsNoTracking().SingleAsync(record => record.SongId == beta && record.BlocklistKey.Contains("02 - Beta"), Token);
         bundled.Normalised.Should().NotContain(AcceptedPasskey);
+        bundled.Grabbed.Should().BeTrue("a refused bundled record is not offered again");
     }
 
     /// <summary>A torrent container with one link, as an indexer lists it.</summary>

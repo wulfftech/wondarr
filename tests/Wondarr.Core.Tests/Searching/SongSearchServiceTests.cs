@@ -613,6 +613,92 @@ public async Task A_container_grab_takes_the_other_wanted_songs_of_the_same_arti
     }
 }
 
+[Theory]
+[InlineData(QueueItemState.Completed)]
+[InlineData(QueueItemState.Importing)]
+public async Task A_song_waiting_for_or_in_its_import_is_not_pulled_into_a_bundle(QueueItemState state)
+{
+    await using var host = await SearchTestHost.CreateAsync();
+    var (alpha, beta) = await SeedTwoSongsOfOneArtistAsync(host);
+    await SeedActiveQueueItemAsync(host, beta);
+
+    await using (var seed = host.Database.CreateContext(host.Time))
+    {
+        (await seed.QueueItems.SingleAsync(item => item.SongId == beta, Token)).State = state;
+        await seed.SaveChangesAsync(Token);
+    }
+
+    var candidate = SearchTestHost.Candidate("Selected Ambient Works/01 - Alpha.flac") with
+    {
+        Container = CandidateContainer.AlbumContainer,
+        Release = new ContainerRelease
+        {
+            IndexerId = 1,
+            IndexerName = "Indexer",
+            Title = "Aphex Twin - Selected Ambient Works [FLAC]",
+            ReleaseId = "guid-1",
+            FileIndex = 0,
+            Files =
+            [
+                new(0, "Selected Ambient Works/01 - Alpha.flac", 30_000_000),
+                new(1, "Selected Ambient Works/02 - Beta.flac", 30_000_000),
+            ],
+        },
+    };
+
+    await using var context = host.Database.CreateContext(host.Time);
+    var bundle = await ContainerBundler.FindAsync(context, alpha, candidate, Token);
+
+    bundle.Should().BeEmpty();
+}
+
+[Fact]
+public async Task Another_songs_leftover_candidate_does_not_decide_which_blocklist_the_run_is_judged_by()
+{
+    await using var host = await SearchTestHost.CreateAsync();
+    var (alpha, beta) = await SeedTwoSongsOfOneArtistAsync(host);
+    var blocked = SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac");
+    host.Provider.Candidates.Add(blocked);
+    var search = await host.Search.SearchAsync(alpha, SearchTrigger.Automatic, grab: false, Token);
+
+    await host.Blocklist.AddAsync(
+        new BlocklistItem { SongId = alpha, SourceType = blocked.SourceType, BlocklistKey = blocked.BlocklistKey, Reason = "Wrong recording" },
+        Token);
+
+    // What a bundled song that could not be grabbed leaves behind: a top-scored record of its own.
+    await using (var seed = host.Database.CreateContext(host.Time))
+    {
+        seed.Candidates.Add(new CandidateRecord
+        {
+            SearchRunId = search.SearchRunId,
+            SongId = beta,
+            SourceType = SourceTypes.Soulseek,
+            BlocklistKey = "peer\u001fMusic\\Beta.flac",
+            DisplayName = "Beta.flac",
+            RemotePath = "Music\\Beta.flac",
+            Normalised = JsonSerializer.Serialize(SearchTestHost.Candidate("Music\\Beta.flac"), SongSearchService.Json),
+            Score = 100_000,
+            Accepted = true,
+        });
+        await seed.SaveChangesAsync(Token);
+    }
+
+    var grabbed = await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    grabbed.Should().BeNull("the song's only release is blocklisted and the other record is not this song's");
+    host.Provider.Grabs.Should().BeEmpty();
+}
+
+private static async Task<(long Alpha, long Beta)> SeedTwoSongsOfOneArtistAsync(SearchTestHost host)
+{
+    var alpha = await host.SeedSongAsync("Alpha");
+
+    await using var context = host.Database.CreateContext(host.Time);
+    var artistId = (await context.Songs.SingleAsync(song => song.Id == alpha, Token)).PrimaryArtistId;
+
+    return (alpha, await host.SeedSongAsync("Beta", artistId: artistId));
+}
+
 [Fact]
 public async Task Judging_pushed_candidates_records_a_push_run_and_grabs_the_accepted_one()
 {

@@ -1011,8 +1011,16 @@ public sealed partial class SongSearchService : ISongSearchService
     /// <inheritdoc />
     public async Task<long?> GrabBestAsync(long searchRunId, int attempt, CancellationToken cancellationToken)
     {
+        // The run's song, not a candidate's: a bundled grab leaves records of other songs on the same run.
+        var songId = await _database.SearchRuns
+            .AsNoTracking()
+            .Where(run => run.Id == searchRunId)
+            .Select(run => run.SongId)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         var candidates = await _database.Candidates
-            .Where(candidate => candidate.SearchRunId == searchRunId && candidate.Accepted && !candidate.Grabbed)
+            .Where(candidate => candidate.SearchRunId == searchRunId && candidate.SongId == songId && candidate.Accepted && !candidate.Grabbed)
             .OrderByDescending(candidate => candidate.Score)
             .ThenBy(candidate => candidate.Id)
             .ToListAsync(cancellationToken)
@@ -1025,7 +1033,7 @@ public sealed partial class SongSearchService : ISongSearchService
 
         // The run may be old: a reference scan can have linked the song since it was searched. The
         // user's own file is never replaced, so nothing is grabbed for it.
-        if (await IsOwnedThroughReferenceAsync(candidates[0].SongId, cancellationToken).ConfigureAwait(false))
+        if (await IsOwnedThroughReferenceAsync(songId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -1040,14 +1048,14 @@ public sealed partial class SongSearchService : ISongSearchService
         {
             blocked.UnionWith(
                 await _blocklist
-                    .GetActiveKeysAsync(sourceType, candidates[0].SongId, cancellationToken)
+                    .GetActiveKeysAsync(sourceType, songId, cancellationToken)
                     .ConfigureAwait(false));
         }
 
         // What the import may have learned since the run judged its candidates: a title the fingerprint
         // named instead of the song, or enough compilation files that passed on their title alone and were
         // another recording. Only then is the song read.
-        var learnedSong = await LoadLearnedSongAsync(candidates[0].SongId, blocked, cancellationToken).ConfigureAwait(false);
+        var learnedSong = await LoadLearnedSongAsync(songId, blocked, cancellationToken).ConfigureAwait(false);
 
         // One search run may only try so many candidates: the attempt number the caller passes in
         // comes from the queue tracker (P2-13), and the budget keeps a run from working through a
@@ -1445,9 +1453,10 @@ public sealed partial class SongSearchService : ISongSearchService
             {
                 _database.Entry(record).State = EntityState.Detached;
             }
-            else if (exception is AlreadyDownloadingException && _database.Entry(record).State != EntityState.Detached)
+            else if (exception is AlreadyDownloadingException or GrabFailedException && _database.Entry(record).State != EntityState.Detached)
             {
-                // The saved record will never be grabbed through this path, and it holds the link.
+                // A refused record counts as tried, so it is never picked again, and it holds the link.
+                record.Grabbed = true;
                 ClearLinks(record);
                 await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
