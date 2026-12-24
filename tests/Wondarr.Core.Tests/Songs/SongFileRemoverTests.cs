@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Wondarr.Core.Domain;
+using Wondarr.Core.Importing;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Plex;
@@ -28,11 +29,14 @@ public sealed class SongFileRemoverTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "wondarr-tests", Guid.NewGuid().ToString("N"));
     private readonly IRecycleBin _bin = Substitute.For<IRecycleBin>();
     private readonly IPlexLibraryUpdater _plex = Substitute.For<IPlexLibraryUpdater>();
+    private readonly LibraryRoots _roots = new(new DiskOperations());
+    private readonly SongFileLock _lock = new();
 
     public SongFileRemoverTests()
     {
         Directory.CreateDirectory(Path.Combine(_root, "music", "The Saddle Club", "Singles"));
         Directory.CreateDirectory(Path.Combine(_root, "bin"));
+        _roots.Mark(Path.Combine(_root, "music"));
 
         // The bin moves the file, as the real one does, so the test sees where it went.
         _bin.RecycleAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -247,6 +251,64 @@ public sealed class SongFileRemoverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_on_a_share_that_is_not_mounted_is_not_taken_for_a_deleted_one()
+    {
+        await using var context = await ContextAsync();
+        var (song, _, _) = await SeedAsync(context);
+        var music = Path.Combine(_root, "music");
+        Directory.Move(music, music + "-elsewhere");
+        Directory.CreateDirectory(music);
+
+        var act = () => Remover(context).RemoveAsync(song.Id, blocklist: true, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<SongLibraryNotReadyException>()).WithMessage("*unmounted share*");
+        await using var fresh = _database.CreateContext(_time);
+        (await fresh.SongFiles.CountAsync()).Should().Be(1);
+        (await fresh.Blocklist.CountAsync()).Should().Be(0);
+        (await fresh.History.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Waits_for_whoever_is_working_on_the_songs_file_and_removes_what_they_left()
+    {
+        await using var context = await ContextAsync();
+        var (song, file, _) = await SeedAsync(context);
+        var converted = Path.ChangeExtension(file, ".opus");
+        await using var request = _database.CreateContext(_time);
+        Task<SongFileRemoval?> removal;
+
+        await using (await _lock.AcquireAsync(song.Id, CancellationToken.None))
+        {
+            // A conversion that is running holds the lock, and swaps the file and the row's path.
+            removal = Remover(request).RemoveAsync(song.Id, blocklist: false, CancellationToken.None);
+
+            var early = await Task.WhenAny(removal, Task.Delay(TimeSpan.FromMilliseconds(200)));
+            early.Should().NotBeSameAs(removal);
+
+            File.Move(file, converted);
+            await context.SongFiles.ExecuteUpdateAsync(update => update.SetProperty(row => row.Path, converted));
+        }
+
+        (await removal)!.Path.Should().Be(converted);
+        File.Exists(converted).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_request_that_is_closed_after_the_file_moved_still_forgets_it()
+    {
+        await using var context = await ContextAsync();
+        var (song, file, _) = await SeedAsync(context);
+        using var request = new CancellationTokenSource();
+        _bin.When(bin => bin.RecycleAsync(file, Arg.Any<string>(), Arg.Any<CancellationToken>())).Do(_ => request.Cancel());
+
+        (await Remover(context).RemoveAsync(song.Id, blocklist: true, request.Token)).Should().NotBeNull();
+
+        await using var fresh = _database.CreateContext(_time);
+        (await fresh.SongFiles.CountAsync()).Should().Be(0);
+        (await fresh.History.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task A_song_without_a_file_or_an_unknown_song_is_nothing_to_remove()
     {
         await using var context = await ContextAsync();
@@ -273,7 +335,7 @@ public sealed class SongFileRemoverTests : IDisposable
     }
 
     private SongFileRemover Remover(WondarrDbContext context) =>
-        new(context, _bin, NullLogger<SongFileRemover>.Instance, _plex);
+        new(context, _bin, _roots, _lock, NullLogger<SongFileRemover>.Instance, _plex);
 
     /// <summary>A song in the default library, moved under the temp root, with a real file from a Soulseek grab.</summary>
     private async Task<(Song Song, string File, CandidateRecord Candidate)> SeedAsync(
