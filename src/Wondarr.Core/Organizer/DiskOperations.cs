@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Wondarr.Core.Organizer;
 
 /// <summary>
@@ -33,7 +35,11 @@ public interface IDiskOperations
     /// <summary>The size of the file at <paramref name="path"/> in bytes.</summary>
     long GetFileSize(string path);
 
-    /// <summary>Moves a file, and never overwrites: an existing target throws.</summary>
+    /// <summary>
+    /// Moves a file, and never overwrites: an existing target throws. Between two file systems it is a
+    /// <see cref="CopyFile"/> and then a delete of the source; when that delete fails the exception
+    /// surfaces with the whole file at both paths.
+    /// </summary>
     void MoveFile(string source, string target);
 
     /// <summary>
@@ -80,7 +86,7 @@ public interface IDiskOperations
 public sealed class DiskOperations : IDiskOperations
 {
     /// <summary>The suffix a copy carries until it is complete.</summary>
-    internal const string PartialSuffix = ".partial";
+    public const string PartialSuffix = ".partial";
 
     /// <summary>
     /// How a directory walk behaves: every file below it, and symlinked directories left alone so a
@@ -143,7 +149,27 @@ public sealed class DiskOperations : IDiskOperations
     public long GetFileSize(string path) => new FileInfo(path).Length;
 
     /// <inheritdoc />
-    public void MoveFile(string source, string target) => File.Move(source, target, overwrite: false);
+    public void MoveFile(string source, string target)
+    {
+        // File.Move copies between file systems straight to the final name, so a process killed on the
+        // way leaves a truncated file that looks finished.
+        // A taken target and a missing source are left to it: it throws for both, and it lets a rename
+        // change only the case of a name.
+        if (!File.Exists(source) || File.Exists(target))
+        {
+            File.Move(source, target, overwrite: false);
+
+            return;
+        }
+
+        if (TryRename(source, target))
+        {
+            return;
+        }
+
+        CopyFile(source, target);
+        File.Delete(source);
+    }
 
     /// <inheritdoc />
     public void CopyFile(string source, string target)
@@ -277,6 +303,51 @@ public sealed class DiskOperations : IDiskOperations
         {
             Directory.Delete(path);
         }
+    }
+
+    /// <summary>
+    /// Renames a file onto a free name. False when the two are on different file systems and the bytes
+    /// have to be copied; any other failure throws.
+    /// </summary>
+    private static bool TryRename(string source, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (!string.Equals(
+                Path.GetPathRoot(Path.GetFullPath(source)),
+                Path.GetPathRoot(Path.GetFullPath(target)),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            try
+            {
+                if (NativeMethods.Rename(source, target) == 0)
+                {
+                    return true;
+                }
+
+                if (Marshal.GetLastPInvokeError() == NativeMethods.CrossDevice)
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is DllNotFoundException
+                or EntryPointNotFoundException
+                or BadImageFormatException)
+            {
+                // Whether the two share a file system cannot be asked here, and a copy is always safe.
+                return false;
+            }
+        }
+
+        // One file system (Windows), or a refusal: this throws the exception that names it.
+        File.Move(source, target, overwrite: false);
+
+        return true;
     }
 
     /// <summary>Drops the half of a failed copy. The copy's own failure is the one that surfaces.</summary>

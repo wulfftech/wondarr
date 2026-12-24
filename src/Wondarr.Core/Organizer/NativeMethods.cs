@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 namespace Wondarr.Core.Organizer;
 
 /// <summary>
-/// The two file-system calls the BCL does not expose: hard links, and the device/inode pair that
-/// says whether two paths are the same file (a hard link at a second path is not a copy).
-/// Every caller treats a failure as "not possible here" and falls back to copying.
+/// The file-system calls the BCL does not expose: hard links, a rename that never turns into a copy,
+/// and the device/inode pair that says whether two paths are the same file (a hard link at a second
+/// path is not a copy). Every caller treats a failure as "not possible here" and falls back to copying.
 /// </summary>
 internal static class NativeMethods
 {
@@ -14,6 +14,9 @@ internal static class NativeMethods
     /// has no functions in it, so the versioned shared object is asked for by name.
     /// </summary>
     private const string LinuxLibc = "libc.so.6";
+
+    /// <summary><c>errno</c> when the two paths are on different file systems (<c>EXDEV</c>, 18 on every Unix).</summary>
+    internal const int CrossDevice = 18;
 
     /// <summary>The C library to call on macOS and the BSDs, where <c>libc</c> is a real object.</summary>
     private const string UnixLibc = "libc";
@@ -29,6 +32,13 @@ internal static class NativeMethods
     /// <summary>POSIX <c>link(2)</c>: zero on success, -1 with <c>errno</c> set otherwise.</summary>
     internal static int Link(string existing, string newLink) =>
         OperatingSystem.IsLinux() ? LinkLinux(existing, newLink) : LinkUnix(existing, newLink);
+
+    /// <summary>
+    /// POSIX <c>rename(2)</c>: zero on success, -1 with <c>errno</c> set otherwise. It replaces an existing
+    /// target, so the caller checks that there is none.
+    /// </summary>
+    internal static int Rename(string source, string target) =>
+        OperatingSystem.IsLinux() ? RenameLinux(source, target) : RenameUnix(source, target);
 
     /// <summary>POSIX <c>stat(2)</c>: zero on success, -1 with <c>errno</c> set otherwise.</summary>
     internal static int Stat(string path, out StatBuffer buffer)
@@ -50,6 +60,16 @@ internal static class NativeMethods
     private static extern int LinkUnix(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string existing,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string newLink);
+
+    [DllImport(LinuxLibc, EntryPoint = "rename", SetLastError = true)]
+    private static extern int RenameLinux(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string source,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string target);
+
+    [DllImport(UnixLibc, EntryPoint = "rename", SetLastError = true)]
+    private static extern int RenameUnix(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string source,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string target);
 
     [DllImport(LinuxLibc, EntryPoint = "stat", SetLastError = true)]
     private static extern int StatLinux(

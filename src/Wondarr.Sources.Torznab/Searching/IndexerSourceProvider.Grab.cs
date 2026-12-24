@@ -6,6 +6,7 @@ using Wondarr.Core.Domain;
 using Wondarr.Core.DownloadClients;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Indexers;
+using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Sources;
 using Wondarr.Sources.Torznab.Clients;
@@ -1012,9 +1013,12 @@ public sealed partial class IndexerSourceProvider
         return target;
     }
 
-    /// <summary>The file an earlier poll staged, if any.</summary>
+    /// <summary>The file an earlier poll staged, if any. The leftover of a copy that was stopped is not one.</summary>
     private string? Staged(string stagingDir) =>
-        _disk.DirectoryExists(stagingDir) ? _disk.EnumerateFiles(stagingDir).FirstOrDefault() : null;
+        _disk.DirectoryExists(stagingDir)
+            ? _disk.EnumerateFiles(stagingDir)
+                .FirstOrDefault(file => !file.EndsWith(DiskOperations.PartialSuffix, StringComparison.Ordinal))
+            : null;
 
     /// <summary>Removes the job from the client; false (and a Warning) when the client would not.</summary>
     private async Task<bool> RemoveJobAsync(DownloadClient client, string jobId, CancellationToken cancellationToken)
