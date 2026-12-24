@@ -158,7 +158,8 @@ public sealed partial class Transcoder : ITranscoder
     {
         // -nostdin: never read an inherited terminal. -n (added with the output below): never overwrite,
         // and never stop to ask whether to.
-        var arguments = new List<string> { "-nostdin", "-i", sourcePath, "-vn", "-map", "0:a:0" };
+        // -hide_banner -v error: stderr holds only what went wrong, never the version banner.
+        var arguments = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-i", sourcePath, "-vn", "-map", "0:a:0" };
 
         switch (policy.Codec, policy.Mode)
         {
@@ -224,12 +225,17 @@ public sealed partial class Transcoder : ITranscoder
 
     private static TimeSpan Timeout(MediaToolsOptions options) => TimeSpan.FromSeconds(options.TimeoutSeconds);
 
-    /// <summary>The first line of the encoder's stderr, which is where ffmpeg says why it failed.</summary>
+    /// <summary>
+    /// The last line of the encoder's stderr, which is where ffmpeg says what stopped it; its closing
+    /// "Conversion failed!" says nothing and is used only when there is no other line.
+    /// </summary>
     private static string Trim(string standardError)
     {
-        var firstLine = standardError.Split('\n')[0].Trim();
+        var lines = standardError.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        return firstLine.Length == 0 ? "the encoder wrote nothing" : firstLine;
+        return lines.LastOrDefault(line => !string.Equals(line, "Conversion failed!", StringComparison.Ordinal))
+            ?? lines.LastOrDefault()
+            ?? "the encoder wrote nothing";
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Transcoded {Source} to {Target} ({Container})")]
