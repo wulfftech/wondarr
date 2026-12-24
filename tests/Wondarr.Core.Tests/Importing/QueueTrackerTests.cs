@@ -818,6 +818,26 @@ internal sealed class QueueTestHost : IAsyncDisposable
     /// <summary>What the user can do to the queue.</summary>
     public IQueueActions Actions => _services.GetRequiredService<IQueueActions>();
 
+    /// <summary>
+    /// Has <see cref="Actions"/>' own context read the item now, so that it still believes what it read
+    /// when something else has changed the row since.
+    /// </summary>
+    /// <param name="queueItemId">The item to read.</param>
+    public Task ReadForActionsAsync(long queueItemId) =>
+        _services.GetRequiredService<WondarrDbContext>().QueueItems.SingleAsync(item => item.Id == queueItemId);
+
+    /// <summary>Writes one item's state, as another scope would.</summary>
+    /// <param name="queueItemId">The item to change.</param>
+    /// <param name="state">Its new state.</param>
+    public async Task SetStateAsync(long queueItemId, QueueItemState state)
+    {
+        await using var context = _database.CreateContext(Time);
+
+        await context.QueueItems
+            .Where(item => item.Id == queueItemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.State, state));
+    }
+
     /// <summary>Builds a host over a fresh database and a fresh downloads folder.</summary>
     /// <param name="configure">Changes the poll intervals and timeouts.</param>
     /// <param name="configureSearch">Changes the attempt budget.</param>
@@ -1331,6 +1351,9 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
     /// <summary>Every handle that was cancelled.</summary>
     public List<GrabHandle> Cancels { get; } = [];
 
+    /// <summary>Runs inside every cancel call, while the source is being asked.</summary>
+    public Func<Task>? OnCancel { get; set; }
+
     /// <inheritdoc />
     public string SourceType { get; set; } = SourceTypes.Soulseek;
 
@@ -1383,6 +1406,7 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
 
         return CancelFailure is { } failure
             ? Task.FromException(failure)
+            : OnCancel is { } hook ? hook()
             : Task.CompletedTask;
     }
 }

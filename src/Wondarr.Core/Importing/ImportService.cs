@@ -296,6 +296,12 @@ public sealed partial class ImportService : IImportService
         // already; that is looked at below, once the library is known to be there.
         if (item.ImportTarget is null && !File.Exists(downloadPath))
         {
+            // The user may have just removed the item, and its download with it.
+            if (!await StartAsync(item, now, cancellationToken).ConfigureAwait(false))
+            {
+                return ImportOutcome.NotReady;
+            }
+
             return await FailMissingDownloadAsync(item, downloadPath, cancellationToken).ConfigureAwait(false);
         }
 
@@ -325,6 +331,11 @@ public sealed partial class ImportService : IImportService
                 .ConfigureAwait(false);
         }
 
+        if (!await StartAsync(item, now, cancellationToken).ConfigureAwait(false))
+        {
+            return ImportOutcome.NotReady;
+        }
+
         // --- Stopped import -----------------------------------------------------------------------
         // The restart check records a file that landed; it leaves the item to this one when the library
         // was not there yet, or when it could not look.
@@ -336,6 +347,7 @@ public sealed partial class ImportService : IImportService
             }
 
             item.ImportTarget = null;
+            await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             if (!File.Exists(downloadPath))
             {
@@ -343,9 +355,6 @@ public sealed partial class ImportService : IImportService
             }
         }
 
-        item.State = QueueItemState.Importing;
-        item.StateChangedAt = now;
-        await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await PublishQueueItemAsync(item, cancellationToken).ConfigureAwait(false);
 
         // --- Extension --------------------------------------------------------------------------
@@ -1104,6 +1113,32 @@ public sealed partial class ImportService : IImportService
         LogImported(_logger, item.Id, song.Id, finalPath, measuredName);
 
         return upgraded ? ImportOutcome.Upgraded : ImportOutcome.Imported;
+    }
+
+    /// <summary>
+    /// Takes the item for this import, provided it is still waiting for one. The user can remove it between
+    /// the read and here (<see cref="QueueActions"/>), and only one of the two may have it.
+    /// </summary>
+    /// <returns><see langword="false"/> when the item is no longer <see cref="QueueItemState.Completed"/>.</returns>
+    private async Task<bool> StartAsync(QueueItem item, DateTime now, CancellationToken cancellationToken)
+    {
+        var started = await _database.QueueItems
+            .Where(entry => entry.Id == item.Id && entry.State == QueueItemState.Completed)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(entry => entry.State, QueueItemState.Importing)
+                    .SetProperty(entry => entry.StateChangedAt, now),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (started == 0)
+        {
+            return false;
+        }
+
+        await _database.Entry(item).ReloadAsync(cancellationToken).ConfigureAwait(false);
+
+        return true;
     }
 
     /// <summary>

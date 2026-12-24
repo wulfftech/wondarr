@@ -499,6 +499,42 @@ public class ImportServiceFileRecordTests
     }
 
     [Fact]
+    public async Task An_item_removed_after_it_was_read_is_not_imported()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync();
+        await host.Context.QueueItems.SingleAsync();
+
+        await using (var user = host.Database.CreateContext(host.Time))
+        {
+            await user.QueueItems.ExecuteUpdateAsync(update => update.SetProperty(entry => entry.State, QueueItemState.Cancelled));
+        }
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.NotReady);
+
+        (await host.Context.QueueItems.AsNoTracking().SingleAsync()).State.Should().Be(QueueItemState.Cancelled);
+        host.Placer.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_item_removed_with_its_download_after_it_was_read_does_not_grab_the_next_candidate()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options => options.CreateDownload = false);
+        await host.Context.QueueItems.SingleAsync();
+
+        await using (var user = host.Database.CreateContext(host.Time))
+        {
+            await user.QueueItems.ExecuteUpdateAsync(update => update.SetProperty(entry => entry.State, QueueItemState.Cancelled));
+        }
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.NotReady);
+
+        (await host.Context.QueueItems.AsNoTracking().SingleAsync()).State.Should().Be(QueueItemState.Cancelled);
+        host.Search.Grabs.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Points_the_song_row_at_the_recycle_bin_when_the_old_file_could_not_be_put_back()
     {
         await using var host = await ImportTestHost.CreateAsync();
