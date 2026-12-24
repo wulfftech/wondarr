@@ -11,6 +11,7 @@ using Wondarr.Core.Domain;
 using Wondarr.Core.Media;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.MusicVideos;
+using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Searching;
 using Wondarr.Core.Sources;
@@ -402,7 +403,9 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
     /// Puts items a previous process left mid-import back to <c>Completed</c>, so the next cycle hands
     /// them to the import again. An item whose file had already landed in the library is recorded
     /// instead (<see cref="ImportRecovery"/>): resetting it would send the next candidate to land beside
-    /// an untracked copy. When the check cannot tell, the item is reset, as it always was.
+    /// an untracked copy. When the check cannot tell, the item is reset, as it always was; it keeps the
+    /// path it was importing to, so the import looks there again before it starts over. That is also what
+    /// waits for a library that is not mounted yet.
     /// </summary>
     /// <param name="cancellationToken">Cancels the recovery.</param>
     internal async Task RecoverAsync(CancellationToken cancellationToken)
@@ -484,9 +487,11 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                             item,
                             landed,
                             now,
+                            _logger,
+                            (scope.ServiceProvider.GetService<IOptionsMonitor<ImportOptions>>()?.CurrentValue ?? new ImportOptions()).CleanLeftoverFolders,
                             cancellationToken,
                             scope.ServiceProvider.GetService<IOptionsMonitor<MusicVideoOptions>>()?.CurrentValue)
-                        .ConfigureAwait(false))
+                        .ConfigureAwait(false) == LandedFileOutcome.Recorded)
                 {
                     recorded++;
                     LogRecoveredLandedFile(_logger, item.Id, landed);

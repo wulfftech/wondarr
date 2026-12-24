@@ -25,6 +25,10 @@ public enum TransferMode
 /// <param name="Mode">How to move the bytes.</param>
 /// <param name="ReplacesPath">The file this placement upgrades, recycled first when it exists.</param>
 /// <param name="LibraryName">The library's name for the message when its root is not ready; the root when <see langword="null"/>.</param>
+/// <param name="BeforeTransfer">
+/// Told the final path just before the file moves there, so the caller can write it down first. When it
+/// throws, nothing is transferred and the placement fails.
+/// </param>
 public sealed record PlacementRequest(
     string SourcePath,
     string LibraryRoot,
@@ -32,7 +36,8 @@ public sealed record PlacementRequest(
     string Extension,
     TransferMode Mode,
     string? ReplacesPath,
-    string? LibraryName = null);
+    string? LibraryName = null,
+    Func<string, Task>? BeforeTransfer = null);
 
 /// <summary>What became of a placement. A failure carries whatever the caller still needs to know.</summary>
 /// <param name="Success">Whether the file is now at <paramref name="FinalPath"/> as asked.</param>
@@ -227,6 +232,20 @@ public sealed class FilePlacer : IFilePlacer
         catch (UnauthorizedAccessException exception)
         {
             return Failed(exception.Message, RollBack(recycled, replaces));
+        }
+
+        if (request.BeforeTransfer is { } beforeTransfer)
+        {
+            try
+            {
+                await beforeTransfer(target).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                return Failed(
+                    $"Could not record where '{target}' was about to be placed: {exception.Message}",
+                    RollBack(recycled, replaces));
+            }
         }
 
         TransferMode modeUsed;

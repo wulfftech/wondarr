@@ -61,6 +61,7 @@ public enum OrganizeFailure
 /// target library has ReplayGain on, so a move into a library without it drops the tags.
 /// </param>
 /// <param name="ReplayGainPeak">The file's measured true peak (linear), written together with the gain.</param>
+/// <param name="BeforeTransfer">Told the final path just before the file moves there; see <see cref="PlacementRequest"/>.</param>
 public sealed record OrganizeRequest(
     Song Song,
     AlbumContext Album,
@@ -76,7 +77,8 @@ public sealed record OrganizeRequest(
     string? ReplacesPath,
     bool LookUpLyrics = true,
     double? ReplayGainDb = null,
-    double? ReplayGainPeak = null);
+    double? ReplayGainPeak = null,
+    Func<string, Task>? BeforeTransfer = null);
 
 /// <summary>How organising one file ended.</summary>
 /// <param name="Failure">The step that stopped the file, or <see cref="OrganizeFailure.None"/>.</param>
@@ -226,7 +228,8 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
 
         var sidecar = LibrarySidecarOptions.Parse(request.Library.SidecarOptions);
 
-        await AlignWithFolderAsync(request, cancellationToken).ConfigureAwait(false);
+        await AlignWithFolderAsync(_db, _logger, request.Song.Id, request.Library.Id, request.Album, cancellationToken)
+            .ConfigureAwait(false);
 
         var workingPath = request.SourcePath;
         string? staged = null;
@@ -316,7 +319,8 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
                         request.Extension,
                         TransferMode.Move,
                         request.ReplacesPath,
-                        request.Library.Name),
+                        request.Library.Name,
+                        request.BeforeTransfer),
                     cancellationToken)
                 .ConfigureAwait(false);
 
@@ -442,17 +446,23 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
     /// Brings the file's album context in line with the folder it is landing in, so the folder's tags
     /// keep saying one thing (LIBRARY_OUTPUT.md §7.3–7.4). The reference is the lowest-id file of the
     /// same album key in the same library — a real file that is already there. The caller's own save
-    /// persists the correction: <paramref name="request"/>'s album is the entity it tracks. The
+    /// persists the correction: <paramref name="album"/> is the entity it tracks. The
     /// correction is made before anything can fail, so a caller whose organize failed must not save
     /// that entity (import clears its change tracker on failure; adoption and compaction must too).
     /// </summary>
-    private async Task AlignWithFolderAsync(OrganizeRequest request, CancellationToken cancellationToken)
+    internal static async Task AlignWithFolderAsync(
+        WondarrDbContext database,
+        ILogger logger,
+        long songId,
+        long libraryId,
+        AlbumContext album,
+        CancellationToken cancellationToken)
     {
-        var folder = _db.AlbumContexts
+        var folder = database.AlbumContexts
             .AsNoTracking()
-            .Where(context => context.AlbumKey == request.Album.AlbumKey
-                && context.SongId != request.Song.Id
-                && context.Song.LibraryId == request.Library.Id
+            .Where(context => context.AlbumKey == album.AlbumKey
+                && context.SongId != songId
+                && context.Song.LibraryId == libraryId
                 && context.Song.File != null
 
                 // A reference-owned song's file sits in the user's own folder, not in this album
@@ -466,23 +476,23 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
 
         if (reference is not null)
         {
-            var changed = AlbumFolderConsistency.Align(request.Album, reference);
+            var changed = AlbumFolderConsistency.Align(album, reference);
 
             if (changed.Count > 0)
             {
-                LogFolderAligned(_logger, request.Song.Id, string.Join(", ", changed));
+                LogFolderAligned(logger, songId, string.Join(", ", changed));
             }
         }
 
         // Reported, never repaired: the file keeps its number, and the user decides which of the two
         // is the mistake. A file without a number collides with nothing (EF translates null == null
         // as IS NULL, so the comparison needs a real number on both sides).
-        if (request.Album.TrackNo is not { } track)
+        if (album.TrackNo is not { } track)
         {
             return;
         }
 
-        var disc = request.Album.DiscNo ?? 1;
+        var disc = album.DiscNo ?? 1;
         var taken = await folder
             .AnyAsync(
                 context => (context.DiscNo ?? 1) == disc && context.TrackNo != null && context.TrackNo == track,
@@ -491,7 +501,7 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
 
         if (taken)
         {
-            LogTrackNumberTaken(_logger, request.Song.Id, disc, track);
+            LogTrackNumberTaken(logger, songId, disc, track);
         }
     }
 

@@ -65,6 +65,52 @@ public class FilePlacerTests : IDisposable
     }
 
     [Fact]
+    public async Task Says_where_the_file_goes_before_it_goes_there()
+    {
+        _temp.CreateFile("library/Artist/Album/track.mp3", "taken");
+        var source = _temp.CreateFile("downloads/track.mp3", "audio");
+        string? told = null;
+        var thereWhenTold = true;
+
+        var result = await Placer().PlaceAsync(
+            Request(source, "Artist/Album/track", TransferMode.Move) with
+            {
+                BeforeTransfer = target =>
+                {
+                    told = target;
+                    thereWhenTold = File.Exists(target);
+
+                    return Task.CompletedTask;
+                },
+            },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        told.Should().Be(_temp.Full("library/Artist/Album/track (2).mp3")).And.Be(result.FinalPath);
+        thereWhenTold.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Places_nothing_when_the_target_cannot_be_written_down()
+    {
+        var replaced = _temp.CreateFile("library/Artist/Album/track.mp3", "old");
+        var source = _temp.CreateFile("downloads/track.mp3", "new");
+
+        var result = await Placer().PlaceAsync(
+            Request(source, "Artist/Album/track", TransferMode.Move, replaced) with
+            {
+                BeforeTransfer = _ => throw new InvalidOperationException("the database is locked"),
+            },
+            CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("the database is locked");
+        result.RecycledPath.Should().BeNull("the old file was put back");
+        File.ReadAllText(replaced).Should().Be("old");
+        File.ReadAllText(source).Should().Be("new");
+    }
+
+    [Fact]
     public async Task Copy_places_the_file_and_keeps_the_source_intact()
     {
         var source = _temp.CreateFile("downloads/track.mp3", "audio");

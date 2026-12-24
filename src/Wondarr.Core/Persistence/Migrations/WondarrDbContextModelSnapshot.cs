@@ -15,7 +15,7 @@ namespace Wondarr.Core.Persistence.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Wondarr.Core.Discover.DiscoverDismissal", b =>
                 {
@@ -2126,6 +2126,10 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.Property<string>("Handle")
                         .HasColumnType("TEXT")
                         .HasColumnName("handle");
+
+                    b.Property<string>("ImportTarget")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("import_target");
 
                     b.Property<DateTime>("LastProgressAt")
                         .HasColumnType("TEXT")

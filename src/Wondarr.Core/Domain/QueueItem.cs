@@ -78,6 +78,13 @@ public sealed class QueueItem : EntityBase
     /// <summary>Gets or sets the absolute path the source downloaded to, once known.</summary>
     public string? DownloadPath { get; set; }
 
+    /// <summary>
+    /// Gets or sets the absolute library path the import was about to place the file at, or
+    /// <see langword="null"/> when no import has got that far. Saved just before the file moves, so a
+    /// restart can tell whether it landed; the next import clears it once it has looked.
+    /// </summary>
+    public string? ImportTarget { get; set; }
+
     /// <summary>Gets or sets which automatic attempt of the search this grab is, 1-based.</summary>
     public int Attempt { get; set; } = 1;
 

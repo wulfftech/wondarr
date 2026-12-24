@@ -292,20 +292,11 @@ public sealed partial class ImportService : IImportService
                     song.LibraryId.ToString(CultureInfo.InvariantCulture),
                     " does not exist."));
 
-        if (!File.Exists(downloadPath))
+        // An import that was stopped after it had chosen a library path may have moved the download there
+        // already; that is looked at below, once the library is known to be there.
+        if (item.ImportTarget is null && !File.Exists(downloadPath))
         {
-            LogDownloadMissing(_logger, item.Id, downloadPath);
-
-            await FailAsync(
-                    item,
-                    $"Downloaded file is missing: {downloadPath}",
-                    null,
-                    null,
-                    allowNextAttempt: true,
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            return ImportOutcome.Failed;
+            return await FailMissingDownloadAsync(item, downloadPath, cancellationToken).ConfigureAwait(false);
         }
 
         // --- Compaction guard (early) -------------------------------------------------------------
@@ -332,6 +323,24 @@ public sealed partial class ImportService : IImportService
                     _libraryRoots.Describe(library, rootStatus),
                     cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        // --- Stopped import -----------------------------------------------------------------------
+        // The restart check records a file that landed; it leaves the item to this one when the library
+        // was not there yet, or when it could not look.
+        if (item.ImportTarget is not null)
+        {
+            if (await FinishStoppedImportAsync(item, now, cancellationToken).ConfigureAwait(false) is { } finished)
+            {
+                return finished;
+            }
+
+            item.ImportTarget = null;
+
+            if (!File.Exists(downloadPath))
+            {
+                return await FailMissingDownloadAsync(item, downloadPath, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         item.State = QueueItemState.Importing;
@@ -837,7 +846,8 @@ public sealed partial class ImportService : IImportService
                     // and nothing recycles the reference file.
                     song.File?.SourceType == SourceTypes.Reference ? null : song.File?.Path,
                     ReplayGainDb: replayGain?.GainDb,
-                    ReplayGainPeak: replayGain?.Peak),
+                    ReplayGainPeak: replayGain?.Peak,
+                    BeforeTransfer: target => SaveImportTargetAsync(item.Id, target)),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -1094,6 +1104,76 @@ public sealed partial class ImportService : IImportService
         LogImported(_logger, item.Id, song.Id, finalPath, measuredName);
 
         return upgraded ? ImportOutcome.Upgraded : ImportOutcome.Imported;
+    }
+
+    /// <summary>
+    /// Writes down where the file is about to be placed, so a restart can tell whether it landed. That one
+    /// column and nothing else: the organizer's album alignment is still only in memory at this point.
+    /// </summary>
+    private Task<int> SaveImportTargetAsync(long queueItemId, string target) =>
+        _database.QueueItems
+            .Where(entry => entry.Id == queueItemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.ImportTarget, target), CancellationToken.None);
+
+    /// <summary>
+    /// Records the file an earlier, stopped import of this item placed; <see langword="null"/> when there
+    /// is none and the item is to be imported as usual.
+    /// </summary>
+    private async Task<ImportOutcome?> FinishStoppedImportAsync(QueueItem item, DateTime now, CancellationToken cancellationToken)
+    {
+        if (await ImportRecovery.FindLandedFileAsync(_database, item, _logger, cancellationToken).ConfigureAwait(false) is not { } landed)
+        {
+            return null;
+        }
+
+        var outcome = await ImportRecovery
+            .RecordLandedFileAsync(
+                _database,
+                _probe,
+                _songFileLock,
+                item,
+                landed,
+                now,
+                _logger,
+                _importOptions.CurrentValue.CleanLeftoverFolders,
+                cancellationToken,
+                _musicVideoOptions?.CurrentValue)
+            .ConfigureAwait(false);
+
+        switch (outcome)
+        {
+            case LandedFileOutcome.Recorded:
+                await PublishQueueItemAsync(item, cancellationToken).ConfigureAwait(false);
+
+                return ImportOutcome.Imported;
+
+            case LandedFileOutcome.NotMeasured:
+                return await DeferAsync(item, "Could not check the file in time: a media tool timed out", now, cancellationToken)
+                    .ConfigureAwait(false);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Fails an item whose download is gone, and moves on to the next candidate.</summary>
+    private async Task<ImportOutcome> FailMissingDownloadAsync(
+        QueueItem item,
+        string downloadPath,
+        CancellationToken cancellationToken)
+    {
+        LogDownloadMissing(_logger, item.Id, downloadPath);
+
+        await FailAsync(
+                item,
+                $"Downloaded file is missing: {downloadPath}",
+                null,
+                null,
+                allowNextAttempt: true,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return ImportOutcome.Failed;
     }
 
     /// <summary>
@@ -1807,11 +1887,15 @@ public sealed partial class ImportService : IImportService
     /// path that is not the item's own download folder is refused with a line in the log and nothing
     /// else: a file Wondarr did not download into that folder is not Wondarr's to delete.
     /// </summary>
-    private void DeleteDownload(QueueItem item, string? downloadPath)
+    private void DeleteDownload(QueueItem item, string? downloadPath) =>
+        DeleteDownload(_logger, _importOptions.CurrentValue.CleanLeftoverFolders, item, downloadPath);
+
+    /// <inheritdoc cref="DeleteDownload(QueueItem, string?)"/>
+    internal static void DeleteDownload(ILogger logger, bool cleanLeftovers, QueueItem item, string? downloadPath)
     {
         if (!IsOwnDownloadFolder(item, downloadPath, out var folder))
         {
-            LogDeleteRefused(_logger, item.Id, downloadPath);
+            LogDeleteRefused(logger, item.Id, downloadPath);
 
             return;
         }
@@ -1825,17 +1909,17 @@ public sealed partial class ImportService : IImportService
                 File.Delete(path);
             }
 
-            RemoveOwnFolder(item, folder);
+            RemoveOwnFolder(logger, cleanLeftovers, item, folder);
         }
         catch (IOException exception)
         {
             // A download that will not delete is worth a line, not a failed import: the rejection
             // itself has already been recorded.
-            LogDeleteFailed(_logger, downloadPath!, exception.Message);
+            LogDeleteFailed(logger, downloadPath!, exception.Message);
         }
         catch (UnauthorizedAccessException exception)
         {
-            LogDeleteFailed(_logger, downloadPath!, exception.Message);
+            LogDeleteFailed(logger, downloadPath!, exception.Message);
         }
     }
 
@@ -1855,7 +1939,7 @@ public sealed partial class ImportService : IImportService
 
         try
         {
-            RemoveOwnFolder(item, folder);
+            RemoveOwnFolder(_logger, _importOptions.CurrentValue.CleanLeftoverFolders, item, folder);
         }
         catch (IOException exception)
         {
@@ -2068,9 +2152,9 @@ public sealed partial class ImportService : IImportService
     /// <see cref="LeftoverFolder"/> finds no link in it; otherwise, and with the option off, only an empty
     /// folder is removed. Never a parent.
     /// </summary>
-    private void RemoveOwnFolder(QueueItem item, string folder)
+    private static void RemoveOwnFolder(ILogger logger, bool cleanLeftovers, QueueItem item, string folder)
     {
-        if (!_importOptions.CurrentValue.CleanLeftoverFolders || !LeftoverFolder.IsGrabDestination(item.Destination))
+        if (!cleanLeftovers || !LeftoverFolder.IsGrabDestination(item.Destination))
         {
             RemoveFolderWhenEmpty(folder);
 
@@ -2079,7 +2163,7 @@ public sealed partial class ImportService : IImportService
 
         if (LeftoverFolder.Refusal(folder) is { } reason)
         {
-            LogLeftoverRefused(_logger, folder, reason);
+            LogLeftoverRefused(logger, folder, reason);
             RemoveFolderWhenEmpty(folder);
 
             return;
@@ -2088,7 +2172,7 @@ public sealed partial class ImportService : IImportService
         if (Directory.Exists(folder))
         {
             LeftoverFolder.Delete(folder);
-            LogLeftoverRemoved(_logger, item.Id, folder);
+            LogLeftoverRemoved(logger, item.Id, folder);
         }
     }
 
