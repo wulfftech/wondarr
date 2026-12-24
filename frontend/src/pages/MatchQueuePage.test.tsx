@@ -332,6 +332,34 @@ describe('MatchQueuePage', () => {
     expect(screen.getByText(/nothing to accept/)).toBeInTheDocument();
   });
 
+  it('drops the selection when the filter changes, so an action never reaches a row that is off screen', async () => {
+    install();
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.click(await screen.findByLabelText(`Select ${AMBIGUOUS.relativePath}`));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Only likely YouTube rips'));
+
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replace selected' })).toBeDisabled();
+  });
+
+  it('drops the selection when the page changes', async () => {
+    install({ ...paged(MATCH_QUEUE_ITEMS), totalRecords: 500 });
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.click(await screen.findByLabelText(`Select ${AMBIGUOUS.relativePath}`));
+    await user.click(screen.getByRole('button', { name: '2' }));
+
+    expect(await screen.findByLabelText(`Select ${AMBIGUOUS.relativePath}`)).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Replace selected' })).toBeDisabled();
+  });
+
   it('flags a likely YouTube rip and narrows the queue to them', async () => {
     const rip = { ...AMBIGUOUS, likelyYouTubeRip: true, file: { ...AMBIGUOUS.file, codec: 'mp3', sampleRate: 48000 } };
     const mock = install(paged([rip, UNMATCHED]));

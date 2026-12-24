@@ -411,6 +411,15 @@ function MusicMatchTab() {
   const referenceLibraryId = filter === null || filter === '' ? null : Number(filter);
   const ripsOnly = params.get('likelyYouTubeRip') === 'true';
 
+  // A selection holds only for the rows it was made among: another filter, page or order starts it again.
+  const view = JSON.stringify([referenceLibraryId, ripsOnly, paging]);
+  const [selectedView, setSelectedView] = useState(view);
+
+  if (selectedView !== view) {
+    setSelectedView(view);
+    setSelected(new Set());
+  }
+
   const query = useMatchQueue(paging, referenceLibraryId, ripsOnly);
   // The filter is by reference library, not by the managed library adopted songs are filed under.
   const libraries = useReferenceLibraries();
@@ -419,6 +428,8 @@ function MusicMatchTab() {
 
   const rows = query.data?.records ?? [];
   const reviewing = rows.find((row) => Number(row.id) === reviewingId) ?? null;
+  // A row can leave the list under its own selection (settled elsewhere): an action takes only what is on screen.
+  const picked = rows.map((row) => Number(row.id)).filter((id) => selected.has(id));
 
   // The way back's parameters leave the address at once, so a reload does not settle the file twice.
   useEffect(() => {
@@ -490,7 +501,7 @@ function MusicMatchTab() {
   };
 
   const acceptSelected = (replace: boolean) =>
-    bulk.mutate({ ids: [...selected], replace }, { onSuccess: () => setSelected(new Set()) });
+    bulk.mutate({ ids: picked, replace }, { onSuccess: () => setSelected(new Set()) });
 
   const columns: PagedColumn<MatchQueueItemResource>[] = [
     {
@@ -640,17 +651,22 @@ function MusicMatchTab() {
         </Group>
 
         <Group gap="xs">
+          {picked.length > 0 && (
+            <Text fw={600} size="sm">
+              {picked.length} selected
+            </Text>
+          )}
           <Button variant="default" onClick={() => setSelected(new Set(rows.map((row) => Number(row.id))))}>
             Select all on this page
           </Button>
-          <Button loading={bulk.isPending} disabled={selected.size === 0} onClick={() => acceptSelected(false)}>
+          <Button loading={bulk.isPending} disabled={picked.length === 0} onClick={() => acceptSelected(false)}>
             Accept top candidate for selected
           </Button>
           <Tooltip label={REPLACE_EXPLANATION} multiline w={300}>
             <Button
               variant="light"
               loading={bulk.isPending}
-              disabled={selected.size === 0}
+              disabled={picked.length === 0}
               onClick={() => acceptSelected(true)}
             >
               Replace selected
