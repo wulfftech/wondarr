@@ -1,4 +1,5 @@
 using Wondarr.Core.Configuration;
+using Wondarr.Core.HealthCheck;
 using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Events;
@@ -49,6 +50,8 @@ public static class LoggingSetup
             .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.Extensions.Http", LogEventLevel.Warning)
             .MinimumLevel.Override("Polly", LogEventLevel.Warning)
+            // The log-writing health check writes a line and then looks for it, whatever log.level is.
+            .MinimumLevel.Override(typeof(LogWritingHealthCheck).FullName!, LogEventLevel.Information)
             .Enrich.FromLogContext()
             .WriteTo.Console(consoleFormatter)
             .WriteTo.File(

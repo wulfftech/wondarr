@@ -1,7 +1,11 @@
 using Wondarr.Core.HealthCheck;
+using Wondarr.Core.Logging;
 using Wondarr.Core.Tests.Configuration;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Serilog;
 using Xunit;
 
 namespace Wondarr.Core.Tests.HealthCheck;
@@ -70,9 +74,53 @@ public sealed class LogWritingHealthCheckTests : IDisposable
         result.Message.Should().Contain("wondarr-20261127.json");
     }
 
+    [Theory]
+    [InlineData("Information")]
+    [InlineData("Warning")]
+    [InlineData("Error")]
+    [InlineData("Fatal")]
+    public async Task Is_ok_when_nothing_else_is_logged_at_the_configured_level(string level)
+    {
+        // The sink stamps the file with the real clock, so the check reads it too.
+        _time.SetUtcNow(DateTimeOffset.UtcNow);
+        Directory.CreateDirectory(_directory.Paths.LogsDir);
+        await using var logger = LoggingSetup
+            .Configure(new LoggerConfiguration(), new LogOptions { Level = level }, _directory.Paths, new SecretRegistry())
+            .CreateLogger();
+
+        var check = new LogWritingHealthCheck(
+            _directory.Paths,
+            _time,
+            _time.GetUtcNow() - TimeSpan.FromHours(1),
+            new SerilogForwarder(logger.ForContext<LogWritingHealthCheck>()));
+
+        var result = await check.CheckAsync(CancellationToken.None);
+
+        result.Type.Should().Be(HealthCheckResult.Ok);
+    }
+
     public void Dispose() => _directory.Dispose();
 
-    private LogWritingHealthCheck CreateCheck() => new(_directory.Paths, _time, Start);
+    private LogWritingHealthCheck CreateCheck() =>
+        new(_directory.Paths, _time, Start, NullLogger<LogWritingHealthCheck>.Instance);
+
+    /// <summary>What the app's logger factory does: the class name as source context, the level kept.</summary>
+    private sealed class SerilogForwarder(Serilog.ILogger logger) : ILogger<LogWritingHealthCheck>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) =>
+            logger.IsEnabled((Serilog.Events.LogEventLevel)logLevel);
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            logger.Write((Serilog.Events.LogEventLevel)logLevel, "{Line}", formatter(state, exception));
+    }
 
     private void WriteLog(string name, DateTimeOffset lastWritten)
     {

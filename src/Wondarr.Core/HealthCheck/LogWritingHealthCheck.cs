@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Wondarr.Core.Configuration;
 
 namespace Wondarr.Core.HealthCheck;
@@ -7,7 +8,7 @@ namespace Wondarr.Core.HealthCheck;
 /// Warns when the file sink has gone quiet: Serilog swallows its own failures, so a folder that
 /// passes <see cref="LogFolderHealthCheck"/> can still end up with no log file written.
 /// </summary>
-public sealed class LogWritingHealthCheck : IHealthCheck
+public sealed partial class LogWritingHealthCheck : IHealthCheck
 {
     /// <summary>How long the app must have been running before a missing log file counts as a fault.</summary>
     public static readonly TimeSpan GracePeriod = TimeSpan.FromMinutes(10);
@@ -18,19 +19,23 @@ public sealed class LogWritingHealthCheck : IHealthCheck
     private readonly string _logsDir;
     private readonly TimeProvider _time;
     private readonly DateTimeOffset _startedAt;
+    private readonly ILogger<LogWritingHealthCheck> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="LogWritingHealthCheck"/> class.</summary>
     /// <param name="paths">Where the log files live.</param>
     /// <param name="time">The clock.</param>
     /// <param name="startedAt">When the process started, on the same clock.</param>
-    public LogWritingHealthCheck(WondarrPaths paths, TimeProvider time, DateTimeOffset startedAt)
+    /// <param name="logger">Writes the line the check then looks for.</param>
+    public LogWritingHealthCheck(WondarrPaths paths, TimeProvider time, DateTimeOffset startedAt, ILogger<LogWritingHealthCheck> logger)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _logsDir = paths.LogsDir;
         _time = time;
         _startedAt = startedAt;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -44,6 +49,10 @@ public sealed class LogWritingHealthCheck : IHealthCheck
         {
             return Task.FromResult(Ok("Wondarr has only just started, so its log file isn't checked yet"));
         }
+
+        // A quiet log is not a broken one: with log.level at Warning or above nothing may be written for
+        // hours, so write a line first. LoggingSetup lets this class's Information lines through.
+        LogProbe(_logger);
 
         var files = ListLogFiles();
         var newest = files.OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault();
@@ -61,6 +70,9 @@ public sealed class LogWritingHealthCheck : IHealthCheck
 
         return Task.FromResult(Ok("Wondarr is writing its log file"));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Checking that the log file is being written")]
+    private static partial void LogProbe(ILogger logger);
 
     private List<FileInfo> ListLogFiles() =>
         Directory.Exists(_logsDir)

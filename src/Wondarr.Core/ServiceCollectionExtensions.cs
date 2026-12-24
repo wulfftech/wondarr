@@ -90,7 +90,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHealthCheck>(provider => new LogWritingHealthCheck(
             provider.GetRequiredService<WondarrPaths>(),
             provider.GetRequiredService<TimeProvider>(),
-            new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime())));
+            new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<LogWritingHealthCheck>>()));
 
         // The System pages read the app's own log files through this; it holds no state beyond the
         // resolved paths, so it is a singleton like the folder checks that share them.
