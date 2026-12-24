@@ -4,7 +4,7 @@
 
 For those who like *Piña Coladas*, *Story of a Girl* and *Breakfast at Tiffany's*, but don't need the back-catalogue.
 
-You know the feeling. You want *that* song — the one everybody knows — and Lidarr hands you the artist's entire discography, three live albums and a Christmas EP to get it. Wondarr is a self-hosted \*arr that thinks in **songs, not albums**. Tell it which songs you want; it goes and gets them, checks they're really the right recording, tags them properly, files them neatly into your library, and keeps an eye out for a better copy until it's happy with the quality.
+You know the feeling. You want *that* song - the one everybody knows - and Lidarr hands you the artist's entire discography, three live albums and a Christmas EP to get it. Wondarr is a self-hosted \*arr that thinks in **songs, not albums**. Tell it which songs you want; it goes and gets them, checks they're really the right recording, tags them properly, files them neatly into your library, and keeps an eye out for a better copy until it's happy with the quality.
 
 If you've used Sonarr or Radarr, you already know how to drive it.
 
@@ -63,7 +63,7 @@ docker compose up -d
 ## Your first ten minutes
 
 1. **Open `http://<your-host>:1077`** and set a login: go to `/login` once from your own network and it asks you to create one (change it later under Settings → General). On your home network Wondarr lets you straight in anyway.
-2. **Soulseek:** Settings → Soulseek, put in a Soulseek username and password. Make a fresh account just for Wondarr — Soulseek only allows one login per account.
+2. **Soulseek:** Settings → Soulseek, put in a Soulseek username and password. Make a fresh account just for Wondarr - Soulseek only allows one login per account.
 3. **Your library:** Settings → Library. There's a library called *Music* at `/data/music` already; point it wherever your music should live and pick a layout (Plexamp is a good default).
 4. **Already have music?** Settings → Reference libraries → add your existing folder. Wondarr reads it, works out what you've got, and won't fetch any of it again.
 5. **Media server (optional):** Settings → Plex, sign in, and link each library to its Plex music section. Jellyfin and Navidrome have their own tabs.
@@ -80,7 +80,7 @@ Optional extras, all under Settings:
 | AcoustID key | **General → Metadata services** | Fingerprint checks on downloads |
 | Last.fm key | **General → Metadata services** | The fun facts on song pages |
 
-The full manual — install, every setting, Plex, Jellyfin, Navidrome, qBittorrent, SABnzbd, troubleshooting — lives at **https://wulfftech.github.io/wondarr/**.
+The full manual - install, every setting, Plex, Jellyfin, Navidrome, qBittorrent, SABnzbd, troubleshooting - lives at **https://wulfftech.github.io/wondarr/**.
 
 ## A few more pictures
 
@@ -94,7 +94,7 @@ In daily use. The [latest release](https://github.com/wulfftech/wondarr/releases
 
 ## Under the hood
 
-C# / .NET 10 (ASP.NET Core, EF Core + SQLite) and a React 19 + Mantine front end — the same family as the other \*arrs, so their GPL-3.0 parts could be ported. Port **1077** for the UI and the Lidarr-style API (`/api/v1`, `X-Api-Key`), so tools like autobrr, Unpackerr and Homepage plug in the way you'd expect.
+C# / .NET 10 (ASP.NET Core, EF Core + SQLite) and a React 19 + Mantine front end - the same family as the other \*arrs, so their GPL-3.0 parts could be ported. Port **1077** for the UI and the Lidarr-style API (`/api/v1`, `X-Api-Key`), so tools like autobrr, Unpackerr and Homepage plug in the way you'd expect.
 
 <details>
 <summary>For contributors and the curious: where everything is documented</summary>
