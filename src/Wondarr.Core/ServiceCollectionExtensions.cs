@@ -103,6 +103,7 @@ public static class ServiceCollectionExtensions
         // What the process last learned about the AcoustID client key: the client writes it, the health
         // check and the import's bounded wait read it.
         services.AddSingleton<AcoustIdKeyState>();
+        services.AddSingleton<ImportTimeouts>();
         services.AddSingleton<IHealthCheck, AcoustIdKeyHealthCheck>();
         services.AddSingleton<HealthCheckService>();
 

@@ -223,6 +223,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
         services.AddSingleton<IEventAggregator>(events);
         services.AddSingleton<ISongFileLock>(songFileLock);
         services.AddSingleton<AcoustIdKeyState>();
+        services.AddSingleton<ImportTimeouts>();
         services.AddDbContext<WondarrDbContext>(builder => builder
             .UseSqlite($"Data Source={database.FilePath}")
             .UseSnakeCaseNamingConvention());
