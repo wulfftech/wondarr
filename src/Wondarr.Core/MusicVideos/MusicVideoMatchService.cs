@@ -523,7 +523,7 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
             if (stored.Count == 0
                 || stored[0].Score < MusicVideoFileRules.AdoptScore
                 || (stored.Count > 1 && stored[0].Score - stored[1].Score <= MusicVideoFileRules.AdoptMargin + 1e-9)
-                || stored[0].Reason == MusicVideoFileRules.LyricVideo)
+                || MusicVideoFileRules.IsVeto(stored[0].Reason))
             {
                 skipped++;
 

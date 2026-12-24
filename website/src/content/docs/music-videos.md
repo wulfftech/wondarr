@@ -74,7 +74,7 @@ Its chips filter the list:
 
 | Chip | Shows |
 |---|---|
-| **Needs a pick** | Files with more than one plausible song, or that look like a lyric video or visualiser. |
+| **Needs a pick** | Files with more than one plausible song, or that look like a lyric video, a visualiser or another version (live, a reaction). |
 | **No match** | Files that look like nothing in your library. |
 | **Ignored** | Files you marked as not belonging to the library. |
 

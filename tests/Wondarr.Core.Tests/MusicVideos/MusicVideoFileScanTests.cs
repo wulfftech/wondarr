@@ -341,6 +341,48 @@ public sealed class MusicVideoFileScanTests : IDisposable
         identified.Adopted.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("Pink Floyd", "Another Brick in the Wall, Part 2", "Pink Floyd - Another Brick in the Wall, Part 1.mkv", null)]
+    [InlineData("Adele", "Hello", "Adele - Hello - Reaction.mkv", null)]
+    [InlineData("Adele", "Hello", "Adele - Hello - Behind The Scenes.mkv", null)]
+    [InlineData("Adele", "Hello", "Adele - Hello - Teaser.mkv", null)]
+    [InlineData("Adele", "Hello", "Adele - Hello - Glastonbury 2016.mkv", null)]
+    [InlineData("Adele", "Hello", "Adele - Hello (Live at Royal Albert Hall).mkv", "Hello")]
+    public async Task A_name_that_says_the_file_is_something_else_leaves_it_to_the_user(string artist, string song, string fileName, string? tagTitle)
+    {
+        await _harness.InitAsync();
+        var wanted = await _harness.AddSongAsync(song, artist: artist);
+        _harness.Video(fileName);
+
+        if (tagTitle is not null)
+        {
+            _probe.Answer = _ => ScanProbe.Video(tagTitle: tagTitle, tagArtist: artist);
+        }
+
+        var (_, identified) = await _harness.ScanAndIdentifyAsync(_probe);
+
+        identified.Adopted.Should().Be(0, "no name of the file may contradict the title it is linked on");
+        identified.Ambiguous.Should().Be(1);
+
+        var file = (await _harness.FilesAsync()).Should().ContainSingle().Which;
+        MusicVideoFileRules.Read(file.Candidates).Should().ContainSingle().Which.SongId.Should().Be(wanted.Id, "the song is still offered");
+    }
+
+    [Theory]
+    [InlineData("Adele", "Hello", "Adele - Hello (Official Video).mkv")]
+    [InlineData("Paul McCartney", "Live and Let Die", "Paul McCartney - Live and Let Die.mkv")]
+    [InlineData("Adele", "Hello", "Adele - Hello [1080p].mkv")]
+    public async Task A_name_with_only_decorations_on_the_songs_title_is_still_adopted(string artist, string song, string fileName)
+    {
+        await _harness.InitAsync();
+        await _harness.AddSongAsync(song, artist: artist);
+        _harness.Video(fileName);
+
+        var (_, identified) = await _harness.ScanAndIdentifyAsync(_probe);
+
+        identified.Adopted.Should().Be(1);
+    }
+
     [Fact]
     public async Task A_file_with_no_codecs_in_its_probe_is_not_probed_again()
     {
