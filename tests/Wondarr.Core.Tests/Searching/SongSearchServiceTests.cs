@@ -802,6 +802,70 @@ public async Task The_grab_fall_through_stops_at_the_attempt_budget()
 }
 
 [Fact]
+public async Task The_attempt_budget_covers_the_whole_run_across_calls()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.MaxAutoAttemptsPerSearch = 3);
+    var songId = await host.SeedSongAsync();
+
+    for (var index = 0; index < 6; index++)
+    {
+        var candidate = SearchTestHost.Candidate($"Music\\Aphex Twin\\Alpha {index:00}.flac");
+        host.Provider.Candidates.Add(candidate);
+        host.Provider.FailingKeys.Add(candidate.BlocklistKey);
+    }
+
+    // The first try fails to start and the second is taken; its download fails later.
+    host.Provider.GrabHook = candidate =>
+    {
+        if (host.Provider.Grabs.Count == 2)
+        {
+            host.Provider.FailingKeys.Remove(candidate.BlocklistKey);
+        }
+
+        return Task.CompletedTask;
+    };
+
+    var search = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+    var first = await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    int attempt;
+
+    await using (var context = host.Database.CreateContext(host.Time))
+    {
+        var item = await context.QueueItems.SingleAsync(entry => entry.Id == first, Token);
+        attempt = item.Attempt;
+        item.State = QueueItemState.Failed;
+        await context.SaveChangesAsync(Token);
+    }
+
+    await host.Search.GrabBestAsync(search.SearchRunId, attempt + 1, Token);
+
+    host.Provider.Grabs.Should().HaveCount(3, "the run has three attempts, however many calls make them");
+    attempt.Should().Be(2, "it was the run's second try");
+}
+
+[Fact]
+public async Task A_retry_asked_for_past_the_budget_still_gets_one_try()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.MaxAutoAttemptsPerSearch = 1);
+    var songId = await host.SeedSongAsync();
+
+    for (var index = 0; index < 3; index++)
+    {
+        var candidate = SearchTestHost.Candidate($"Music\\Aphex Twin\\Alpha {index:00}.flac");
+        host.Provider.Candidates.Add(candidate);
+        host.Provider.FailingKeys.Add(candidate.BlocklistKey);
+    }
+
+    var search = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+    await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    await host.Search.GrabBestAsync(search.SearchRunId, 2, Token);
+
+    host.Provider.Grabs.Should().HaveCount(2);
+}
+
+[Fact]
 public async Task An_interactive_search_with_an_acceptable_candidate_finishes_cancelled()
 {
     await using var host = await SearchTestHost.CreateAsync();

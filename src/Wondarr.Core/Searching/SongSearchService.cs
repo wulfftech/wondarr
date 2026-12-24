@@ -1057,9 +1057,16 @@ public sealed partial class SongSearchService : ISongSearchService
         // another recording. Only then is the song read.
         var learnedSong = await LoadLearnedSongAsync(songId, blocked, cancellationToken).ConfigureAwait(false);
 
-        // One search run may only try so many candidates: the attempt number the caller passes in
-        // comes from the queue tracker (P2-13), and the budget keeps a run from working through a
-        // whole page of dead peers in one go.
+        // One search run may only try so many candidates, over every call that grabs from it: the run's
+        // own queue items are what it has tried (a bundled song's items are not the run's attempts), and
+        // the caller's number still counts when some of them were deleted. A call past the budget gets
+        // one try, for a retry the user asked for.
+        var tried = await _database.QueueItems
+            .AsNoTracking()
+            .CountAsync(item => item.SearchRunId == searchRunId && item.SongId == songId, cancellationToken)
+            .ConfigureAwait(false);
+        attempt = Math.Max(attempt, tried + 1);
+
         var budget = Math.Max(1, _options.CurrentValue.MaxAutoAttemptsPerSearch - attempt + 1);
         var failures = 0;
 
@@ -1115,7 +1122,7 @@ public sealed partial class SongSearchService : ISongSearchService
 
             try
             {
-                return await GrabCandidateAsync(candidate.Id, attempt, cancellationToken).ConfigureAwait(false);
+                return await GrabCandidateAsync(candidate.Id, attempt + failures, cancellationToken).ConfigureAwait(false);
             }
             catch (AlreadyDownloadingException)
             {
