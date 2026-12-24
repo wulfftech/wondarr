@@ -23,7 +23,7 @@ export type ProviderTestResource = components['schemas']['ProviderTestResource']
 
 /** The query keys the indexer screens read and invalidate. */
 export const INDEXERS_QUERY_KEY = ['indexers'] as const;
-export const INDEXER_SCHEMA_QUERY_KEY = ['indexers', 'schema'] as const;
+export const INDEXER_SCHEMA_QUERY_KEY = ['indexer-schema'] as const;
 
 /** The protocols an indexer serves, as the API spells them. */
 export type DownloadProtocol = 'torrent' | 'usenet';
