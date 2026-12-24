@@ -1067,6 +1067,10 @@ namespace Wondarr.Core.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("path");
 
+                    b.Property<string>("Placing")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("placing");
+
                     b.Property<DateTime?>("ReplaceFailedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("replace_failed_at");

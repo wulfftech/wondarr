@@ -11,6 +11,7 @@ namespace Wondarr.Core.MusicVideos;
 /// At startup, fails the music video rows that are still <see cref="MusicVideoStatus.Queued"/> or
 /// <see cref="MusicVideoStatus.Downloading"/> with no queued or running <c>MusicVideoDownload</c> command behind them:
 /// the last process was stopped before the download finished, and a list would otherwise show them as on their way for ever.
+/// A video that was already in place by then is filed instead (<see cref="MusicVideoPlacementRecovery"/>).
 /// </summary>
 /// <remarks>
 /// Registered after the command executor, which orphans the commands the last process left behind, so a command that is
@@ -48,6 +49,8 @@ public sealed partial class MusicVideoStartupReclaim : IHostedService
             await using var scope = _scopeFactory.CreateAsyncScope();
             var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
 
+            // First what was already in place: its row is finished, not failed.
+            await scope.ServiceProvider.GetRequiredService<MusicVideoPlacementRecovery>().RecoverAllAsync(cancellationToken).ConfigureAwait(false);
             await ReclaimAsync(database, _time.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

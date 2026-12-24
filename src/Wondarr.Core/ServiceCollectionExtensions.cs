@@ -298,6 +298,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMusicVideoPathResolver, MusicVideoPathResolver>();
         services.AddScoped<IMusicVideoSearchService, MusicVideoSearchService>();
         services.AddScoped<IMusicVideoImporter, MusicVideoImporter>();
+        services.AddScoped<MusicVideoPlacementRecovery>();
         services.TryAddScoped<IMusicVideoFinder, NoMusicVideoFinder>();
         services.TryAddScoped<IMusicVideoDownloader, NoMusicVideoDownloader>();
         services.AddScoped<ICommandHandler, MusicVideoSearchCommandHandler>();

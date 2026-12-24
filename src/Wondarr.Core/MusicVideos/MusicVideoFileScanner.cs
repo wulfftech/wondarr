@@ -408,17 +408,21 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
     }
 
     /// <summary>
-    /// The paths of the videos Wondarr downloaded, and of every walked file that is one of them under another spelling:
+    /// The paths of the videos Wondarr downloaded or is putting in place, and of every walked file that is one of them under another spelling:
     /// on a share that ignores case, "A.mkv" in a row and "a.mkv" in the folder are one file.
     /// </summary>
     private async Task<HashSet<string>> DownloadedAsync(List<Found> walked, CancellationToken cancellationToken)
     {
-        var paths = (await _database.MusicVideos
-                .AsNoTracking()
-                .Where(video => video.FoundBy != MusicVideoFoundBy.Existing && video.Path != null)
-                .Select(video => video.Path!)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false))
+        var rows = await _database.MusicVideos
+            .AsNoTracking()
+            .Where(video => (video.FoundBy != MusicVideoFoundBy.Existing && video.Path != null) || video.Placing != null)
+            .Select(video => new { Path = video.FoundBy != MusicVideoFoundBy.Existing ? video.Path : null, video.Placing })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var paths = rows
+            .SelectMany(row => new[] { row.Path, MusicVideoPlacing.Read(row.Placing)?.Path })
+            .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
 
         var spellings = paths.ToLookup(path => path, StringComparer.OrdinalIgnoreCase);

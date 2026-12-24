@@ -106,6 +106,12 @@ public sealed class MusicVideo : EntityBase
     /// <summary>Gets or sets the UTC instant <see cref="BestAvailableHeight"/> was found, or <see langword="null"/>.</summary>
     public DateTime? BestAvailableCheckedAt { get; set; }
 
+    /// <summary>
+    /// Gets or sets the video that is being put in place, as JSON: saved before the file is placed and cleared with the save
+    /// that files it, so a stop in between is finished at the next start. <see langword="null"/> otherwise.
+    /// </summary>
+    public string? Placing { get; set; }
+
     /// <summary>Gets or sets the song the video belongs to.</summary>
     public Song Song { get; set; } = null!;
 }

@@ -295,9 +295,13 @@ internal sealed class MusicVideoHarness : IDisposable
             Probe,
             Videos(context),
             Disk ?? new DiskOperations(),
+            Recovery(context),
             new TestOptionsMonitor<ImportOptions>(Import),
             NullLogger<MusicVideoImporter>.Instance,
             Time);
+
+    public MusicVideoPlacementRecovery Recovery(WondarrDbContext context) =>
+        new(context, Videos(context), new DiskOperations(), new LibraryRoots(new DiskOperations()), NullLogger<MusicVideoPlacementRecovery>.Instance);
 
     public MusicVideoSearchService Search(WondarrDbContext context) => new(context, Finder, Commands, Time);
 
