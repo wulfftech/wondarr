@@ -51,6 +51,18 @@
     {
       "input": "Importing 'Bohemian Rhapsody' by Queen from YouTube Music",
       "expected": "Importing 'Bohemian Rhapsody' by Queen from YouTube Music"
+    },
+    {
+      "input": "GET https://ws.audioscrobbler.com/2.0/?method=user.getlovedtracks&api_key=0123456789madeup&format=json",
+      "expected": "GET https://ws.audioscrobbler.com/2.0/?method=user.getlovedtracks&api_key=(removed)&format=json"
+    },
+    {
+      "input": "GET /2.0/?api_key=0123456789madeup",
+      "expected": "GET /2.0/?api_key=(removed)"
+    },
+    {
+      "input": "Request failed: api_key=0123456789madeup",
+      "expected": "Request failed: api_key=(removed)"
     }
   ]
 }

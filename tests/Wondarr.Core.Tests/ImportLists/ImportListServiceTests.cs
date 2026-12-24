@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -10,6 +11,7 @@ using Wondarr.Core.ImportLists;
 using Wondarr.Core.ImportLists.Csv;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Jobs;
+using Wondarr.Core.Logging;
 using Wondarr.Core.Notifications;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Songs;
@@ -33,6 +35,7 @@ public sealed class ImportListServiceTests : IDisposable
     private readonly FakeProvider _provider = new();
     private readonly IPlaylistWriter _playlists = Substitute.For<IPlaylistWriter>();
     private readonly ImportListSyncGates _gates = new();
+    private readonly SecretRegistry _secrets = new();
 
     [Fact]
     public async Task Create_validates_the_type_the_policy_and_the_providers_settings()
@@ -122,6 +125,89 @@ public sealed class ImportListServiceTests : IDisposable
             CancellationToken.None);
 
         (await context.ImportLists.AsNoTracking().SingleAsync()).Settings.Should().Contain("fresh-key");
+    }
+
+    [Fact]
+    public async Task A_lists_own_key_is_redacted_from_the_moment_the_list_is_saved()
+    {
+        await using var context = await ContextAsync();
+        var service = NewService(context);
+
+        var list = await service.CreateAsync(
+            Draft(FakeProvider.FakeType) with { Settings = Json("""{"apiKey":" made-up-key-created "}""") },
+            CancellationToken.None);
+
+        _secrets.Redact("sent [made-up-key-created] to the source").Should().Be("sent [(removed)] to the source");
+
+        await service.UpdateAsync(
+            list.Id,
+            Draft(FakeProvider.FakeType) with { Settings = Json("""{"apiKey":"made-up-key-changed"}""") },
+            CancellationToken.None);
+
+        _secrets.Redact("sent made-up-key-changed to the source").Should().Be("sent (removed) to the source");
+    }
+
+    [Theory]
+    [InlineData("get")]
+    [InlineData("list")]
+    [InlineData("sync")]
+    public async Task A_stored_lists_key_is_redacted_once_the_list_is_loaded(string load)
+    {
+        await using var context = await ContextAsync();
+        var service = NewService(context);
+        var list = await service.CreateAsync(Draft(FakeProvider.FakeType), CancellationToken.None);
+        list.Settings = """{"apiKey":"made-up-key-stored"}""";
+        await context.SaveChangesAsync();
+
+        switch (load)
+        {
+            case "get":
+                await service.GetAsync(list.Id, CancellationToken.None);
+                break;
+            case "list":
+                await service.ListAsync(includePasted: false, CancellationToken.None);
+                break;
+            default:
+                await service.SyncAsync(list.Id, _ => Task.CompletedTask, CancellationToken.None);
+                break;
+        }
+
+        _secrets.Redact("sent made-up-key-stored to the source").Should().Be("sent (removed) to the source");
+    }
+
+    [Fact]
+    public async Task Stored_list_keys_are_redacted_from_startup()
+    {
+        await using var context = await ContextAsync();
+        context.ImportLists.Add(new ImportList
+        {
+            Type = FakeProvider.FakeType,
+            Name = "Stored",
+            Settings = """{"apiKey":"made-up-key-at-startup"}""",
+            LibraryId = SeedData.DefaultLibraryId,
+            QualityProfileId = SeedData.StandardProfileId,
+        });
+        await context.SaveChangesAsync();
+
+        var services = new ServiceCollection();
+        services.AddScoped(_ => _database.CreateContext(_timeProvider));
+        services.AddSingleton<IImportListProvider>(_provider);
+        await using var provider = services.BuildServiceProvider();
+
+        var registrar = new ImportListSecretRegistrar(provider.GetRequiredService<IServiceScopeFactory>(), _secrets);
+        await registrar.StartAsync(CancellationToken.None);
+
+        _secrets.Redact("sent made-up-key-at-startup to the source").Should().Be("sent (removed) to the source");
+    }
+
+    [Fact]
+    public void The_startup_registration_of_list_keys_is_part_of_the_persistence_setup()
+    {
+        var services = new ServiceCollection();
+
+        services.AddWondarrPersistence("Data Source=:memory:");
+
+        services.Should().Contain(descriptor => descriptor.ImplementationType == typeof(ImportListSecretRegistrar));
     }
 
     [Fact]
@@ -506,7 +592,8 @@ public sealed class ImportListServiceTests : IDisposable
             _gates,
             [_provider, new CsvImportListProvider()],
             _timeProvider,
-            NullLogger<ImportListService>.Instance);
+            NullLogger<ImportListService>.Instance,
+            _secrets);
 
     /// <summary>A provider whose source the test sets directly.</summary>
     private sealed class FakeProvider : IImportListProvider
