@@ -183,6 +183,49 @@ public sealed class MusicVideoServiceSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task Sidecars_that_another_video_of_the_same_name_may_own_stay()
+    {
+        var (song, video) = await SeedWithFilesAsync();
+        var users = _temp.CreateFile("videos/Daft Punk/Daft Punk - Teardrop.mp4", "the user's");
+
+        await using var context = _database.CreateContext(_time);
+        var removal = await Service(context).DeleteAsync(song.Id, blocklist: false, CancellationToken.None);
+
+        removal!.RecycledPaths.Should().ContainSingle();
+        File.Exists(video.Path).Should().BeFalse();
+        new[] { users, Path.ChangeExtension(users, ".nfo"), Path.ChangeExtension(users, ".jpg") }
+            .Should().OnlyContain(path => File.Exists(path), "they may be the .mp4's");
+    }
+
+    [Fact]
+    public async Task A_downloaded_video_under_the_root_it_was_placed_under_is_removed_after_the_root_changed()
+    {
+        var (song, video) = await SeedWithFilesAsync();
+        _temp.CreateFile("videos/" + LibraryRoots.MarkerFileName);
+        _options.RootPath = _temp.Full("elsewhere");
+
+        await using var context = _database.CreateContext(_time);
+        var removal = await Service(context).DeleteAsync(song.Id, blocklist: false, CancellationToken.None);
+
+        removal!.RecycledPaths.Should().HaveCount(3);
+        File.Exists(video.Path).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_downloaded_video_beside_its_track_is_removed_after_the_layout_changed()
+    {
+        var video = _temp.CreateFile("music/Artist/Song-video.mkv", "video");
+        _temp.CreateFile("music/" + LibraryRoots.MarkerFileName);
+        var (song, _) = await SeedAsync(video);
+
+        await using var context = _database.CreateContext(_time);
+        var removal = await Service(context).DeleteAsync(song.Id, blocklist: false, CancellationToken.None);
+
+        removal!.RecycledPaths.Should().ContainSingle();
+        File.Exists(video).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_failure_part_way_puts_the_moved_files_back_and_names_the_file()
     {
         var (song, video) = await SeedWithFilesAsync();

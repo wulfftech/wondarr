@@ -566,7 +566,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         {
             try
             {
-                recycled.AddRange(await _videos.RecycleFilesAsync(old, cancellationToken).ConfigureAwait(false));
+                recycled.AddRange(await _videos.RecycleFilesAsync(old, cancellationToken, destination).ConfigureAwait(false));
                 oldRecycled = true;
             }
             catch (Exception exception) when (exception is MusicVideoInReferenceLibraryException
