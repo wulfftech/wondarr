@@ -75,6 +75,8 @@ interface Options {
   bulk?: { requested: number; adopted: number; ignored: number; skipped: number };
   songs?: unknown[];
   resolveStatus?: number;
+  /** Answers the file list itself, for a test that pages it. */
+  list?: (page: number) => { records: unknown[]; totalRecords: number };
   summary?: Partial<typeof SUMMARY>;
 }
 
@@ -122,6 +124,12 @@ function install(options: Options = {}) {
     if (url.includes('/api/v1/musicvideo/match')) {
       const state = new URL(url, 'http://localhost').searchParams.get('state') ?? 'ambiguous';
       const records = files[state] ?? [];
+
+      if (options.list !== undefined) {
+        const answer = options.list(Number(new URL(url, 'http://localhost').searchParams.get('page') ?? '1'));
+
+        return jsonResponse({ ...paged(answer.records), ...answer });
+      }
 
       return jsonResponse({ ...paged(records), records });
     }
@@ -438,6 +446,27 @@ describe('the Music videos tab', () => {
     await user.click(await screen.findByRole('button', { name: 'Use Get Lucky for Daft Punk/Get Lucky 1.mkv' }));
 
     expect(await screen.findByText('A download is in progress')).toBeInTheDocument();
+  });
+
+  it('goes back to the last page with rows when the page it is on empties', async () => {
+    let total = 26;
+    install({
+      list: (page) => ({ records: page === 1 ? [row(1)] : total > 25 ? [row(2)] : [], totalRecords: total }),
+    });
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: '2' }));
+    await user.click(await screen.findByLabelText(`Select ${row(2).path}`));
+
+    // Ignoring the last file on page 2 leaves only page 1.
+    total = 25;
+    await user.click(screen.getByRole('button', { name: 'Ignore' }));
+
+    expect(await screen.findByLabelText(`Select ${row(1).path}`)).not.toBeChecked();
+    expect(screen.queryByText('Every video in the folder is matched')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ignore selected' })).toBeDisabled();
   });
 
   it('says every video is matched, and Scan now starts a scan', async () => {
