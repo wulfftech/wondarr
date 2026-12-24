@@ -788,14 +788,19 @@ describe('SongPage', () => {
 
     await user.click(await screen.findByRole('switch', { name: 'Monitored' }));
 
-    await waitFor(() => {
-      const put = vi
+    const put = await waitFor(() => {
+      const request = vi
         .mocked(globalThis.fetch)
         .mock.calls.map(([input]) => input)
         .find((input): input is Request => input instanceof Request && input.method === 'PUT');
 
-      expect(put?.url).toContain('/api/v1/song/12');
+      expect(request?.url).toContain('/api/v1/song/12');
+
+      return request as Request;
     });
+
+    // The song starts monitored, so the switch sends it off and leaves the profile as it was.
+    expect(await put.clone().json()).toEqual({ monitored: false, qualityProfileId: null });
   });
 
   it('does not repeat the metadata and lyrics lookups when the library changes but the song does not', async () => {
