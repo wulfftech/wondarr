@@ -50,10 +50,11 @@ public enum OrganizeFailure
 /// </param>
 /// <param name="ReplacesPath">The file this one replaces, recycled by the placer; <see langword="null"/> for none.</param>
 /// <param name="LookUpLyrics">
-/// Whether to ask LRCLIB for the track's lyrics. When clear the lookup is skipped and read as "nothing
-/// found": the tag writer only replaces the lyrics it is given, so the file keeps the ones it has, and
-/// no sidecar is written. The Compact task passes <see langword="false"/> — the file already carries
-/// whatever lyrics the original import gave it, and it carries its sidecar with it.
+/// Whether to ask LRCLIB for the track's lyrics. Clear means the file is already the library's own
+/// (Compact, refile, a move to another library, a conversion): the lookup is skipped, no sidecar is
+/// written, and the tag writer carries over the lyrics embedded in it, and its cover when none could be
+/// fetched. They are read from the replaced file when there is one, because a conversion's
+/// output carries neither.
 /// </param>
 /// <param name="ReplayGainDb">
 /// The file's measured ReplayGain track gain, or <see langword="null"/>. It is written only when the
@@ -278,6 +279,13 @@ public sealed partial class LibraryOrganizer : ILibraryOrganizer
             {
                 // The tag carries the unsynced text; the sidecar written below is what carries timing.
                 tags = tags with { Lyrics = lyrics.PlainLyrics };
+            }
+
+            if (!request.LookUpLyrics)
+            {
+                // The writer strips every tag first, so what the library's own file embeds is lost unless
+                // the writer is told where to read it.
+                tags = tags with { KeepEmbeddedFrom = request.ReplacesPath ?? workingPath };
             }
 
             var tagResult = await _tagWriter.WriteAsync(workingPath, tags, cancellationToken).ConfigureAwait(false);

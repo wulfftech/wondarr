@@ -90,9 +90,11 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         {
             File.Copy(path, tempPath, overwrite: false);
 
-            ReplaceTags(OpenTrack(tempPath), tags);
+            var (complete, keptLyrics) = KeepEmbedded(tags);
 
-            var written = ReadBack(tempPath, tags);
+            ReplaceTags(OpenTrack(tempPath), complete, keptLyrics);
+
+            var written = ReadBack(tempPath, complete, keptLyrics);
 
             File.Move(tempPath, path, overwrite: true);
 
@@ -237,13 +239,46 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         });
 
     /// <summary>
+    /// What <see cref="TagSet.KeepEmbeddedFrom"/> holds of the lyrics and the cover the set itself does not
+    /// carry: the set with the cover filled in, and the lyrics entries as ATL read them. The entries are kept
+    /// whole, not as text, because a file may hold synced lyrics next to or instead of the plain ones.
+    /// </summary>
+    private static (TagSet Tags, IReadOnlyList<LyricsInfo> KeptLyrics) KeepEmbedded(TagSet tags)
+    {
+        if (tags.KeepEmbeddedFrom is not { } path)
+        {
+            return (tags, []);
+        }
+
+        var source = OpenTrack(path);
+
+        if (tags.FrontCover is not { Length: > 0 })
+        {
+            var picture = source.EmbeddedPictures.FirstOrDefault(entry => entry.PicType == PictureInfo.PIC_TYPE.Front)
+                ?? source.EmbeddedPictures.FirstOrDefault();
+
+            tags = tags with { FrontCover = picture?.PictureData };
+        }
+
+        return Has(tags.Lyrics)
+            ? (tags, [])
+            : (tags, [.. source.Lyrics.Where(entry => LyricsText([entry]) is not null).Select(entry => new LyricsInfo(entry))]);
+    }
+
+    /// <summary>
     /// Reads every field back from the tagged copy and compares it with what was asked for; throws when
     /// a field did not land, so the caller can fall back to the untouched original.
     /// </summary>
-    private static Dictionary<string, string> ReadBack(string tempPath, TagSet tags)
+    private static Dictionary<string, string> ReadBack(string tempPath, TagSet tags, IReadOnlyList<LyricsInfo> keptLyrics)
     {
         var keys = KeysFor(tempPath);
         var expected = ExpectedFields(tags, keys);
+
+        if (keptLyrics.Count > 0)
+        {
+            AddString(expected, "Lyrics", LyricsText(keptLyrics));
+        }
+
         var actual = ReadFields(tempPath, keys);
 
         var mismatched = expected
@@ -260,7 +295,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         return expected;
     }
 
-    private static void ReplaceTags(Track track, TagSet tags)
+    private static void ReplaceTags(Track track, TagSet tags, IReadOnlyList<LyricsInfo> keptLyrics)
     {
         // Replaces rather than merges (§7.5): anything the source carried - another album's MBIDs,
         // ReplayGain, an old cover - must not survive into the library copy. ENCODER/ENCODED_BY is
@@ -384,6 +419,15 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
                 UnsynchronizedLyrics = lyrics,
             });
         }
+        else if (keptLyrics.Count > 0)
+        {
+            track.Lyrics.Clear();
+
+            foreach (var entry in keptLyrics)
+            {
+                track.Lyrics.Add(entry);
+            }
+        }
 
         if (Has(encoder))
         {
@@ -470,7 +514,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         AddString(values, "Isrc", track.ISRC);
         AddString(values, "Genre", track.Genre);
         AddString(values, "Comment", track.Comment);
-        AddString(values, "Lyrics", UnsynchronizedLyrics(track));
+        AddString(values, "Lyrics", LyricsText(track.Lyrics));
         if (keys.OriginalDate is { } originalDateKey)
         {
             // ATL writes the literal field but maps it on reading to its own (misspelled) key, so it
@@ -691,8 +735,20 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
     internal static string? GetAdditional(Track track, string key) =>
         track.AdditionalFields.TryGetValue(key, out var value) ? value : null;
 
-    private static string? UnsynchronizedLyrics(Track track) =>
-        track.Lyrics.FirstOrDefault(lyrics => Has(lyrics.UnsynchronizedLyrics))?.UnsynchronizedLyrics;
+    /// <summary>
+    /// The lyrics as text, normalized: the plain ones, else the synced ones in LRC form (ATL parses LRC text
+    /// in a lyrics field into timed phrases and then reports no plain text).
+    /// </summary>
+    private static string? LyricsText(IEnumerable<LyricsInfo> lyrics)
+    {
+        var entries = lyrics.ToList();
+
+        return entries.Select(entry => NormalizedLyrics(entry.UnsynchronizedLyrics)).FirstOrDefault(text => text is not null)
+            ?? entries
+                .Where(entry => entry.SynchronizedLyrics is { Count: > 0 })
+                .Select(entry => NormalizedLyrics(entry.FormatSynch()))
+                .FirstOrDefault(text => text is not null);
+    }
 
     /// <summary>
     /// ATL stores and splits multi-valued fields with <see cref="ValueSeparator"/>, so a literal semicolon in

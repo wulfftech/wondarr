@@ -10,8 +10,10 @@ using Wondarr.Core.Media;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Sources;
+using Wondarr.Core.Tagging;
 using Wondarr.Core.Tests.Media;
 using Wondarr.Core.Tests.Persistence;
+using Wondarr.Core.Tests.Tagging;
 using Xunit;
 using Wondarr.Core.Tests.Support;
 
@@ -517,7 +519,7 @@ public sealed class LibraryOrganizerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_request_that_does_not_look_up_lyrics_asks_lrclib_nothing_and_leaves_the_tag_lyrics_alone()
+    public async Task A_request_that_does_not_look_up_lyrics_asks_lrclib_nothing_and_writes_no_sidecar()
     {
         // The Compact task moves a file that already carries its lyrics and brings its own sidecar.
         var source = WriteSource();
@@ -529,8 +531,82 @@ public sealed class LibraryOrganizerTests : IDisposable
 
         result.Success.Should().BeTrue(result.Error);
         _lrclib.Requests.Should().BeEmpty();
-        _tagWriter.Writes[0].Tags.Lyrics.Should().BeNull("a null lyrics field leaves the file's own lyrics tag as it is");
+        _tagWriter.Writes[0].Tags.Lyrics.Should().BeNull();
         result.LyricsPath.Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task The_librarys_own_file_keeps_its_embedded_lyrics_and_cover_through_the_real_tag_writer(string fixture)
+    {
+        // Compact, refile and a move to another library, with a cover host that gives nothing.
+        using var media = new TestMedia();
+        var source = await TaggedAsync(media, fixture);
+
+        var result = await Organizer(tagWriter: new TagWriter(NullLogger<TagWriter>.Instance)).OrganizeAsync(
+            Request(source, keepSource: false, coverUrl: null) with
+            {
+                Extension = Path.GetExtension(source)[1..],
+                LookUpLyrics = false,
+            },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        AssertKeptWordsAndCover(source);
+    }
+
+    [Fact]
+    public async Task A_converted_file_takes_the_embedded_lyrics_and_cover_of_the_file_it_replaces()
+    {
+        using var media = new TestMedia();
+        var original = await TaggedAsync(media, "tone.flac");
+        var converted = media.Copy("tone-160.opus");
+
+        var result = await Organizer(tagWriter: new TagWriter(NullLogger<TagWriter>.Instance)).OrganizeAsync(
+            Request(converted, keepSource: false, replaces: original, coverUrl: null) with
+            {
+                Extension = "opus",
+                LookUpLyrics = false,
+            },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        AssertKeptWordsAndCover(converted);
+    }
+
+    [Fact]
+    public async Task A_downloads_own_lyrics_and_cover_are_still_stripped()
+    {
+        using var media = new TestMedia();
+        var source = await TaggedAsync(media, "tone.flac");
+
+        var result = await Organizer(tagWriter: new TagWriter(NullLogger<TagWriter>.Instance)).OrganizeAsync(
+            Request(source, keepSource: false, coverUrl: null) with { Extension = "flac" },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        var read = new ATL.Track(source);
+        read.Lyrics.Should().BeEmpty();
+        read.EmbeddedPictures.Should().BeEmpty();
+    }
+
+    private static async Task<string> TaggedAsync(TestMedia media, string fixture)
+    {
+        var path = media.Copy(fixture);
+        var tagged = await new TagWriter(NullLogger<TagWriter>.Instance).WriteAsync(
+            path,
+            new TagSet { Title = "Get Lucky", Lyrics = "The file's own words", FrontCover = TestMedia.CoverJpeg },
+            CancellationToken.None);
+        tagged.Success.Should().BeTrue(tagged.Error);
+
+        return path;
+    }
+
+    private static void AssertKeptWordsAndCover(string path)
+    {
+        var read = new ATL.Track(path);
+        read.Lyrics.Should().ContainSingle().Which.UnsynchronizedLyrics.Should().Be("The file's own words");
+        read.EmbeddedPictures.Should().ContainSingle().Which.PictureData.Should().Equal(TestMedia.CoverJpeg);
     }
 
     [Fact]
@@ -759,9 +835,12 @@ public sealed class LibraryOrganizerTests : IDisposable
         return song.Id;
     }
 
-    private LibraryOrganizer Organizer(IDiskOperations? disk = null, ILogger<LibraryOrganizer>? logger = null) =>
+    private LibraryOrganizer Organizer(
+        IDiskOperations? disk = null,
+        ILogger<LibraryOrganizer>? logger = null,
+        ITagWriter? tagWriter = null) =>
         new(
-            _tagWriter,
+            tagWriter ?? _tagWriter,
             _placer,
             _covers,
             disk ?? new DiskOperations(),
