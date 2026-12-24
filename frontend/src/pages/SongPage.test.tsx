@@ -237,6 +237,10 @@ function install(options: Options = {}) {
       return options.deleteResponse?.() ?? new Response(null, { status: 200 });
     }
 
+    if (url.endsWith('/song/12') && method === 'PUT') {
+      return jsonResponse(options.song ?? SONG);
+    }
+
     if (url.endsWith('/song/12') && method === 'GET') {
       return options.songStatus === undefined
         ? jsonResponse(options.song ?? SONG)
@@ -791,6 +795,44 @@ describe('SongPage', () => {
         .find((input): input is Request => input instanceof Request && input.method === 'PUT');
 
       expect(put?.url).toContain('/api/v1/song/12');
+    });
+  });
+
+  it('does not repeat the metadata and lyrics lookups when the library changes but the song does not', async () => {
+    resetLocation('/song/12?tab=lyrics');
+    install();
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await waitFor(() => expect(requested().filter((url) => url.endsWith('/song/12/lyrics'))).toHaveLength(1));
+    const songReads = () => requested().filter((url) => url.endsWith('/song/12')).length;
+    const before = songReads();
+
+    await user.click(screen.getByRole('switch', { name: 'Monitored' }));
+
+    // The PUT and the song's own re-read.
+    await waitFor(() => expect(songReads()).toBe(before + 2));
+    expect(requested().filter((url) => url.endsWith('/song/12/details'))).toHaveLength(1);
+    expect(requested().filter((url) => url.endsWith('/song/12/lyrics'))).toHaveLength(1);
+  });
+
+  it('repeats the lookups once the song itself has changed', async () => {
+    resetLocation('/song/12?tab=lyrics');
+    const options = { song: SONG as unknown };
+    install(options);
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await waitFor(() => expect(requested().filter((url) => url.endsWith('/song/12/lyrics'))).toHaveLength(1));
+
+    options.song = { ...SONG, hasFile: false, file: null };
+    await user.click(screen.getByRole('switch', { name: 'Monitored' }));
+
+    await waitFor(() => {
+      expect(requested().filter((url) => url.endsWith('/song/12/details'))).toHaveLength(2);
+      expect(requested().filter((url) => url.endsWith('/song/12/lyrics'))).toHaveLength(2);
     });
   });
 

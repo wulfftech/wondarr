@@ -7,7 +7,7 @@ import { ApiError } from '../api/errors';
 import { useMusicVideosEnabled } from '../api/musicVideos';
 import { useLibraries, useQualityDefinitions, useQualityProfiles } from '../api/profiles';
 import { useSongSearchCommand } from '../api/queue';
-import { useSong, useSongDetails, useUpdateSong } from '../api/songs';
+import { useRefreshSongLookups, useSong, useSongDetails, useUpdateSong } from '../api/songs';
 import { EmptyState, ErrorState, LoadingState } from '../components/DataState';
 import { InteractiveSearchPanel } from '../components/InteractiveSearchModal';
 import { ChangeAlbumModal } from '../components/song/ChangeAlbumModal';
@@ -84,6 +84,8 @@ export function SongPage() {
   const musicVideos = useMusicVideosEnabled();
 
   const data = song.data;
+
+  useRefreshSongLookups(data);
 
   useDocumentTitle(data === undefined ? null : `${data.artistCredit} - ${data.title} · Wondarr`);
 
