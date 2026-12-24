@@ -49,6 +49,7 @@ public sealed class MusicVideoPathResolver : IMusicVideoPathResolver
     private readonly ILibraryRoots _roots;
     private readonly WondarrPaths? _paths;
     private readonly ContainerMounts? _containers;
+    private readonly DownloadFolders? _downloads;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoPathResolver"/> class.</summary>
     /// <param name="database">The database.</param>
@@ -60,13 +61,15 @@ public sealed class MusicVideoPathResolver : IMusicVideoPathResolver
     /// test of something else) still builds the resolver, which then defers every filing into the video root.
     /// </param>
     /// <param name="containers">The container rule for the video root; when omitted the rule is not applied.</param>
+    /// <param name="downloads">The download folders the video folder may not overlap; when omitted they are not looked at.</param>
     public MusicVideoPathResolver(
         WondarrDbContext database,
         IOptionsMonitor<MusicVideoOptions> options,
         IOptionsMonitor<ImportOptions> importOptions,
         ILibraryRoots roots,
         WondarrPaths? paths = null,
-        ContainerMounts? containers = null)
+        ContainerMounts? containers = null,
+        DownloadFolders? downloads = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(options);
@@ -79,6 +82,7 @@ public sealed class MusicVideoPathResolver : IMusicVideoPathResolver
         _roots = roots;
         _paths = paths;
         _containers = containers;
+        _downloads = downloads;
     }
 
     /// <inheritdoc />
@@ -185,7 +189,7 @@ public sealed class MusicVideoPathResolver : IMusicVideoPathResolver
         }
 
         var problems = await MusicVideoRootRules
-            .ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken, _containers)
+            .ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken, _containers, _downloads)
             .ConfigureAwait(false);
 
         if (problems.Count > 0)

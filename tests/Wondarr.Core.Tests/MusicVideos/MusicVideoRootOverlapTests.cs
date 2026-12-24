@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -57,6 +58,37 @@ public sealed class MusicVideoRootOverlapTests : IAsyncDisposable
 
         var failure = (await act.Should().ThrowAsync<ProfileValidationException>()).Which;
         failure.Errors.Should().Contain(error => error.Property == "rootPath" && error.Message.Contains("music video folder"));
+    }
+
+    [Theory]
+    [InlineData("/mnt/incoming/videos", "Soulseek")]
+    [InlineData("/mnt", "Soulseek")]
+    [InlineData("/data/downloads/youtube", "YouTube")]
+    public async Task A_video_root_that_overlaps_a_download_folder_is_refused(string root, string source)
+    {
+        await _database.MigrateAsync(_time);
+        await using var context = _database.CreateContext(_time);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Soulseek:DownloadsDir"] = "/mnt/incoming" })
+            .Build();
+        var paths = new WondarrPaths(_temp.Full("config"));
+
+        var problems = await MusicVideoRootRules.ProblemsAsync(
+            root,
+            context,
+            paths,
+            new TestOptionsMonitor<ImportOptions>(new ImportOptions()),
+            CancellationToken.None,
+            downloads: new DownloadFolders(paths, configuration));
+
+        problems.Should().ContainSingle().Which.Should().Contain($"the {source} download folder");
+        (await MusicVideoRootRules.ProblemsAsync(
+            "/data/music-videos",
+            context,
+            paths,
+            new TestOptionsMonitor<ImportOptions>(new ImportOptions()),
+            CancellationToken.None,
+            downloads: new DownloadFolders(paths, configuration))).Should().BeEmpty("the default folder is beside the downloads");
     }
 
     [Fact]

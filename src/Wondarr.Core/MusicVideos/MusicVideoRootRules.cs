@@ -56,7 +56,7 @@ public static class MusicVideoRootRules
 
     /// <summary>
     /// Why <paramref name="root"/> cannot be the video root: not fully qualified for this OS, Wondarr's own data
-    /// directory, or overlapping a library, a reference library or the recycle bin. Empty when it is fine.
+    /// directory, or overlapping a library, a reference library, the recycle bin or a download folder. Empty when it is fine.
     /// </summary>
     /// <param name="root">The folder.</param>
     /// <param name="database">Where the library and reference-library roots are.</param>
@@ -64,13 +64,15 @@ public static class MusicVideoRootRules
     /// <param name="importOptions">Where the recycle bin is.</param>
     /// <param name="cancellationToken">Cancels the queries.</param>
     /// <param name="containers">The container rule; when omitted the rule is not applied.</param>
+    /// <param name="downloads">The download folders; when omitted they are not looked at.</param>
     public static async Task<List<string>> ProblemsAsync(
         string root,
         WondarrDbContext database,
         WondarrPaths paths,
         IOptionsMonitor<ImportOptions> importOptions,
         CancellationToken cancellationToken,
-        ContainerMounts? containers = null)
+        ContainerMounts? containers = null,
+        DownloadFolders? downloads = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(paths);
@@ -122,6 +124,11 @@ public static class MusicVideoRootRules
             if (Overlaps(root, bin))
             {
                 problems.Add($"rootPath overlaps the recycle bin '{bin}'; the bin's cleanup would delete the videos.");
+            }
+
+            if (downloads?.Problem(root) is { } downloadProblem)
+            {
+                problems.Add(downloadProblem);
             }
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)

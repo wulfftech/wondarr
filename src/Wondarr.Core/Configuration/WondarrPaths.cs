@@ -28,6 +28,15 @@ public sealed record WondarrPaths(string ConfigDir)
     /// <summary>The default music video root: <c>/data/music-videos</c> unless the media root is moved.</summary>
     public string DefaultMusicVideoRoot => MediaPath("music-videos");
 
+    /// <summary>The default folder of finished Soulseek downloads.</summary>
+    public string DefaultSoulseekDownloads => MediaPath("downloads", "slskd");
+
+    /// <summary>The default folder of unfinished Soulseek downloads.</summary>
+    public string DefaultSoulseekIncomplete => MediaPath("downloads", "slskd", "incomplete");
+
+    /// <summary>The default folder of YouTube downloads.</summary>
+    public string DefaultYouTubeDownloads => MediaPath("downloads", "youtube");
+
     /// <summary>
     /// The defaults that follow the media root, as configuration keys. The music video root is always
     /// there (the options hold no path of their own); the others are listed only when the media root is
@@ -42,9 +51,9 @@ public sealed record WondarrPaths(string ConfigDir)
 
         if (MediaRoot != DefaultMediaRoot)
         {
-            defaults["Soulseek:DownloadsDir"] = MediaPath("downloads", "slskd");
-            defaults["Soulseek:IncompleteDir"] = MediaPath("downloads", "slskd", "incomplete");
-            defaults["YouTube:DownloadsDir"] = MediaPath("downloads", "youtube");
+            defaults["Soulseek:DownloadsDir"] = DefaultSoulseekDownloads;
+            defaults["Soulseek:IncompleteDir"] = DefaultSoulseekIncomplete;
+            defaults["YouTube:DownloadsDir"] = DefaultYouTubeDownloads;
             defaults["Import:ContainerStagingPath"] = MediaPath("downloads", "containers");
         }
 

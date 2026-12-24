@@ -151,6 +151,7 @@ public sealed partial class MusicVideoSettingsService : IMusicVideoSettingsServi
     private readonly IReadOnlySet<string> _locked;
     private readonly ContainerMounts? _containers;
     private readonly IMusicVideoScanTrigger? _scan;
+    private readonly DownloadFolders? _downloads;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoSettingsService"/> class.</summary>
     /// <param name="options">The live options, which already include the environment.</param>
@@ -165,6 +166,7 @@ public sealed partial class MusicVideoSettingsService : IMusicVideoSettingsServi
     /// <param name="logger">Receives a Debug line naming the keys that were written.</param>
     /// <param name="containers">The container rule; when omitted the rule is not applied.</param>
     /// <param name="scan">Queues a scan of the video folder once the root is saved or confirmed; <see langword="null"/> queues none.</param>
+    /// <param name="downloads">The download folders the video folder may not overlap; when omitted they are not looked at.</param>
     public MusicVideoSettingsService(
         IOptionsMonitor<MusicVideoOptions> options,
         IConfigFileWriter writer,
@@ -177,7 +179,8 @@ public sealed partial class MusicVideoSettingsService : IMusicVideoSettingsServi
         IDictionary environment,
         ILogger<MusicVideoSettingsService> logger,
         ContainerMounts? containers = null,
-        IMusicVideoScanTrigger? scan = null)
+        IMusicVideoScanTrigger? scan = null,
+        DownloadFolders? downloads = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(writer);
@@ -201,6 +204,7 @@ public sealed partial class MusicVideoSettingsService : IMusicVideoSettingsServi
         _logger = logger;
         _containers = containers;
         _scan = scan;
+        _downloads = downloads;
         _locked = EnvironmentOverrides.SectionKeys(environment, Section);
     }
 
@@ -464,7 +468,7 @@ public sealed partial class MusicVideoSettingsService : IMusicVideoSettingsServi
         !await MusicVideoDisk.RunAsync(() => _disk.HasAnyEntry(root), cancellationToken).ConfigureAwait(false);
 
     private Task<List<string>> RootProblemsAsync(string root, CancellationToken cancellationToken) =>
-        MusicVideoRootRules.ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken, _containers);
+        MusicVideoRootRules.ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken, _containers, _downloads);
 
     private bool IsDefaultRoot(string root) =>
         string.Equals(Path.TrimEndingDirectorySeparator(root.Trim()), _paths.DefaultMusicVideoRoot, PathRules.Comparison);

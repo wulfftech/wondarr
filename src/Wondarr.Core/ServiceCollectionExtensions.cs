@@ -325,7 +325,9 @@ public static class ServiceCollectionExtensions
             System.Environment.GetEnvironmentVariables(),
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MusicVideoSettingsService>>(),
             provider.GetService<ContainerMounts>(),
-            provider.GetService<IMusicVideoScanTrigger>()));
+            provider.GetService<IMusicVideoScanTrigger>(),
+            provider.GetService<DownloadFolders>()));
+        services.AddSingleton<DownloadFolders>();
 
         // Real mount table of this process; a test host replaces it. The folder picker offers only what it lists.
         services.TryAddSingleton(_ => ContainerMounts.ForThisProcess());

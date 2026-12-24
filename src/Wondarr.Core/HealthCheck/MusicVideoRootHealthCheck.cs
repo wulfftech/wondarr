@@ -24,6 +24,7 @@ public sealed class MusicVideoRootHealthCheck : IHealthCheck
     private readonly WondarrPaths _paths;
     private readonly IOptionsMonitor<ImportOptions> _importOptions;
     private readonly ContainerMounts? _containers;
+    private readonly DownloadFolders? _downloads;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoRootHealthCheck"/> class.</summary>
     /// <param name="options">The <c>music_videos</c> settings.</param>
@@ -32,13 +33,15 @@ public sealed class MusicVideoRootHealthCheck : IHealthCheck
     /// <param name="paths">Where Wondarr's data directory is.</param>
     /// <param name="importOptions">Where the recycle bin is.</param>
     /// <param name="containers">The container rule; when omitted the rule is not applied.</param>
+    /// <param name="downloads">The download folders the video folder may not overlap; when omitted they are not looked at.</param>
     public MusicVideoRootHealthCheck(
         IOptionsMonitor<MusicVideoOptions> options,
         ILibraryRoots roots,
         WondarrDbContext database,
         WondarrPaths paths,
         IOptionsMonitor<ImportOptions> importOptions,
-        ContainerMounts? containers = null)
+        ContainerMounts? containers = null,
+        DownloadFolders? downloads = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(roots);
@@ -52,6 +55,7 @@ public sealed class MusicVideoRootHealthCheck : IHealthCheck
         _paths = paths;
         _importOptions = importOptions;
         _containers = containers;
+        _downloads = downloads;
     }
 
     /// <inheritdoc />
@@ -78,7 +82,7 @@ public sealed class MusicVideoRootHealthCheck : IHealthCheck
 
         // A root set through config.yml or the environment never went through the settings save's rules.
         var problems = await MusicVideoRootRules
-            .ProblemsAsync(options.RootPath, _database, _paths, _importOptions, cancellationToken, _containers)
+            .ProblemsAsync(options.RootPath, _database, _paths, _importOptions, cancellationToken, _containers, _downloads)
             .ConfigureAwait(false);
 
         if (problems.Count > 0)

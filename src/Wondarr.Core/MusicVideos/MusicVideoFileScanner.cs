@@ -102,6 +102,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
     private readonly IDiskOperations _disk;
     private readonly TimeProvider _time;
     private readonly ILogger<MusicVideoFileScanner> _logger;
+    private readonly DownloadFolders? _downloads;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoFileScanner"/> class.</summary>
     /// <param name="database">The database.</param>
@@ -113,6 +114,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
     /// <param name="disk">Tells whether two spellings of a path are one file.</param>
     /// <param name="time">The clock the missing grace runs on.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="downloads">The download folders the video folder may not overlap; when omitted they are not looked at.</param>
     public MusicVideoFileScanner(
         WondarrDbContext database,
         IMediaProbe probe,
@@ -122,7 +124,8 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         ILibraryRoots roots,
         IDiskOperations disk,
         TimeProvider time,
-        ILogger<MusicVideoFileScanner> logger)
+        ILogger<MusicVideoFileScanner> logger,
+        DownloadFolders? downloads = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(probe);
@@ -143,6 +146,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         _disk = disk;
         _time = time;
         _logger = logger;
+        _downloads = downloads;
     }
 
     /// <inheritdoc />
@@ -163,7 +167,7 @@ public sealed partial class MusicVideoFileScanner : IMusicVideoFileScanner
         }
 
         var problems = await MusicVideoRootRules
-            .ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken)
+            .ProblemsAsync(root, _database, _paths, _importOptions, cancellationToken, downloads: _downloads)
             .ConfigureAwait(false);
 
         if (problems.Count > 0)
