@@ -196,6 +196,76 @@ public sealed class RequestSpacingCooldownTests
     }
 
     [Fact]
+    public async Task A_cancelled_waiter_gives_its_slot_to_the_next_caller()
+    {
+        var fake = new FakeTimeProvider(Start);
+        var gate = new RequestSpacingGate(TimeSpan.FromSeconds(1), fake);
+        await gate.WaitAsync(CancellationToken.None);
+
+        using var cancel = new CancellationTokenSource();
+        var cancelled = gate.WaitAsync(cancel.Token).AsTask();
+        await cancel.CancelAsync();
+        await FluentActions.Awaiting(() => cancelled).Should().ThrowAsync<OperationCanceledException>();
+
+        var next = gate.WaitAsync(CancellationToken.None).AsTask();
+        next.IsCompleted.Should().BeFalse("the first request has only just gone out");
+
+        fake.Advance(TimeSpan.FromSeconds(1));
+        await next.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_slot_given_back_in_the_middle_of_the_queue_is_used_once_and_keeps_the_spacing()
+    {
+        var fake = new FakeTimeProvider(Start);
+        var gate = new RequestSpacingGate(TimeSpan.FromSeconds(1), fake);
+        await gate.WaitAsync(CancellationToken.None);
+
+        // Slots 1, 2 and 3 s; the one at 2 s is given up.
+        var first = gate.WaitAsync(CancellationToken.None).AsTask();
+        using var cancel = new CancellationTokenSource();
+        var cancelled = gate.WaitAsync(cancel.Token).AsTask();
+        var third = gate.WaitAsync(CancellationToken.None).AsTask();
+        await cancel.CancelAsync();
+        await FluentActions.Awaiting(() => cancelled).Should().ThrowAsync<OperationCanceledException>();
+
+        var takesTheGap = gate.WaitAsync(CancellationToken.None).AsTask();
+        var queuesBehind = gate.WaitAsync(CancellationToken.None).AsTask();
+        Task[] inOrder = [first, takesTheGap, third, queuesBehind];
+
+        for (var second = 1; second <= inOrder.Length; second++)
+        {
+            fake.Advance(TimeSpan.FromSeconds(1));
+            await inOrder[second - 1].WaitAsync(TimeSpan.FromSeconds(10));
+            inOrder.Skip(second).Should().NotContain(waiter => waiter.IsCompleted);
+        }
+    }
+
+    [Fact]
+    public async Task A_waiter_cancelled_after_a_cooldown_moved_it_gives_the_new_slot_back()
+    {
+        var fake = new FakeTimeProvider(Start);
+        var time = new CountingTimeProvider(fake);
+        var gate = new RequestSpacingGate(TimeSpan.FromSeconds(1), time);
+        await gate.WaitAsync(CancellationToken.None);
+
+        using var cancel = new CancellationTokenSource();
+        var moved = gate.WaitAsync(cancel.Token).AsTask();
+        gate.DelayUntil(Start.AddSeconds(30));
+        fake.Advance(TimeSpan.FromSeconds(1));
+        await UntilAsync(() => time.TimersCreated == 2);
+        await cancel.CancelAsync();
+        await FluentActions.Awaiting(() => moved).Should().ThrowAsync<OperationCanceledException>();
+
+        var next = gate.WaitAsync(CancellationToken.None).AsTask();
+        fake.Advance(TimeSpan.FromSeconds(28));
+        next.IsCompleted.Should().BeFalse("the cooldown still stands");
+
+        fake.Advance(TimeSpan.FromSeconds(1));
+        await next.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void The_public_rate_limits_keep_a_margin()
     {
         // MusicBrainz allows 1 request/s and AcoustID 3/s; network jitter can put two arrivals inside

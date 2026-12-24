@@ -7,7 +7,8 @@ namespace Wondarr.Core.Metadata.Http;
 /// </summary>
 /// <remarks>
 /// A slot is reserved the moment <see cref="WaitAsync"/> is called, not when the delay elapses, so
-/// N concurrent callers start at t, t + minInterval, t + 2·minInterval … The wait itself goes
+/// N concurrent callers start at t, t + minInterval, t + 2·minInterval … A caller that cancels its
+/// wait gives its slot back, and the next new caller may take it. The wait itself goes
 /// through <see cref="TimeProvider"/>, so tests drive it with <c>FakeTimeProvider</c>.
 /// </remarks>
 public sealed class RequestSpacingGate
@@ -16,7 +17,11 @@ public sealed class RequestSpacingGate
     private readonly TimeProvider _timeProvider;
     private readonly object _sync = new();
 
-    private DateTimeOffset _nextFreeSlot = DateTimeOffset.MinValue;
+    // The slots of the callers still waiting, in order. A cancelled one leaves a gap.
+    private readonly List<DateTimeOffset> _queued = [];
+
+    // The earliest start that keeps the spacing from the requests that have already gone out.
+    private DateTimeOffset _freeAfterStarted = DateTimeOffset.MinValue;
     private DateTimeOffset _cooldownUntil = DateTimeOffset.MinValue;
 
     /// <summary>Initialises a new instance of the <see cref="RequestSpacingGate"/> class.</summary>
@@ -35,7 +40,7 @@ public sealed class RequestSpacingGate
     /// Returns when the caller's slot has arrived. The first caller at any moment returns
     /// immediately; later ones wait until their slot.
     /// </summary>
-    /// <param name="cancellationToken">Cancels the wait; the slot stays reserved.</param>
+    /// <param name="cancellationToken">Cancels the wait and gives the slot back.</param>
     public ValueTask WaitAsync(CancellationToken cancellationToken)
     {
         DateTimeOffset now;
@@ -45,14 +50,17 @@ public sealed class RequestSpacingGate
         {
             now = _timeProvider.GetUtcNow();
 
-            var slot = now > _nextFreeSlot ? now : _nextFreeSlot;
-            if (slot < _cooldownUntil)
-            {
-                slot = _cooldownUntil;
-            }
-
-            _nextFreeSlot = slot + _minInterval;
+            var slot = NextSlot(now);
             delay = slot - now;
+
+            if (delay > TimeSpan.Zero)
+            {
+                Queue(slot);
+            }
+            else
+            {
+                _freeAfterStarted = slot + _minInterval;
+            }
         }
 
         return delay > TimeSpan.Zero
@@ -106,25 +114,80 @@ public sealed class RequestSpacingGate
     /// </summary>
     private async Task WaitUntilAsync(DateTimeOffset slot, CancellationToken cancellationToken)
     {
-        while (true)
+        try
         {
-            var remaining = slot - _timeProvider.GetUtcNow();
-            while (remaining > TimeSpan.Zero)
+            while (true)
             {
-                await Task.Delay(remaining, _timeProvider, cancellationToken).ConfigureAwait(false);
-                remaining = slot - _timeProvider.GetUtcNow();
-            }
-
-            lock (_sync)
-            {
-                if (_cooldownUntil <= _timeProvider.GetUtcNow())
+                var remaining = slot - _timeProvider.GetUtcNow();
+                while (remaining > TimeSpan.Zero)
                 {
-                    return;
+                    await Task.Delay(remaining, _timeProvider, cancellationToken).ConfigureAwait(false);
+                    remaining = slot - _timeProvider.GetUtcNow();
                 }
 
-                slot = _nextFreeSlot > _cooldownUntil ? _nextFreeSlot : _cooldownUntil;
-                _nextFreeSlot = slot + _minInterval;
+                lock (_sync)
+                {
+                    var now = _timeProvider.GetUtcNow();
+                    _queued.Remove(slot);
+
+                    if (_cooldownUntil <= now)
+                    {
+                        // Measured from now: a waiter woken late must not be followed too closely.
+                        if (now + _minInterval > _freeAfterStarted)
+                        {
+                            _freeAfterStarted = now + _minInterval;
+                        }
+
+                        return;
+                    }
+
+                    slot = NextSlot(now);
+                    Queue(slot);
+                }
             }
         }
+        catch (OperationCanceledException)
+        {
+            lock (_sync)
+            {
+                _queued.Remove(slot);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The earliest start that is outside the cooldown and a full interval away from every request that
+    /// has gone out or is waiting to. Called under the lock.
+    /// </summary>
+    private DateTimeOffset NextSlot(DateTimeOffset now)
+    {
+        var slot = now > _freeAfterStarted ? now : _freeAfterStarted;
+        if (slot < _cooldownUntil)
+        {
+            slot = _cooldownUntil;
+        }
+
+        foreach (var queued in _queued)
+        {
+            if (slot + _minInterval <= queued)
+            {
+                break;
+            }
+
+            if (queued + _minInterval > slot)
+            {
+                slot = queued + _minInterval;
+            }
+        }
+
+        return slot;
+    }
+
+    private void Queue(DateTimeOffset slot)
+    {
+        var index = _queued.BinarySearch(slot);
+        _queued.Insert(index < 0 ? ~index : index, slot);
     }
 }
