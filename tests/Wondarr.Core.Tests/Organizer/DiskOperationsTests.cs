@@ -195,6 +195,17 @@ public class DiskOperationsTests : IDisposable
     }
 
     [Fact]
+    public void CopyFile_can_write_a_name_as_long_as_a_file_system_allows()
+    {
+        var source = _temp.CreateFile("source.mp3", "audio");
+        var target = _temp.Full(new string('音', 83) + ".mp3");
+
+        _disk.CopyFile(source, target);
+
+        File.ReadAllText(target).Should().Be("audio", "the name is 253 of the 255 bytes the naming template allows");
+    }
+
+    [Fact]
     public void CopyFile_leaves_no_partial_when_the_source_cannot_be_read()
     {
         var missing = _temp.Full("gone.mp3");

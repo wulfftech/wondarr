@@ -410,6 +410,35 @@ public class FilePlacerTests : IDisposable
     }
 
     [Fact]
+    public async Task Says_that_nothing_landed_before_the_replaced_file_goes_back_to_the_same_path()
+    {
+        var replaced = _temp.CreateFile("library/Artist/Album/track.mp3", "old");
+        var source = _temp.CreateFile("downloads/track.mp3", "new");
+        var disk = new FaultyDisk
+        {
+            FailMoveTarget = path => PathRules.AreEqual(path, replaced),
+            FailCopyTarget = path => PathRules.AreEqual(path, replaced),
+        };
+        var told = new List<(string? Target, bool OldFileThere)>();
+
+        var result = await Placer(disk).PlaceAsync(
+            Request(source, "Artist/Album/track", TransferMode.Move, replaced) with
+            {
+                BeforeTransfer = target =>
+                {
+                    told.Add((target, File.Exists(replaced)));
+
+                    return Task.CompletedTask;
+                },
+            },
+            CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        told.Should().Equal((replaced, false), (null, false));
+        File.ReadAllText(replaced).Should().Be("old");
+    }
+
+    [Fact]
     public async Task Puts_the_replaced_file_back_when_the_transfer_fails_after_the_recycle()
     {
         var replaced = _temp.CreateFile("library/Artist/Album/track.mp3", "old");

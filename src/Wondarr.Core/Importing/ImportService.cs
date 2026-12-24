@@ -1163,8 +1163,9 @@ public sealed partial class ImportService : IImportService
     /// <summary>
     /// Writes down where the file is about to be placed, so a restart can tell whether it landed. That one
     /// column and nothing else: the organizer's album alignment is still only in memory at this point.
+    /// <see langword="null"/> when the transfer failed and nothing landed.
     /// </summary>
-    private Task<int> SaveImportTargetAsync(long queueItemId, string target) =>
+    private Task<int> SaveImportTargetAsync(long queueItemId, string? target) =>
         _database.QueueItems
             .Where(entry => entry.Id == queueItemId)
             .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.ImportTarget, target), CancellationToken.None);

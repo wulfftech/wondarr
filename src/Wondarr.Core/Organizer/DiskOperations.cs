@@ -175,8 +175,9 @@ public sealed class DiskOperations : IDiskOperations
     public void CopyFile(string source, string target)
     {
         // A name of its own per attempt, so two placements into one folder never share a
-        // half-written file and a second copy never picks up a stranger's leftovers.
-        var partial = $"{target}.{Guid.NewGuid():N}{PartialSuffix}";
+        // half-written file and a second copy never picks up a stranger's leftovers. Not made from the
+        // target's name, which may already be as long as a file system allows.
+        var partial = Path.Combine(Path.GetDirectoryName(target) ?? string.Empty, $".{Guid.NewGuid():N}{PartialSuffix}");
 
         try
         {

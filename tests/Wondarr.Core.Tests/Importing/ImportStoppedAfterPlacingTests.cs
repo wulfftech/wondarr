@@ -48,6 +48,40 @@ public class ImportStoppedAfterPlacingTests
     }
 
     [Fact]
+    public async Task A_converted_file_waits_until_its_original_can_be_measured()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        await host.SetLibraryOutputPolicyAsync(LosslessToMp3);
+        var seed = await host.SeedAsync();
+        var slow = false;
+        host.Probe.OnProbe = path =>
+        {
+            host.Probe.Result = path.EndsWith(".mp3", StringComparison.Ordinal) ? new MediaProbeResult(true, Mp3(), null)
+                : slow ? new MediaProbeResult(false, null, "ffprobe timed out", TimedOut: true)
+                : new MediaProbeResult(true, FakeMediaProbe.Flac(), null);
+
+            return Task.CompletedTask;
+        };
+        await StopAfterPlacingAsync(host, seed);
+
+        slow = true;
+        using var tracker = await StartAgainAsync(host);
+
+        var (waiting, _) = await ReadAsync(host, seed);
+        waiting.State.Should().Be(QueueItemState.Completed);
+        File.Exists(seed.DownloadPath).Should().BeTrue();
+
+        slow = false;
+        host.Time.Advance(TimeSpan.FromMinutes(16));
+        await tracker.RunCycleAsync(CancellationToken.None);
+
+        var (item, file) = await ReadAsync(host, seed);
+        item.State.Should().Be(QueueItemState.Imported);
+        file!.QualityId.Should().Be(MeasuredQuality.FromMediaInfo(FakeMediaProbe.Flac()));
+        host.Transcoder.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task A_file_placed_in_the_folder_of_the_albums_other_songs_is_found()
     {
         await using var host = await ImportTestHost.CreateAsync();

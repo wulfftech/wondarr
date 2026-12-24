@@ -27,7 +27,8 @@ public enum TransferMode
 /// <param name="LibraryName">The library's name for the message when its root is not ready; the root when <see langword="null"/>.</param>
 /// <param name="BeforeTransfer">
 /// Told the final path just before the file moves there, so the caller can write it down first. When it
-/// throws, nothing is transferred and the placement fails.
+/// throws, nothing is transferred and the placement fails. Told <see langword="null"/> when the transfer
+/// then failed and nothing landed, before a replaced file goes back to that same path.
 /// </param>
 public sealed record PlacementRequest(
     string SourcePath,
@@ -37,7 +38,7 @@ public sealed record PlacementRequest(
     TransferMode Mode,
     string? ReplacesPath,
     string? LibraryName = null,
-    Func<string, Task>? BeforeTransfer = null);
+    Func<string?, Task>? BeforeTransfer = null);
 
 /// <summary>What became of a placement. A failure carries whatever the caller still needs to know.</summary>
 /// <param name="Success">Whether the file is now at <paramref name="FinalPath"/> as asked.</param>
@@ -270,10 +271,14 @@ public sealed class FilePlacer : IFilePlacer
         }
         catch (IOException exception)
         {
+            await NothingLandedAsync(request, target).ConfigureAwait(false);
+
             return Failed(exception.Message, RollBack(recycled, replaces));
         }
         catch (UnauthorizedAccessException exception)
         {
+            await NothingLandedAsync(request, target).ConfigureAwait(false);
+
             return Failed(exception.Message, RollBack(recycled, replaces));
         }
 
@@ -295,6 +300,28 @@ public sealed class FilePlacer : IFilePlacer
         }
 
         return new PlacementResult(true, target, recycled, modeUsed, null);
+    }
+
+    /// <summary>
+    /// Takes back what <see cref="PlacementRequest.BeforeTransfer"/> was told. A replaced file often goes back
+    /// to that very path, where it would be taken for the new one after a restart.
+    /// </summary>
+    private async Task NothingLandedAsync(PlacementRequest request, string target)
+    {
+        if (request.BeforeTransfer is not { } beforeTransfer)
+        {
+            return;
+        }
+
+        try
+        {
+            await beforeTransfer(null).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            // The replaced file still has to go back.
+            FilePlacerLog.TargetNotTakenBack(_logger, target, exception.Message);
+        }
     }
 
     /// <summary>The absolute target: the library root, the rendered relative path and the extension.</summary>
@@ -565,6 +592,12 @@ internal static partial class FilePlacerLog
         Level = LogLevel.Warning,
         Message = "A failed move left a partial file at {Target} and it could not be removed: {Reason}")]
     internal static partial void PartialTargetKept(ILogger logger, string target, string reason);
+
+    /// <summary>The note of where a file was about to land could not be cleared after the transfer failed.</summary>
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Nothing was placed at {Target}, but the note that it was about to be could not be cleared: {Reason}")]
+    internal static partial void TargetNotTakenBack(ILogger logger, string target, string reason);
 
     /// <summary>A recycled file could not be put back after a later step failed.</summary>
     [LoggerMessage(

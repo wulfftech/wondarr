@@ -78,7 +78,7 @@ public sealed record OrganizeRequest(
     bool LookUpLyrics = true,
     double? ReplayGainDb = null,
     double? ReplayGainPeak = null,
-    Func<string, Task>? BeforeTransfer = null);
+    Func<string?, Task>? BeforeTransfer = null);
 
 /// <summary>How organising one file ended.</summary>
 /// <param name="Failure">The step that stopped the file, or <see cref="OrganizeFailure.None"/>.</param>

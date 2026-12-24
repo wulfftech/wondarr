@@ -282,6 +282,12 @@ internal static partial class ImportRecovery
                 ? await probe.ProbeAsync(item.DownloadPath, cancellationToken).ConfigureAwait(false)
                 : null;
 
+            // Its converted copy would be ranked instead, and the original is deleted below.
+            if (original is { TimedOut: true })
+            {
+                return LandedFileOutcome.NotMeasured;
+            }
+
             qualityId = MeasuredQuality.FromMediaInfo(original is { Decodable: true, Info: { } downloaded } ? downloaded : media);
         }
 
