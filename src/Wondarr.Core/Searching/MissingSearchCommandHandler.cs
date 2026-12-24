@@ -9,6 +9,7 @@ using Wondarr.Core.ImportLists;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.Songs;
 using Wondarr.Core.Sources;
 
 namespace Wondarr.Core.Searching;
@@ -168,10 +169,7 @@ public sealed partial class MissingSearchCommandHandler : ICommandHandler
                 .Where(song => !database.ReferenceFiles.Any(file =>
                     file.SongId == song.Id && file.State == ReferenceFileState.Identified))
                 .Where(song => !database.QueueItems.Any(item =>
-                    item.SongId == song.Id
-                    && (item.State == QueueItemState.Queued
-                        || item.State == QueueItemState.RemotelyQueued
-                        || item.State == QueueItemState.Downloading)));
+                    item.SongId == song.Id && SongEditorService.ActiveStates.Contains(item.State)));
 
             // A run asked for particular songs (search on add) looks at those and no others.
             if (onlySongs is not null)
