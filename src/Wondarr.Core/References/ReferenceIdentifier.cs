@@ -819,10 +819,17 @@ public sealed partial class ReferenceIdentifier : IReferenceIdentifier
     /// nothing, so it is dropped, and an artist holding both halves is split, so the fingerprint can
     /// be confirmed and the search asks for the right song. A number that may really be the title
     /// ("1999", "22") is kept: it is dropped only with a leading zero, when it equals the track number,
-    /// or when the artist tag carries the title too.
+    /// or when the artist tag carries the title too. An all-zero recording id names no recording and is
+    /// dropped too: rows scanned before the tag reader refused it still hold one, and looking it up fails
+    /// on every run.
     /// </summary>
     internal static FileTags? Plausible(FileTags? tags)
     {
+        if (Guid.TryParse(tags?.MbRecordingId, out var recordingId) && recordingId == Guid.Empty)
+        {
+            tags = tags! with { MbRecordingId = null };
+        }
+
         if (tags?.Title is not { } title || !NumberOnly().IsMatch(title))
         {
             return tags;
