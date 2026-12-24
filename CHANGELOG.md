@@ -4,7 +4,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
-**Upgrading from 0.1.25:** one small database migration, applied at start.
+**Upgrading from 0.1.25:** two small database migrations, applied at start.
 
 ### Fixed
 
@@ -18,6 +18,30 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - Refusing a converted download no longer leaves an empty folder behind.
 - A failed conversion reports ffmpeg's own error instead of its version banner.
 - A reference file tagged with an all-zero MusicBrainz id is identified by its other tags instead of staying Pending.
+- An item removed from the queue while Wondarr is asking its source for progress stays removed; it could come back and be imported.
+- **Remove file** is refused while the library's folder is not mounted, and waits for a conversion of the same file. It used to forget a file that was still there, or leave the converted copy behind.
+- A video in the music video folder is linked to a song only when none of its names says it is another version, a reaction or footage about the video.
+- A music video that was being filed when Wondarr restarted is finished at the next start. It used to be left in the folder and later listed as your own file.
+- A music video Wondarr downloaded is no longer listed as your own file under another upper- or lower-case spelling, where picking it moved the song's only copy to the recycle bin.
+- Matching a music video file that has gone no longer removes the song's current video.
+- A downloaded music video can be removed or replaced after the video folder or the layout changed, and the `.nfo` and picture of another video with the same name stay.
+- The music video folder cannot overlap a Soulseek or YouTube download folder.
+- A song waiting to be imported is no longer pulled into a bundled download, and a bundled song no longer affects which releases are tried for the main song.
+- **Missing Search** no longer spends places in its batch on songs that are waiting to be imported.
+- `search.max_auto_attempts_per_search` limits the whole search instead of starting again with every retry.
+- A scheduled task that could not start on time runs once as soon as it can instead of waiting for its next interval.
+- An import list's own Last.fm API key is removed from the logs, as is any `api_key=` in a logged address.
+- Setting `log.level` to `Warning` or higher no longer makes Health say the log file is not being written.
+- A cancelled request no longer makes later requests to the same music service wait for it.
+- A rate-limit error from AcoustID, Cover Art Archive, iTunes, Last.fm or LRCLIB names the service instead of "unknown".
+- One damaged line in an import list no longer stops the whole list from being processed.
+- A `%` in `youtube.downloads_dir` no longer sends downloads to the wrong folder or makes them fail.
+- The selection on the Match page is cleared when the filter or the page changes, and the number selected is shown. A bulk action could reach files that were no longer on screen.
+- The Match page's Music videos list goes back to a page that has files when its last page empties.
+- Confirming the music video folder waits for the save, so it cannot confirm a folder that is no longer on screen.
+- Settings → Library shows the first library after the open one is deleted.
+- The song page no longer repeats its metadata and lyrics lookups, and the Library's artist filter drops artists whose last song was deleted.
+- Provider settings forms no longer fetch their fields again on every change, and the Soulseek form shows what was stored after a save.
 
 ## [0.1.25] — 2026-12-22
 

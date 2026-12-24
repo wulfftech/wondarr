@@ -107,7 +107,7 @@ services:
       - /mnt/nas/music-videos:/data/music-videos   # a host folder or a share
 ```
 
-Keep the video folder outside your music library folder, and apart from it in your media server: a Jellyfin, Kodi or Plex music video library points at this folder.
+Keep the video folder outside your music library folder and outside the Soulseek and YouTube download folders (Wondarr refuses one that overlaps them), and apart from it in your media server: a Jellyfin, Kodi or Plex music video library points at this folder.
 
 | Layout | Where videos go | Suits |
 |---|---|---|
