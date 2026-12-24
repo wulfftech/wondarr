@@ -160,8 +160,11 @@ function StatusCard() {
   );
 }
 
-/** The Soulseek settings form. It is keyed on the settings it was mounted with, so a refetch starts it over. */
-function SoulseekForm({ settings }: { settings: SoulseekSettingsResource }) {
+/**
+ * The Soulseek settings form. Local state is seeded once: a save remounts it, to show what was stored, as
+ * does a change of username or mode. Any other refetch leaves what is being typed alone.
+ */
+function SoulseekForm({ settings, onSaved }: { settings: SoulseekSettingsResource; onSaved: () => void }) {
   const save = useUpdateSoulseekSettings();
   const locked = new Set(settings.readOnlyFields);
   const isLocked = (field: SoulseekFieldName) => locked.has(field);
@@ -232,11 +235,13 @@ function SoulseekForm({ settings }: { settings: SoulseekSettingsResource }) {
     }
 
     save.mutate(body, {
-      onSuccess: (result) =>
+      onSuccess: (result) => {
         notifications.show({
           message: result.restartsSlskd ? 'Saved — slskd restarts to apply it' : 'Saved',
           color: 'green',
-        }),
+        });
+        onSaved();
+      },
     });
   };
 
@@ -456,6 +461,7 @@ function SoulseekForm({ settings }: { settings: SoulseekSettingsResource }) {
 /** Settings → Soulseek: which slskd (bundled or the user's own), its account, sharing and transfer settings, and its state. */
 export function SoulseekSettingsPage() {
   const settings = useSoulseekSettings();
+  const [saves, setSaves] = useState(0);
 
   return (
     <Stack gap="lg">
@@ -470,7 +476,11 @@ export function SoulseekSettingsPage() {
       {settings.data !== undefined && <SoulseekConnectionCard settings={settings.data} />}
 
       {settings.data !== undefined && (
-        <SoulseekForm key={`${String(settings.data.username)}-${settings.data.mode}`} settings={settings.data} />
+        <SoulseekForm
+          key={`${String(settings.data.username)}-${settings.data.mode}-${saves}`}
+          settings={settings.data}
+          onSaved={() => setSaves((count) => count + 1)}
+        />
       )}
     </Stack>
   );

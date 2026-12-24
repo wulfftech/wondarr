@@ -109,6 +109,20 @@ describe('SoulseekSettingsPage', () => {
     expect(screen.getByText(/3\/30 searches in the last 4 minutes/)).toBeInTheDocument();
   });
 
+  it('shows what the server stored after a save, not what was typed', async () => {
+    install({}, () => jsonResponse({ settings: SETTINGS, restartsSlskd: false }));
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.type(await screen.findByDisplayValue('wondarr-user'), '  ');
+    await user.type(screen.getByLabelText('Password', { selector: 'input' }), 'a-new-password');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.getByLabelText('Username')).toHaveValue('wondarr-user'));
+    expect(screen.getByLabelText('Password', { selector: 'input' })).toHaveValue('');
+  });
+
   it('disables a field the environment sets', async () => {
     install({ readOnlyFields: ['listenPort'], listenPort: 50301 });
 
