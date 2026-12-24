@@ -94,7 +94,7 @@ In daily use. The [latest release](https://github.com/wulfftech/wondarr/releases
 
 ## Under the hood
 
-C# / .NET 10 (ASP.NET Core, EF Core + SQLite) and a React 19 + Mantine front end — the same family as the other \*arrs, so their GPL-3.0 parts could be ported. Port **1077** for the UI and the Lidarr-style API (`/api/v1`, `X-Api-Key`), so tools like Prowlarr, autobrr and Homepage plug in the way you'd expect.
+C# / .NET 10 (ASP.NET Core, EF Core + SQLite) and a React 19 + Mantine front end — the same family as the other \*arrs, so their GPL-3.0 parts could be ported. Port **1077** for the UI and the Lidarr-style API (`/api/v1`, `X-Api-Key`), so tools like autobrr, Unpackerr and Homepage plug in the way you'd expect.
 
 <details>
 <summary>For contributors and the curious: where everything is documented</summary>
