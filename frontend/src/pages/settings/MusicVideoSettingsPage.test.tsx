@@ -157,6 +157,21 @@ describe('MusicVideoSettingsPage', () => {
     expect((await sent('PUT'))[0]?.body).toMatchObject({ rootPath: '' });
   });
 
+  it('will not confirm the saved folder while another one is on screen', async () => {
+    install({ rootStatus: 'unmarked', rootNeedsConfirmation: true });
+    const user = userEvent.setup();
+
+    renderApp();
+
+    const confirm = await screen.findByRole('button', { name: 'Yes, use this folder' });
+
+    expect(confirm).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Use default' }));
+
+    expect(confirm).toBeDisabled();
+  });
+
   it('has no typing in the folder field: the folder is chosen from the mounted ones', async () => {
     install({ rootPath: null, enabled: false });
     const user = userEvent.setup();
