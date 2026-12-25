@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- A download is no longer refused because the recording AcoustID finds for it names a featured artist of the song and not a main one.
+
 ## [0.1.26] — 2026-12-25
 
 Fixes from a full code review: imports, music videos, search, the queue and the reference library. Update by pulling `:0.1` (or `:0.1.26`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

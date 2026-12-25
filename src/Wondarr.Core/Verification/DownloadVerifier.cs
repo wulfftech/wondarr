@@ -46,6 +46,10 @@ public enum VerificationOutcome
 /// The downloaded file, when <paramref name="Path"/> is a converted copy under a temporary name, or
 /// <c>null</c>. Its tags and its name are what may name the artist.
 /// </param>
+/// <param name="CreditedArtists">
+/// Every artist the song credits, featured ones included: a same-titled recording AcoustID names may name any of
+/// them. <c>null</c> when only <paramref name="MainArtists"/> are known.
+/// </param>
 public sealed record VerificationRequest(
     string Path,
     string? SongMbRecordingId,
@@ -57,7 +61,8 @@ public sealed record VerificationRequest(
     long? SourceQualityId = null,
     long? DeezerId = null,
     IReadOnlyList<string>? Isrcs = null,
-    string? OriginalPath = null);
+    string? OriginalPath = null,
+    IReadOnlyList<string>? CreditedArtists = null);
 
 /// <summary>The verdict on one downloaded file, with the reason the history shows.</summary>
 /// <param name="Outcome">What to do with the file.</param>
@@ -585,7 +590,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         // The song's own flags, not the ones its title would parse to: the song is the authority.
         var songTitle = TextMatching.Normalize(VersionFlagParser.Parse(request.SongTitle).BaseTitle);
         var songHardFlags = request.SongFlags & VersionFlagNames.HardFlags;
-        var songArtists = request.MainArtists
+        var songArtists = (request.CreditedArtists ?? request.MainArtists)
             .Select(TextMatching.NormalizeArtist)
             .Where(artist => artist.Length > 0)
             .ToHashSet(StringComparer.Ordinal);

@@ -41,6 +41,22 @@ public sealed class ImportServiceTests
     }
 
     [Fact]
+    public async Task The_verifier_is_told_every_artist_the_song_credits()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync();
+        var guest = new Artist { Name = "Pharrell Williams", SortName = "Williams, Pharrell" };
+        host.Context.SongArtists.Add(new SongArtist { SongId = seed.SongId, Artist = guest, Role = ArtistRole.Featured, Position = 2 });
+        await host.Context.SaveChangesAsync();
+
+        await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        var request = host.Verifier.Requests.Should().ContainSingle().Subject;
+        request.MainArtists.Should().Equal("Daft Punk");
+        request.CreditedArtists.Should().Equal("Daft Punk", "Pharrell Williams");
+    }
+
+    [Fact]
     public async Task Imports_a_verified_download_into_the_library()
     {
         await using var host = await ImportTestHost.CreateAsync();
