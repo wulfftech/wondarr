@@ -179,8 +179,13 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [ "$state" = completed ] || fail "Heartbeat command ended as '$state'"
-BEFORE="$(curl -fsS -H "X-Api-Key: $KEY" "${BASE}/api/v1/system/task" | jq -r '.[] | select(.taskName == "Heartbeat") | .lastExecution')"
-[ -n "$BEFORE" ] && [ "$BEFORE" != null ] || fail "Heartbeat task has no last execution"
+# A command reads completed just before the app writes its task's last run, so wait for that row.
+for _ in $(seq 1 30); do
+    BEFORE="$(curl -fsS -H "X-Api-Key: $KEY" "${BASE}/api/v1/system/task" | jq -r '.[] | select(.taskName == "Heartbeat") | .lastExecution')"
+    [ -n "$BEFORE" ] && [ "$BEFORE" != null ] && break
+    sleep 1
+done
+[ -n "$BEFORE" ] && [ "$BEFORE" != null ] || fail "Heartbeat task still has no last execution 30 s after its command completed"
 pass "POST /api/v1/command Heartbeat completed; task last run $BEFORE"
 
 $DOCKER restart "$NAME" > /dev/null
