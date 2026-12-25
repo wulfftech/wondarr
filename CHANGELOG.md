@@ -13,6 +13,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Fixed
 
+- A download is no longer refused because the recording AcoustID finds for it names a featured artist of the song and not a main one.
 - Every section under **Settings** can be reached in a narrower window; the last ones were cut off.
 
 ## [0.1.26] — 2026-12-25

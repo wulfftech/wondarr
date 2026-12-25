@@ -684,7 +684,8 @@ public sealed partial class ImportService : IImportService
                     sourceQualityId,
                     song.DeezerId,
                     song.Isrcs,
-                    convertTemp.Path is null ? null : downloadPath),
+                    convertTemp.Path is null ? null : downloadPath,
+                    [.. credits.Select(credit => credit.Artist.Name)]),
                 cancellationToken)
             .ConfigureAwait(false);
 
