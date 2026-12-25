@@ -470,7 +470,8 @@ internal static class DomainModelConfiguration
                 .HasForeignKey(x => x.ReferenceLibraryId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Deleting a song must not delete the file that is on disk: the row stays, unidentified.
+            // Deleting a song must not delete the file that is on disk: the row stays, with no song
+            // (ReferenceRelink keeps an identified one identified).
             entity.HasOne(x => x.Song)
                 .WithMany()
                 .HasForeignKey(x => x.SongId)

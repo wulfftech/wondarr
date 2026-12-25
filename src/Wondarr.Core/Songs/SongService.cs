@@ -11,6 +11,7 @@ using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Paging;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.References;
 using Wondarr.Core.Searching;
 using Wondarr.Core.Sources;
 using Wondarr.Core.Compaction;
@@ -152,6 +153,7 @@ public sealed partial class SongService : ISongService
     private readonly IOptionsMonitor<SearchOptions> _searchOptions;
     private readonly ILogger<SongService> _logger;
     private readonly IMusicVideoService? _musicVideos;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Initialises a new instance of the <see cref="SongService"/> class.</summary>
     /// <param name="database">The Wondarr database.</param>
@@ -163,6 +165,7 @@ public sealed partial class SongService : ISongService
     /// <param name="searchOptions">The search settings, for <c>search.search_on_add</c>.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="musicVideos">Recycles the song's music video files when the song is deleted; none leaves them where they are.</param>
+    /// <param name="timeProvider">The clock a relinked reference file is stamped with; the system clock when none.</param>
     public SongService(
         WondarrDbContext database,
         IIdentityResolver resolver,
@@ -172,7 +175,8 @@ public sealed partial class SongService : ISongService
         ICommandQueue commands,
         IOptionsMonitor<SearchOptions> searchOptions,
         ILogger<SongService> logger,
-        IMusicVideoService? musicVideos = null)
+        IMusicVideoService? musicVideos = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -192,6 +196,7 @@ public sealed partial class SongService : ISongService
         _searchOptions = searchOptions;
         _logger = logger;
         _musicVideos = musicVideos;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -465,6 +470,7 @@ public sealed partial class SongService : ISongService
         }
 
         // The credits, the album context and the file row cascade in the database; the artists stay.
+        await ReferenceRelink.RememberAsync(_database, [song], cancellationToken).ConfigureAwait(false);
         _database.Songs.Remove(song);
         await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
@@ -1010,7 +1016,18 @@ public sealed partial class SongService : ISongService
 
         // The network work is over: a transaction the caller asked to keep starts here, so it does not
         // hold the database's write lock while MusicBrainz and the cover archive are asked.
-        var openedTransaction = options.KeepTransactionOpen && _database.Database.CurrentTransaction is null;
+        // A reference file whose song was deleted goes back to it in the same transaction, so the song is
+        // never visible without the file (ReferenceRelink).
+        var awaited = await ReferenceRelink
+            .IsAwaitedAsync(
+                _database,
+                [.. pending.Select(index => Lower(identities[index].MbRecordingId)).OfType<string>()],
+                [.. pending.Select(index => identities[index].DeezerId).OfType<long>()],
+                cancellationToken)
+            .ConfigureAwait(false);
+        var relinked = new HashSet<long>();
+
+        var openedTransaction = (options.KeepTransactionOpen || awaited) && _database.Database.CurrentTransaction is null;
 
         if (openedTransaction)
         {
@@ -1109,6 +1126,27 @@ public sealed partial class SongService : ISongService
                     }
                 }
             }
+
+            if (awaited)
+            {
+                relinked = await ReferenceRelink
+                    .RelinkAsync(
+                        _database,
+                        [.. pending
+                            .Select(index => results[index]!)
+                            .Where(result => result.Outcome == SongAddOutcome.Added)
+                            .Select(result => result.Song)],
+                        _timeProvider.GetUtcNow().UtcDateTime,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+                if (openedTransaction && !options.KeepTransactionOpen)
+                {
+                    await _database.Database.CurrentTransaction!.CommitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
         catch
         {
@@ -1129,21 +1167,23 @@ public sealed partial class SongService : ISongService
         }
 
         // 8. Search on add (ARCHITECTURE §5.5): a monitored song starts looking for its file at once.
-        await EnqueueSearchOnAddAsync(results, options, cancellationToken).ConfigureAwait(false);
+        await EnqueueSearchOnAddAsync(results, relinked, options, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Queues a <c>SongSearch</c> for every song this batch added and saved monitored
     /// (<c>search.search_on_add</c>, ARCHITECTURE §5.5): a new song never has a file yet, so every
-    /// added song qualifies. The enqueue happens after the save, never inside the transaction, and a
+    /// added song qualifies, except one a reference file went back to. The enqueue happens after the save, never inside the transaction, and a
     /// failure to enqueue is logged without failing the add — the regular <c>MissingSearch</c> is
     /// the fallback.
     /// </summary>
     /// <param name="results">The batch's results, one per identity.</param>
+    /// <param name="relinked">The songs a reference file already holds.</param>
     /// <param name="options">The batch's add options, for the monitored flag.</param>
     /// <param name="cancellationToken">Cancels the enqueue.</param>
     private async Task EnqueueSearchOnAddAsync(
         IReadOnlyList<SongAddResult?> results,
+        HashSet<long> relinked,
         SongAddOptions options,
         CancellationToken cancellationToken)
     {
@@ -1157,6 +1197,7 @@ public sealed partial class SongService : ISongService
         var added = results
             .Where(result => result is { Outcome: SongAddOutcome.Added } && options.Monitored)
             .Select(result => result!.Song.Id)
+            .Where(id => !relinked.Contains(id))
             .Distinct()
             .Order()
             .ToList();

@@ -251,7 +251,9 @@ public sealed partial class ReferenceScanner(
                 // A file that came back with the same size and time was never really gone.
                 if (row.State == ReferenceFileState.Missing)
                 {
-                    row.State = row.SongId is null ? ReferenceFileState.Pending : ReferenceFileState.Identified;
+                    row.State = row.SongId is null && !ReferenceRelink.Remembers(row)
+                        ? ReferenceFileState.Pending
+                        : ReferenceFileState.Identified;
                     row.MissingSince = null;
                 }
 
@@ -489,6 +491,18 @@ public sealed partial class ReferenceScanner(
             {
                 await opened.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
+
+            // A file that was missing when its deleted song was added again is linked now that it is back.
+            await ReferenceRelink.RelinkStoredAsync(database, now, cancellationToken).ConfigureAwait(false);
+
+            if (callerTransaction is null)
+            {
+                await ReferenceOwnership.CommitAsync(database, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         catch
         {
@@ -604,6 +618,7 @@ public sealed partial class ReferenceScanner(
         row.Confidence = 0;
         row.IdentifiedBy = null;
         row.Message = null;
+        ReferenceRelink.Forget(row);
 
         if (!isNew && row.Id != 0)
         {
