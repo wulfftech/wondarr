@@ -14,6 +14,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 ### Fixed
 
 - Every section under **Settings** can be reached in a narrower window; the last ones were cut off.
+- A song with a semicolon in its title, artist or lyrics is filed. In a FLAC or Opus file the text was cut at the semicolon, so the tag read-back failed and the import with it.
 
 ## [0.1.26] — 2026-12-25
 

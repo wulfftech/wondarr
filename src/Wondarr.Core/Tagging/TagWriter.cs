@@ -58,8 +58,11 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
     private static readonly IReadOnlyDictionary<string, string> EmptyWritten =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>The character ATL joins and splits a multi-valued field with.</summary>
-    private const char ValueSeparator = ';';
+    /// <summary>
+    /// The character ATL joins and splits a multi-valued field with: the unit separator, which titles, names
+    /// and lyrics do not hold. With ';' here a FLAC or Opus file's text is cut at the first semicolon.
+    /// </summary>
+    private const char ValueSeparator = '\u001f';
 
     /// <summary>ATL's key for the vendor string of a Vorbis comment block, which names the encoder.</summary>
     private const string VorbisVendorKey = "VORBIS-VENDOR";
@@ -292,6 +295,12 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
                 "Tag read-back verification failed for: " + string.Join(", ", mismatched) + ".");
         }
 
+        // The file row and the API keep the artists as one readable line, whatever split them in the file.
+        if (tags.Artists.Count > 0)
+        {
+            expected["Artists"] = string.Join(';', tags.Artists);
+        }
+
         return expected;
     }
 
@@ -444,7 +453,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
 
         if (tags.Artists.Count > 0)
         {
-            track.AdditionalFields[keys.Artists] = JoinArtists(tags.Artists);
+            track.AdditionalFields[keys.Artists] = string.Join(keys.ArtistsSeparator, tags.Artists);
         }
 
         // ATL 7.17 has no UFID support: an "UFID:http://musicbrainz.org" key becomes a TXXX frame whose
@@ -582,7 +591,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
 
         if (tags.Artists.Count > 0)
         {
-            expected["Artists"] = JoinArtists(tags.Artists);
+            expected["Artists"] = string.Join(keys.ArtistsSeparator, tags.Artists);
         }
 
         AddString(expected, "MbRecordingId", tags.MbRecordingId);
@@ -638,7 +647,8 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         MetaDataIOFactory.TagType CoverTagType,
         string? CoverNativeCode,
         string ReplayGainTrackGain = "REPLAYGAIN_TRACK_GAIN",
-        string ReplayGainTrackPeak = "REPLAYGAIN_TRACK_PEAK");
+        string ReplayGainTrackPeak = "REPLAYGAIN_TRACK_PEAK",
+        char ArtistsSeparator = ValueSeparator);
 
     internal static readonly FormatKeys Id3Keys = new(
         Artists: "ARTISTS",
@@ -664,6 +674,9 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         OriginalDateViaProperty = false,
         CoverTagType = MetaDataIOFactory.TagType.ANY,
         CoverNativeCode = "covr",
+
+        // ATL does not split an MP4 freeform value, so the file holds one line of artists.
+        ArtistsSeparator = ';',
     };
 
     internal static readonly FormatKeys VorbisKeys = new(
@@ -749,13 +762,6 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
                 .Select(entry => NormalizedLyrics(entry.FormatSynch()))
                 .FirstOrDefault(text => text is not null);
     }
-
-    /// <summary>
-    /// ATL stores and splits multi-valued fields with <see cref="ValueSeparator"/>, so a literal semicolon in
-    /// an artist name would read back as two artists; MusicBrainz credit names never contain one.
-    /// </summary>
-    private static string JoinArtists(IReadOnlyList<string> artists) =>
-        string.Join(ValueSeparator, artists);
 
     /// <summary>
     /// Parses a <c>YYYY</c>, <c>YYYY-MM</c> or <c>YYYY-MM-DD</c> date. ATL exposes a date only as a

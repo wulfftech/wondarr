@@ -91,6 +91,24 @@ public sealed class TagWriterTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task A_semicolon_in_the_title_artist_or_lyrics_is_kept(string fixture)
+    {
+        // ATL splits a multi-valued field on the character it is told to join with: with ';' there, a FLAC or
+        // Opus file's text was cut, the read-back failed and the song was not imported.
+        using var media = new TestMedia();
+        var path = media.Copy(fixture);
+        var tags = GetLucky with { Title = "Get Lucky; Stay", Artist = "Daft; Punk", Lyrics = "Get lucky; all night" };
+
+        var result = await Writer.WriteAsync(path, tags, CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        result.Written["Title"].Should().Be("Get Lucky; Stay");
+        result.Written["Artist"].Should().Be("Daft; Punk");
+        result.Written["Lyrics"].Should().Be("Get lucky; all night");
+    }
+
+    [Theory]
     [InlineData("tone.flac")]
     [InlineData("tone-160.opus")]
     public async Task Writes_the_vorbis_original_date_under_its_exact_field_name(string fixture)
