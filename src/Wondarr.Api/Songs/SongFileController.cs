@@ -24,7 +24,7 @@ public sealed class SongFileController : ControllerBase
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>
     /// 200 with what was done; 404 when the song is unknown or has no file; 409 when the file is a reference
-    /// library's, or a download, an import or a compaction has the song.
+    /// library's, a download, an import or a compaction has the song, or the library's root is not there.
     /// </returns>
     [HttpDelete("{id:long}/file")]
     [Produces("application/json")]
@@ -55,6 +55,10 @@ public sealed class SongFileController : ControllerBase
         catch (SongsCompactingException exception)
         {
             return Problem(title: "Compaction in progress", detail: exception.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+        catch (SongLibraryNotReadyException exception)
+        {
+            return Problem(title: "Library not ready", detail: exception.Message, statusCode: StatusCodes.Status409Conflict);
         }
     }
 }

@@ -55,7 +55,8 @@ public static class LyricsServiceCollectionExtensions
         });
 
         lyrics.AddHttpMessageHandler(serviceProvider => new RequestSpacingHandler(
-            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(LrclibGateKey)));
+            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(LrclibGateKey),
+            LrclibGateKey));
 
         return services;
     }

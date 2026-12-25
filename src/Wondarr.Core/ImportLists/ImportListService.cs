@@ -7,6 +7,7 @@ using Wondarr.Core.Compaction;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Jobs;
+using Wondarr.Core.Logging;
 using Wondarr.Core.Metadata;
 using Wondarr.Core.Notifications;
 using Wondarr.Core.Persistence;
@@ -201,6 +202,7 @@ public sealed partial class ImportListService : IImportListService
     private readonly IReadOnlyList<IImportListProvider> _providers;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ImportListService> _logger;
+    private readonly ISecretRegistry? _secrets;
 
     /// <summary>Initialises a new instance of the <see cref="ImportListService"/> class.</summary>
     /// <param name="database">The Wondarr database.</param>
@@ -214,6 +216,7 @@ public sealed partial class ImportListService : IImportListService
     /// <param name="providers">Every registered provider.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="secrets">The log redactor's registry, told each list's secrets as the list is read or saved.</param>
     public ImportListService(
         WondarrDbContext database,
         IPasteListService items,
@@ -225,7 +228,8 @@ public sealed partial class ImportListService : IImportListService
         ImportListSyncGates gates,
         IEnumerable<IImportListProvider> providers,
         TimeProvider timeProvider,
-        ILogger<ImportListService> logger)
+        ILogger<ImportListService> logger,
+        ISecretRegistry? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(items);
@@ -250,6 +254,7 @@ public sealed partial class ImportListService : IImportListService
         _providers = [.. providers];
         _timeProvider = timeProvider;
         _logger = logger;
+        _secrets = secrets;
     }
 
     /// <inheritdoc />
@@ -273,6 +278,8 @@ public sealed partial class ImportListService : IImportListService
         var ids = lists.Select(list => list.Id).ToList();
         var counts = await CountsAsync(ids, cancellationToken).ConfigureAwait(false);
 
+        lists.ForEach(RegisterSecrets);
+
         return [.. lists.Select(list => View(list, counts))];
     }
 
@@ -288,6 +295,8 @@ public sealed partial class ImportListService : IImportListService
         {
             return null;
         }
+
+        RegisterSecrets(list);
 
         var counts = await CountsAsync([id], cancellationToken).ConfigureAwait(false);
 
@@ -335,6 +344,8 @@ public sealed partial class ImportListService : IImportListService
         {
             throw new ImportListValidationException("type", "A list's type cannot be changed; create a new list instead.");
         }
+
+        RegisterSecrets(list);
 
         var (settingsBefore, sourceBefore) = (list.Settings, list.SourceText);
 
@@ -405,6 +416,8 @@ public sealed partial class ImportListService : IImportListService
             ?? throw new ArgumentException(
                 $"Import list {id.ToString(CultureInfo.InvariantCulture)} does not exist.",
                 nameof(id));
+
+        RegisterSecrets(list);
 
         if (list.Type == ImportList.PasteType)
         {
@@ -714,6 +727,9 @@ public sealed partial class ImportListService : IImportListService
                 "syncIntervalHours",
                 "syncIntervalHours must be between 0 (only when asked) and 720.");
         }
+
+        // Before anything can quote them, a refused draft's included.
+        RegisterSecrets(draft.Settings, provider);
 
         var settingsJson = draft.Settings.ValueKind switch
         {
@@ -1226,6 +1242,22 @@ public sealed partial class ImportListService : IImportListService
         LogSyncFailed(_logger, list.Id, reason);
 
         throw new ImportListSyncException(reason);
+    }
+
+    private void RegisterSecrets(ImportList list)
+    {
+        if (FindProvider(list.Type) is { } provider)
+        {
+            RegisterSecrets(NotificationSecrets.Read(list.Settings), provider);
+        }
+    }
+
+    private void RegisterSecrets(JsonElement settings, IImportListProvider provider)
+    {
+        if (_secrets is not null)
+        {
+            ImportListSecretRegistrar.Register(_secrets, settings, provider.Fields);
+        }
     }
 
     private IImportListProvider Provider(string? type) =>

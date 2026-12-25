@@ -243,6 +243,26 @@ public sealed class AudioTranscoderTests
 
         await act.Should().ThrowAsync<TranscodeException>()
             .WithMessage("ffmpeg exited 1: Invalid argument: -b:a*");
+        runner.Calls[0].Arguments.Should().ContainInOrder("-hide_banner", "-v", "error", "-i");
+    }
+
+    [Theory]
+    [InlineData("ffmpeg version 8.0 Copyright (c) the FFmpeg developers\n  built with gcc\nError opening output files: File exists\n", "Error opening output files: File exists")]
+    [InlineData("[libopus @ 0x55] Invalid sample rate\r\nConversion failed!\r\n", "[libopus @ 0x55] Invalid sample rate")]
+    [InlineData("Conversion failed!\n", "Conversion failed!")]
+    [InlineData("\n", "the encoder wrote nothing")]
+    public async Task A_failed_encoder_run_reports_the_line_that_says_what_stopped_it(string standardError, string reason)
+    {
+        var runner = new FakeProcessRunner().Enqueue(1, standardError);
+
+        var act = () => Transcoder(runner).TranscodeAsync(
+            Source,
+            OutputPolicy.Default,
+            Path.ChangeExtension(Source, ".m4a"),
+            sourceIsLossless: false,
+            CancellationToken.None);
+
+        (await act.Should().ThrowAsync<TranscodeException>()).Which.Message.Should().Be("ffmpeg exited 1: " + reason);
     }
 
     [Fact]

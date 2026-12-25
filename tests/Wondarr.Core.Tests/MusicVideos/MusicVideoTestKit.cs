@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -259,7 +260,7 @@ internal sealed class MusicVideoHarness : IDisposable
 
     public WondarrDbContext NewContext() => Database.CreateContext(Time);
 
-    public MusicVideoService Videos(WondarrDbContext context)
+    public MusicVideoService Videos(WondarrDbContext context, MusicVideoPlacementRecovery? placements = null)
     {
         var disk = new DiskOperations();
         var bin = new RecycleBin(
@@ -275,7 +276,8 @@ internal sealed class MusicVideoHarness : IDisposable
             bin,
             disk,
             NullLogger<MusicVideoService>.Instance,
-            Time);
+            Time,
+            placements);
     }
 
     public MusicVideoPathResolver Resolver(WondarrDbContext context) =>
@@ -295,9 +297,23 @@ internal sealed class MusicVideoHarness : IDisposable
             Probe,
             Videos(context),
             Disk ?? new DiskOperations(),
+            Recovery(),
             new TestOptionsMonitor<ImportOptions>(Import),
             NullLogger<MusicVideoImporter>.Instance,
             Time);
+
+    /// <summary>The recovery as the app has it: over a database scope of its own.</summary>
+    public MusicVideoPlacementRecovery Recovery() =>
+        new(
+            new ServiceCollection()
+                .AddScoped(_ => NewContext())
+                .AddScoped<IMusicVideoService>(provider => Videos(provider.GetRequiredService<WondarrDbContext>()))
+                .BuildServiceProvider()
+                .GetRequiredService<IServiceScopeFactory>(),
+            new DiskOperations(),
+            new LibraryRoots(new DiskOperations()),
+            new TestOptionsMonitor<ImportOptions>(Import),
+            NullLogger<MusicVideoPlacementRecovery>.Instance);
 
     public MusicVideoSearchService Search(WondarrDbContext context) => new(context, Finder, Commands, Time);
 

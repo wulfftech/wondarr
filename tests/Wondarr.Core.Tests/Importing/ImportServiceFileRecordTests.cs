@@ -498,6 +498,87 @@ public class ImportServiceFileRecordTests
         (await host.Context.Blocklist.CountAsync()).Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_that_can_never_be_checked_in_time_is_given_up_after_a_few_tries(bool atTheProbe)
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync();
+
+        if (atTheProbe)
+        {
+            host.Probe.Result = new MediaProbeResult(false, null, "ffprobe timed out", TimedOut: true);
+        }
+        else
+        {
+            host.Verifier.Result = Deferred() with { Reason = "Could not fingerprint the file in time", TimedOut = true };
+        }
+
+        for (var attempt = 1; attempt <= ImportTimeouts.MaxDeferrals; attempt++)
+        {
+            (await host.FreshImport().ImportAsync(seed.QueueItemId, CancellationToken.None))
+                .Should().Be(ImportOutcome.Deferred, $"deferral {attempt} is within the bound");
+        }
+
+        (await host.FreshImport().ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.Failed);
+
+        var item = await host.Context.QueueItems.AsNoTracking().SingleAsync();
+        item.State.Should().Be(QueueItemState.Failed);
+        item.Message.Should().Contain("in time").And.Contain("gave up after 5 tries");
+        host.Search.Grabs.Should().ContainSingle("the next candidate may be one that can be checked");
+        (await host.Context.Blocklist.CountAsync()).Should().Be(0, "nothing is known about the file");
+    }
+
+    [Fact]
+    public async Task An_outage_of_acoustid_is_waited_out_however_long_it_takes()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync();
+        host.Verifier.Result = Deferred();
+
+        for (var attempt = 1; attempt <= ImportTimeouts.MaxDeferrals + 3; attempt++)
+        {
+            (await host.FreshImport().ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.Deferred);
+        }
+    }
+
+    [Fact]
+    public async Task An_item_removed_after_it_was_read_is_not_imported()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync();
+        await host.Context.QueueItems.SingleAsync();
+
+        await using (var user = host.Database.CreateContext(host.Time))
+        {
+            await user.QueueItems.ExecuteUpdateAsync(update => update.SetProperty(entry => entry.State, QueueItemState.Cancelled));
+        }
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.NotReady);
+
+        (await host.Context.QueueItems.AsNoTracking().SingleAsync()).State.Should().Be(QueueItemState.Cancelled);
+        host.Placer.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_item_removed_with_its_download_after_it_was_read_does_not_grab_the_next_candidate()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options => options.CreateDownload = false);
+        await host.Context.QueueItems.SingleAsync();
+
+        await using (var user = host.Database.CreateContext(host.Time))
+        {
+            await user.QueueItems.ExecuteUpdateAsync(update => update.SetProperty(entry => entry.State, QueueItemState.Cancelled));
+        }
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.NotReady);
+
+        (await host.Context.QueueItems.AsNoTracking().SingleAsync()).State.Should().Be(QueueItemState.Cancelled);
+        host.Search.Grabs.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Points_the_song_row_at_the_recycle_bin_when_the_old_file_could_not_be_put_back()
     {

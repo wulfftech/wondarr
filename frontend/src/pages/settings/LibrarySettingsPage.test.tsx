@@ -466,6 +466,30 @@ describe('LibrarySettingsPage several libraries', () => {
     });
   });
 
+  it('shows the first library once the open one is deleted', async () => {
+    const libraries: unknown[] = [...TWO_LIBRARIES];
+    install(undefined, {
+      libraries,
+      remove: () => {
+        libraries.pop();
+
+        return new Response(null, { status: 204 });
+      },
+    });
+    const user = userEvent.setup();
+
+    renderApp();
+
+    await user.click(await screen.findByRole('tab', { name: /Singles/ }));
+    await user.click(await screen.findByRole('button', { name: 'Delete library…' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete library' }));
+
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Singles/ })).not.toBeInTheDocument());
+
+    expect(screen.getByRole('tab', { name: /Music/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByDisplayValue('/data/music')).toBeVisible();
+  });
+
   it('says what the API refused about a new library on its own field', async () => {
     install(undefined, {
       create: () =>

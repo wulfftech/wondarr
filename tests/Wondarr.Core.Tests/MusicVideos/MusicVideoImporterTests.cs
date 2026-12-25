@@ -559,6 +559,7 @@ public sealed class MusicVideoImporterTests : IDisposable
                 _harness.Probe,
                 _harness.Videos(context),
                 _harness.Disk,
+                _harness.Recovery(),
                 new TestOptionsMonitor<ImportOptions>(_harness.Import),
                 logger);
 
@@ -736,6 +737,9 @@ public sealed class MusicVideoImporterTests : IDisposable
         /// <summary>Gets a value indicating whether staging works but the rename of the staged video into place fails.</summary>
         public bool FailSwap { get; init; }
 
+        /// <summary>Gets what happens the moment a video is in place.</summary>
+        public Action? Placed { get; init; }
+
         public bool FileExists(string path) => _real.FileExists(path);
 
         public bool DirectoryExists(string path) => _real.DirectoryExists(path);
@@ -762,12 +766,13 @@ public sealed class MusicVideoImporterTests : IDisposable
 
         public void CopyFile(string source, string target)
         {
-            if (!FailSwap)
+            if (!FailSwap && Placed is null)
             {
                 throw new IOException("disk full");
             }
 
             _real.CopyFile(source, target);
+            Placed?.Invoke();
         }
 
         public bool TryCreateHardLink(string source, string target) => false;

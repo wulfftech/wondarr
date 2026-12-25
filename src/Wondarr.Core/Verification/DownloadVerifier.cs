@@ -42,6 +42,10 @@ public enum VerificationOutcome
 /// </param>
 /// <param name="DeezerId">The song's Deezer track id, which names the preview the audio is held against, or <c>null</c>.</param>
 /// <param name="Isrcs">The song's ISRCs, the second way to the preview, or <c>null</c>.</param>
+/// <param name="OriginalPath">
+/// The downloaded file, when <paramref name="Path"/> is a converted copy under a temporary name, or
+/// <c>null</c>. Its tags and its name are what may name the artist.
+/// </param>
 public sealed record VerificationRequest(
     string Path,
     string? SongMbRecordingId,
@@ -52,7 +56,8 @@ public sealed record VerificationRequest(
     int DurationToleranceMs,
     long? SourceQualityId = null,
     long? DeezerId = null,
-    IReadOnlyList<string>? Isrcs = null);
+    IReadOnlyList<string>? Isrcs = null,
+    string? OriginalPath = null);
 
 /// <summary>The verdict on one downloaded file, with the reason the history shows.</summary>
 /// <param name="Outcome">What to do with the file.</param>
@@ -83,6 +88,10 @@ public sealed record VerificationRequest(
 /// another artist while AcoustID did not know it. Like <paramref name="DifferentRecording"/> it says the
 /// source's file is not this song, so the import counts a compilation miss; there is no other title to learn.
 /// </param>
+/// <param name="TimedOut">
+/// Whether a <see cref="VerificationOutcome.Deferred"/> verdict is because a media tool ran out of time. A
+/// file that is always too slow never gets a verdict, so the import bounds how often it tries.
+/// </param>
 public sealed record VerificationResult(
     VerificationOutcome Outcome,
     string Reason,
@@ -96,7 +105,8 @@ public sealed record VerificationResult(
     bool KeyRejected = false,
     bool DifferentRecording = false,
     string? OtherRecordingTitle = null,
-    bool OtherArtist = false);
+    bool OtherArtist = false,
+    bool TimedOut = false);
 
 /// <summary>Decides whether a downloaded file is the wanted recording.</summary>
 public interface IDownloadVerifier
@@ -193,7 +203,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         // a Plex transcode times out and is perfectly good. Ask again later, never blocklist it.
         if (probed.TimedOut)
         {
-            return Deferred($"Could not check the file in time: {probed.Error ?? "a media tool timed out"}");
+            return TimedOut($"Could not check the file in time: {probed.Error ?? "a media tool timed out"}");
         }
 
         // 1. It has to decode: real format and real bitrate are what the import runs on.
@@ -230,7 +240,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
 
         if (fingerprint.TimedOut)
         {
-            return Deferred(
+            return TimedOut(
                 $"Could not fingerprint the file in time: {fingerprint.Error ?? "a media tool timed out"}",
                 media,
                 quality);
@@ -400,7 +410,8 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
             return verdict;
         }
 
-        var evidence = ArtistEvidence.Judge(_tagReader!.Read(request.Path), request.Path, request.MainArtists);
+        var named = request.OriginalPath ?? request.Path;
+        var evidence = ArtistEvidence.Judge(_tagReader!.Read(named), named, request.MainArtists);
 
         // "Not in AcoustID" or "AcoustID not configured": what the verdict stood on before this step.
         var basis = BasisOf(verdict);
@@ -726,8 +737,8 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         lookup.Results.Any(result => result.Recordings.Count > 0);
 
     /// <summary>"Could not reach a verdict": the import comes back to the file later.</summary>
-    private static VerificationResult Deferred(string reason, MediaInfo? media = null, long? quality = null) =>
-        new(VerificationOutcome.Deferred, reason, media, quality, null, null, null, null, false);
+    private static VerificationResult TimedOut(string reason, MediaInfo? media = null, long? quality = null) =>
+        new(VerificationOutcome.Deferred, reason, media, quality, null, null, null, null, false, TimedOut: true);
 
     /// <summary>A failing verdict with nothing measured to report.</summary>
     private static VerificationResult Failed(string reason, MediaInfo? media = null, long? quality = null) =>

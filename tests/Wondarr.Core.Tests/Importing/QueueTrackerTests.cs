@@ -145,6 +145,33 @@ public sealed class QueueTrackerTests
         await host.ShouldHaveFailedAsync(seed, "Peer did not respond");
     }
 
+    [Theory]
+    [InlineData(DownloadState.Completed)]
+    [InlineData(DownloadState.Downloading)]
+    [InlineData(DownloadState.Failed)]
+    [InlineData(DownloadState.Cancelled)]
+    public async Task An_item_removed_while_its_source_is_asked_stays_removed(DownloadState answer)
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options => options.State = QueueItemState.RemotelyQueued);
+        var other = await host.SeedAsync(options => options.State = QueueItemState.RemotelyQueued);
+        host.Source.Status = new DownloadStatus(answer, 0.5, 500, CompletedPath: "/downloads/song.flac", Message: "from the source");
+        host.Source.OnStatus = async () =>
+        {
+            host.Source.OnStatus = null;
+            await host.Actions.RemoveAsync(seed.QueueItemId, blocklist: true, retry: false, CancellationToken.None);
+        };
+
+        await host.Tracker.RunCycleAsync(CancellationToken.None);
+
+        var item = await host.ItemAsync(seed.QueueItemId);
+        item.State.Should().Be(QueueItemState.Cancelled);
+        item.Message.Should().Be(QueueActions.RemovedByUser);
+        host.Import.Imports.Should().NotContain(seed.QueueItemId);
+        host.SearchService.Grabs.Should().NotContain(grab => grab.SearchRunId == seed.SearchRunId);
+        (await host.ItemAsync(other.QueueItemId)).State.Should().NotBe(QueueItemState.RemotelyQueued, "the cycle goes on with the rest");
+    }
+
     [Fact]
     public async Task A_container_that_is_not_the_song_is_blocklisted_and_a_run_with_nothing_left_stops_counting_as_a_grab()
     {
@@ -818,6 +845,26 @@ internal sealed class QueueTestHost : IAsyncDisposable
     /// <summary>What the user can do to the queue.</summary>
     public IQueueActions Actions => _services.GetRequiredService<IQueueActions>();
 
+    /// <summary>
+    /// Has <see cref="Actions"/>' own context read the item now, so that it still believes what it read
+    /// when something else has changed the row since.
+    /// </summary>
+    /// <param name="queueItemId">The item to read.</param>
+    public Task ReadForActionsAsync(long queueItemId) =>
+        _services.GetRequiredService<WondarrDbContext>().QueueItems.SingleAsync(item => item.Id == queueItemId);
+
+    /// <summary>Writes one item's state, as another scope would.</summary>
+    /// <param name="queueItemId">The item to change.</param>
+    /// <param name="state">Its new state.</param>
+    public async Task SetStateAsync(long queueItemId, QueueItemState state)
+    {
+        await using var context = _database.CreateContext(Time);
+
+        await context.QueueItems
+            .Where(item => item.Id == queueItemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.State, state));
+    }
+
     /// <summary>Builds a host over a fresh database and a fresh downloads folder.</summary>
     /// <param name="configure">Changes the poll intervals and timeouts.</param>
     /// <param name="configureSearch">Changes the attempt budget.</param>
@@ -1331,6 +1378,12 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
     /// <summary>Every handle that was cancelled.</summary>
     public List<GrabHandle> Cancels { get; } = [];
 
+    /// <summary>Runs inside every status call, while the source is being asked.</summary>
+    public Func<Task>? OnStatus { get; set; }
+
+    /// <summary>Runs inside every cancel call, while the source is being asked.</summary>
+    public Func<Task>? OnCancel { get; set; }
+
     /// <inheritdoc />
     public string SourceType { get; set; } = SourceTypes.Soulseek;
 
@@ -1359,7 +1412,7 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
         throw new NotSupportedException("The queue poll does not grab.");
 
     /// <inheritdoc />
-    public Task<DownloadStatus> GetStatusAsync(GrabHandle handle, CancellationToken cancellationToken)
+    public async Task<DownloadStatus> GetStatusAsync(GrabHandle handle, CancellationToken cancellationToken)
     {
         StatusCalls++;
 
@@ -1371,9 +1424,12 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
             }
         }
 
-        return StatusFailure is { } failure
-            ? Task.FromException<DownloadStatus>(failure)
-            : Task.FromResult(Status);
+        if (OnStatus is { } hook)
+        {
+            await hook();
+        }
+
+        return StatusFailure is { } failure ? throw failure : Status;
     }
 
     /// <inheritdoc />
@@ -1383,6 +1439,7 @@ internal sealed class FakeQueueSourceProvider : ISourceProvider
 
         return CancelFailure is { } failure
             ? Task.FromException(failure)
+            : OnCancel is { } hook ? hook()
             : Task.CompletedTask;
     }
 }

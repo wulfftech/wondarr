@@ -128,4 +128,24 @@ public sealed class TagReaderTests
         result.Success.Should().BeTrue(result.Error);
         Reader.Read(path)!.MbRecordingId.Should().Be(written);
     }
+
+    [Fact]
+    public async Task An_all_zero_musicbrainz_id_reads_as_no_id()
+    {
+        using var media = new TestMedia();
+        var path = media.Copy("tone.flac");
+        var zero = Guid.Empty.ToString("D");
+
+        var result = await new TagWriter(NullLogger<TagWriter>.Instance)
+            .WriteAsync(
+                path,
+                new TagSet { Title = "Get Lucky", MbRecordingId = zero, MbReleaseId = zero, MbArtistId = zero },
+                CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        var tags = Reader.Read(path)!;
+        tags.MbRecordingId.Should().BeNull();
+        tags.MbReleaseId.Should().BeNull();
+        tags.MbArtistId.Should().BeNull();
+    }
 }

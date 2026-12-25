@@ -393,6 +393,35 @@ public class PasteListServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProcessAsync_goes_on_past_a_line_whose_stored_text_is_damaged()
+    {
+        await using var context = await ContextAsync();
+        StubResolver();
+
+        var queen = await SeedSongAsync(context, "Bohemian Rhapsody", "11111111-1111-1111-1111-111111111111");
+
+        _resolver
+            .ResolveAsync("{damaged", Arg.Any<CancellationToken>())
+            .Returns(new ResolveResult { Status = ResolveStatus.Unresolved, Candidates = [] });
+        _songs
+            .AddIdentitiesAsync(Arg.Any<IReadOnlyList<SongIdentity>>(), Arg.Any<SongAddOptions>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyList<SongAddResult>>(
+                [new SongAddResult(call.Arg<IReadOnlyList<SongIdentity>>()[0], SongAddOutcome.Added, queen)]));
+
+        var service = NewService(context);
+        var list = await service.CreateAsync($"{FailingLine}\n{ResolvableLine}", null, null, CancellationToken.None);
+        var damaged = await context.ImportListItems.OrderBy(item => item.Id).FirstAsync();
+        damaged.Raw = "{damaged";
+        await context.SaveChangesAsync();
+
+        await service.ProcessAsync(list.Id, _ => Task.CompletedTask, CancellationToken.None);
+
+        var items = await context.ImportListItems.AsNoTracking().OrderBy(item => item.Id).ToListAsync();
+        items.Select(item => item.State).Should().Equal(ImportListItemState.Unresolved, ImportListItemState.Added);
+        ImportListItemJson.ReadLine(items[0]).Line.Should().Be("{damaged");
+    }
+
+    [Fact]
     public async Task ProcessAsync_survives_one_line_a_client_refuses_with_an_argument_exception()
     {
         await using var context = await ContextAsync();

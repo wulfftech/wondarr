@@ -253,6 +253,46 @@ public class ScheduledTaskServiceTests
         row.NextRunAt.Should().Be(host.Now + TimeSpan.FromHours(2), "the row agrees with the trigger");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_task_whose_fire_time_was_missed_runs_once_when_the_scheduler_gets_to_it(bool rescheduled)
+    {
+        // The host's clock is fixed in the past while the tasks are scheduled, so every first fire time is
+        // long gone by the time the scheduler starts: what a busy or stalled process looks like to Quartz.
+        await using var host = await TaskHost.CreateAsync(realScheduler: true);
+        var service = host.CreateService();
+        await service.StartAsync(CancellationToken.None);
+
+        if (rescheduled)
+        {
+            host.Search.Set(new SearchOptions { MissingIntervalHours = 3 });
+            await service.ChangesApplied;
+        }
+
+        var scheduler = await host.SchedulerFactory.GetScheduler();
+        var key = ScheduledTaskService.TriggerKeyFor("MissingSearch");
+
+        // Quartz waits on the host's clock but moves a missed trigger by the system's, so the host's clock
+        // is brought up to it, a little ahead.
+        host.TimeProvider.SetUtcNow(DateTimeOffset.UtcNow.AddSeconds(30));
+        await scheduler.Start();
+
+        try
+        {
+            for (var poll = 0; poll < 100 && (await scheduler.GetTrigger(key))!.PreviousFireTimeUtc is null; poll++)
+            {
+                await Task.Delay(50);
+            }
+
+            (await scheduler.GetTrigger(key))!.PreviousFireTimeUtc.Should().NotBeNull("the missed run is made up");
+        }
+        finally
+        {
+            await scheduler.Shutdown(waitForJobsToComplete: true);
+        }
+    }
+
     [Fact]
     public async Task The_row_keeps_its_old_interval_when_the_scheduler_refuses_the_new_trigger()
     {

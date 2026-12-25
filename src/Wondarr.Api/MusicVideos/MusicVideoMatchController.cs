@@ -166,7 +166,8 @@ public sealed class MusicVideoMatchController : ControllerBase
     /// <returns>
     /// 200 with the file's state; 400 for a body that names none or several; 404 when the file or the song is unknown;
     /// 409 while music videos are turned off, when the song already has a video (and <c>replace</c> was not true), when a
-    /// download for the song is in progress, when the file has gone, or when the old video could not be recycled.
+    /// download for the song is in progress, when the file has gone, or when the old video could not be recycled; 504 when
+    /// the folder does not answer.
     /// </returns>
     [HttpPost("{id:long}/resolve")]
     [Consumes("application/json")]
@@ -198,7 +199,14 @@ public sealed class MusicVideoMatchController : ControllerBase
 
         if (request.SongId is { } songId)
         {
-            result = await _matches.ResolveAsync(id, songId, request.Replace == true, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                result = await _matches.ResolveAsync(id, songId, request.Replace == true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MusicVideoTimeoutException exception)
+            {
+                return Problem(title: exception.Message, detail: exception.Message, statusCode: StatusCodes.Status504GatewayTimeout);
+            }
         }
         else
         {
@@ -221,7 +229,7 @@ public sealed class MusicVideoMatchController : ControllerBase
     /// <summary>Settles many files at once: <c>acceptTop</c> links each file to its top candidate when that song has no video; <c>ignore</c> ignores each.</summary>
     /// <param name="request">The files' ids and the action.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>200 with the counts; 400 for no ids, more than 500, or an unknown action; 409 while music videos are turned off.</returns>
+    /// <returns>200 with the counts; 400 for no ids, more than 500, or an unknown action; 409 while music videos are turned off; 504 when the folder does not answer.</returns>
     [HttpPost("bulk")]
     [Consumes("application/json")]
     [Produces("application/json")]
@@ -267,9 +275,16 @@ public sealed class MusicVideoMatchController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var result = await _matches.BulkAsync(ids, action.Value, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var result = await _matches.BulkAsync(ids, action.Value, cancellationToken).ConfigureAwait(false);
 
-        return Ok(new MusicVideoMatchBulkResultResource(result.Requested, result.Adopted, result.Ignored, result.Skipped));
+            return Ok(new MusicVideoMatchBulkResultResource(result.Requested, result.Adopted, result.Ignored, result.Skipped));
+        }
+        catch (MusicVideoTimeoutException exception)
+        {
+            return Problem(title: exception.Message, detail: exception.Message, statusCode: StatusCodes.Status504GatewayTimeout);
+        }
     }
 
     private static string Title(MusicVideoMatchOutcome outcome) => outcome switch

@@ -22,7 +22,7 @@ export type DownloadClientSchemaResource = components['schemas']['DownloadClient
 
 /** The query keys the download-client screens read and invalidate. */
 export const DOWNLOAD_CLIENTS_QUERY_KEY = ['downloadClients'] as const;
-export const DOWNLOAD_CLIENT_SCHEMA_QUERY_KEY = ['downloadClients', 'schema'] as const;
+export const DOWNLOAD_CLIENT_SCHEMA_QUERY_KEY = ['download-client-schema'] as const;
 
 /** The body of a create, an update or a test; `id` is only read by the test, to keep a masked secret. */
 export interface DownloadClientInput {

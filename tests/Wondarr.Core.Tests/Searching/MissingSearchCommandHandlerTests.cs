@@ -50,6 +50,29 @@ public sealed class MissingSearchCommandHandlerTests
         }
     }
 
+    [Theory]
+    [InlineData(QueueItemState.Completed)]
+    [InlineData(QueueItemState.Importing)]
+    public async Task Missing_search_leaves_out_a_song_waiting_for_or_in_its_import(QueueItemState state)
+    {
+        await using var host = await SearchTestHost.CreateAsync();
+        var songId = await host.SeedSongAsync();
+        var items = await SeedActiveQueueItemsAsync(host, songId, 1);
+
+        await using (var context = host.Database.CreateContext(host.Time))
+        {
+            (await context.QueueItems.SingleAsync(item => item.Id == items[0], Token)).State = state;
+            await context.SaveChangesAsync(Token);
+        }
+
+        // Past any backoff, so only the item in flight can keep the song out.
+        host.Time.Advance(TimeSpan.FromDays(30));
+
+        var message = await Handler(host).ExecuteAsync(Context([]), Token);
+
+        message.Should().Be("0 songs: 0 grabbed, 0 without an acceptable result, 0 skipped");
+    }
+
     [Fact]
     public async Task Missing_search_waits_for_a_download_slot_before_it_searches()
     {

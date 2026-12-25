@@ -805,8 +805,18 @@ public static class ImportListItemJson
     {
         ArgumentNullException.ThrowIfNull(item);
 
-        return JsonSerializer.Deserialize<ImportListLine>(item.Raw, StoredJson)
-            ?? new ImportListLine(item.Raw, null, null);
+        ImportListLine? stored;
+
+        try
+        {
+            stored = JsonSerializer.Deserialize<ImportListLine>(item.Raw, StoredJson);
+        }
+        catch (JsonException)
+        {
+            stored = null;
+        }
+
+        return stored ?? new ImportListLine(item.Raw, null, null);
     }
 
     /// <summary>Serializes an item a synced list read for its <c>raw</c> column: the line, plus its ids.</summary>

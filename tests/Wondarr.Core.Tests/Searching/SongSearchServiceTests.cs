@@ -613,6 +613,92 @@ public async Task A_container_grab_takes_the_other_wanted_songs_of_the_same_arti
     }
 }
 
+[Theory]
+[InlineData(QueueItemState.Completed)]
+[InlineData(QueueItemState.Importing)]
+public async Task A_song_waiting_for_or_in_its_import_is_not_pulled_into_a_bundle(QueueItemState state)
+{
+    await using var host = await SearchTestHost.CreateAsync();
+    var (alpha, beta) = await SeedTwoSongsOfOneArtistAsync(host);
+    await SeedActiveQueueItemAsync(host, beta);
+
+    await using (var seed = host.Database.CreateContext(host.Time))
+    {
+        (await seed.QueueItems.SingleAsync(item => item.SongId == beta, Token)).State = state;
+        await seed.SaveChangesAsync(Token);
+    }
+
+    var candidate = SearchTestHost.Candidate("Selected Ambient Works/01 - Alpha.flac") with
+    {
+        Container = CandidateContainer.AlbumContainer,
+        Release = new ContainerRelease
+        {
+            IndexerId = 1,
+            IndexerName = "Indexer",
+            Title = "Aphex Twin - Selected Ambient Works [FLAC]",
+            ReleaseId = "guid-1",
+            FileIndex = 0,
+            Files =
+            [
+                new(0, "Selected Ambient Works/01 - Alpha.flac", 30_000_000),
+                new(1, "Selected Ambient Works/02 - Beta.flac", 30_000_000),
+            ],
+        },
+    };
+
+    await using var context = host.Database.CreateContext(host.Time);
+    var bundle = await ContainerBundler.FindAsync(context, alpha, candidate, Token);
+
+    bundle.Should().BeEmpty();
+}
+
+[Fact]
+public async Task Another_songs_leftover_candidate_does_not_decide_which_blocklist_the_run_is_judged_by()
+{
+    await using var host = await SearchTestHost.CreateAsync();
+    var (alpha, beta) = await SeedTwoSongsOfOneArtistAsync(host);
+    var blocked = SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac");
+    host.Provider.Candidates.Add(blocked);
+    var search = await host.Search.SearchAsync(alpha, SearchTrigger.Automatic, grab: false, Token);
+
+    await host.Blocklist.AddAsync(
+        new BlocklistItem { SongId = alpha, SourceType = blocked.SourceType, BlocklistKey = blocked.BlocklistKey, Reason = "Wrong recording" },
+        Token);
+
+    // What a bundled song that could not be grabbed leaves behind: a top-scored record of its own.
+    await using (var seed = host.Database.CreateContext(host.Time))
+    {
+        seed.Candidates.Add(new CandidateRecord
+        {
+            SearchRunId = search.SearchRunId,
+            SongId = beta,
+            SourceType = SourceTypes.Soulseek,
+            BlocklistKey = "peer\u001fMusic\\Beta.flac",
+            DisplayName = "Beta.flac",
+            RemotePath = "Music\\Beta.flac",
+            Normalised = JsonSerializer.Serialize(SearchTestHost.Candidate("Music\\Beta.flac"), SongSearchService.Json),
+            Score = 100_000,
+            Accepted = true,
+        });
+        await seed.SaveChangesAsync(Token);
+    }
+
+    var grabbed = await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    grabbed.Should().BeNull("the song's only release is blocklisted and the other record is not this song's");
+    host.Provider.Grabs.Should().BeEmpty();
+}
+
+private static async Task<(long Alpha, long Beta)> SeedTwoSongsOfOneArtistAsync(SearchTestHost host)
+{
+    var alpha = await host.SeedSongAsync("Alpha");
+
+    await using var context = host.Database.CreateContext(host.Time);
+    var artistId = (await context.Songs.SingleAsync(song => song.Id == alpha, Token)).PrimaryArtistId;
+
+    return (alpha, await host.SeedSongAsync("Beta", artistId: artistId));
+}
+
 [Fact]
 public async Task Judging_pushed_candidates_records_a_push_run_and_grabs_the_accepted_one()
 {
@@ -713,6 +799,70 @@ public async Task The_grab_fall_through_stops_at_the_attempt_budget()
         .Should()
         .HaveCount(3)
         .And.OnlyContain(item => item.State == QueueItemState.Failed);
+}
+
+[Fact]
+public async Task The_attempt_budget_covers_the_whole_run_across_calls()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.MaxAutoAttemptsPerSearch = 3);
+    var songId = await host.SeedSongAsync();
+
+    for (var index = 0; index < 6; index++)
+    {
+        var candidate = SearchTestHost.Candidate($"Music\\Aphex Twin\\Alpha {index:00}.flac");
+        host.Provider.Candidates.Add(candidate);
+        host.Provider.FailingKeys.Add(candidate.BlocklistKey);
+    }
+
+    // The first try fails to start and the second is taken; its download fails later.
+    host.Provider.GrabHook = candidate =>
+    {
+        if (host.Provider.Grabs.Count == 2)
+        {
+            host.Provider.FailingKeys.Remove(candidate.BlocklistKey);
+        }
+
+        return Task.CompletedTask;
+    };
+
+    var search = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+    var first = await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    int attempt;
+
+    await using (var context = host.Database.CreateContext(host.Time))
+    {
+        var item = await context.QueueItems.SingleAsync(entry => entry.Id == first, Token);
+        attempt = item.Attempt;
+        item.State = QueueItemState.Failed;
+        await context.SaveChangesAsync(Token);
+    }
+
+    await host.Search.GrabBestAsync(search.SearchRunId, attempt + 1, Token);
+
+    host.Provider.Grabs.Should().HaveCount(3, "the run has three attempts, however many calls make them");
+    attempt.Should().Be(2, "it was the run's second try");
+}
+
+[Fact]
+public async Task A_retry_asked_for_past_the_budget_still_gets_one_try()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.MaxAutoAttemptsPerSearch = 1);
+    var songId = await host.SeedSongAsync();
+
+    for (var index = 0; index < 3; index++)
+    {
+        var candidate = SearchTestHost.Candidate($"Music\\Aphex Twin\\Alpha {index:00}.flac");
+        host.Provider.Candidates.Add(candidate);
+        host.Provider.FailingKeys.Add(candidate.BlocklistKey);
+    }
+
+    var search = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+    await host.Search.GrabBestAsync(search.SearchRunId, 1, Token);
+
+    await host.Search.GrabBestAsync(search.SearchRunId, 2, Token);
+
+    host.Provider.Grabs.Should().HaveCount(2);
 }
 
 [Fact]

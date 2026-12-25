@@ -74,7 +74,7 @@ Its chips filter the list:
 
 | Chip | Shows |
 |---|---|
-| **Needs a pick** | Files with more than one plausible song, or that look like a lyric video or visualiser. |
+| **Needs a pick** | Files with more than one plausible song, or that look like a lyric video, a visualiser or another version (live, a reaction). |
 | **No match** | Files that look like nothing in your library. |
 | **Ignored** | Files you marked as not belonging to the library. |
 
@@ -107,7 +107,7 @@ services:
       - /mnt/nas/music-videos:/data/music-videos   # a host folder or a share
 ```
 
-Keep the video folder outside your music library folder, and apart from it in your media server: a Jellyfin, Kodi or Plex music video library points at this folder.
+Keep the video folder outside your music library folder and outside the Soulseek and YouTube download folders (Wondarr refuses one that overlaps them), and apart from it in your media server: a Jellyfin, Kodi or Plex music video library points at this folder.
 
 | Layout | Where videos go | Suits |
 |---|---|---|

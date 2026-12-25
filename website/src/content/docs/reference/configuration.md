@@ -47,7 +47,7 @@ Failed sign-ins are limited to 10 a minute per address (per /64 for IPv6). Wonda
 
 A request that fails the rule is not refused: it gets the login page, as with `auth_required: enabled`. If you reach Wondarr by a public name from inside your network and want to skip the login, add that name to `allowed_hosts`.
 
-With `auth: none` there is no login to fall back to, so the `Host` rule (item 3 only, not the address or proxy-header rules) decides whether the web UI answers at all. A request addressed to a name that is not local is refused with a page that says which name it used (a `403` with a problem-details body for `/initialize.json` and other non-browser requests). That stops a web page that tricks your browser into reaching Wondarr under its own name from reading the API key. If you open Wondarr by an internal domain such as `wondarr.ad.example.com` or a public name, add it to `allowed_hosts` or set `require_local_host: false`. Callers that send the API key, such as Prowlarr or Lidarr-style clients, work under any name. `auth: forms` and `auth: external` ignore `require_local_host`: with `external` the proxy in front of Wondarr is where the public name belongs.
+With `auth: none` there is no login to fall back to, so the `Host` rule (item 3 only, not the address or proxy-header rules) decides whether the web UI answers at all. A request addressed to a name that is not local is refused with a page that says which name it used (a `403` with a problem-details body for `/initialize.json` and other non-browser requests). That stops a web page that tricks your browser into reaching Wondarr under its own name from reading the API key. If you open Wondarr by an internal domain such as `wondarr.ad.example.com` or a public name, add it to `allowed_hosts` or set `require_local_host: false`. Callers that send the API key, such as autobrr or other Lidarr-style clients, work under any name. `auth: forms` and `auth: external` ignore `require_local_host`: with `external` the proxy in front of Wondarr is where the public name belongs.
 
 ## soulseek
 
@@ -112,7 +112,7 @@ When all download slots are busy (`search.max_active_downloads`, 3 by default), 
 
 ## youtube
 
-See [YouTube Music](/wondarr/sources/youtube/) for every key, including `enabled` (default `false`), `search_limit` (20) and the `ytdlp` pacing settings.
+See [YouTube Music](/wondarr/sources/youtube/) for every key, including `enabled` (default `false`), `search_limit` (20) and the `ytdlp` pacing settings. `ytdlp.auto_update` (default `true`) keeps a copy of yt-dlp in `/config/tools/yt-dlp` up to date from GitHub; with `false` the version in the image is used.
 
 ## backup
 

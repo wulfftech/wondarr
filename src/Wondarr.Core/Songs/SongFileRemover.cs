@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Wondarr.Core.Compaction;
 using Wondarr.Core.Decisions;
 using Wondarr.Core.Domain;
+using Wondarr.Core.Importing;
 using Wondarr.Core.Lyrics;
 using Wondarr.Core.MediaServers;
 using Wondarr.Core.Organizer;
@@ -32,6 +33,17 @@ public sealed class SongFileIsReferenceException : Exception
     }
 }
 
+/// <summary>The library's root is not there, so whether the song's file still exists cannot be told.</summary>
+public sealed class SongLibraryNotReadyException : Exception
+{
+    /// <summary>Initialises a new instance of the <see cref="SongLibraryNotReadyException"/> class.</summary>
+    /// <param name="message">The sentence naming the library and what to do (<see cref="ILibraryRoots.Describe"/>).</param>
+    public SongLibraryNotReadyException(string message)
+        : base(message)
+    {
+    }
+}
+
 /// <summary>Takes a wrong file away from its song, so the song is wanted again.</summary>
 public interface ISongFileRemover
 {
@@ -48,6 +60,7 @@ public interface ISongFileRemover
     /// <exception cref="SongFileIsReferenceException">The file is a reference library's, or adopted from one.</exception>
     /// <exception cref="SongsBusyException">A download or an import for the song is still in flight.</exception>
     /// <exception cref="SongsCompactingException">A compaction has the song's file.</exception>
+    /// <exception cref="SongLibraryNotReadyException">The library's root is missing or unmounted.</exception>
     Task<SongFileRemoval?> RemoveAsync(long songId, bool blocklist, CancellationToken cancellationToken);
 }
 
@@ -61,22 +74,30 @@ public sealed partial class SongFileRemover : ISongFileRemover
 
     private readonly WondarrDbContext _database;
     private readonly IRecycleBin _recycleBin;
+    private readonly ILibraryRoots _roots;
+    private readonly ISongFileLock _songFileLock;
     private readonly ILibraryScanNotifier? _scans;
     private readonly ILogger<SongFileRemover> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="SongFileRemover"/> class.</summary>
     /// <param name="database">The database.</param>
     /// <param name="recycleBin">Where the file goes.</param>
+    /// <param name="roots">Tells a file that is gone from a share that is not mounted.</param>
+    /// <param name="songFileLock">The per-song lock an import, a conversion, a refile and a move hold too.</param>
     /// <param name="logger">Logs each removal.</param>
     /// <param name="scans">Asks the media servers to rescan the folder the file left; none in a test host.</param>
     public SongFileRemover(
         WondarrDbContext database,
         IRecycleBin recycleBin,
+        ILibraryRoots roots,
+        ISongFileLock songFileLock,
         ILogger<SongFileRemover> logger,
         ILibraryScanNotifier? scans = null)
     {
         _database = database;
         _recycleBin = recycleBin;
+        _roots = roots;
+        _songFileLock = songFileLock;
         _logger = logger;
         _scans = scans;
     }
@@ -84,6 +105,10 @@ public sealed partial class SongFileRemover : ISongFileRemover
     /// <inheritdoc />
     public async Task<SongFileRemoval?> RemoveAsync(long songId, bool blocklist, CancellationToken cancellationToken)
     {
+        // Held to the save, and taken before the row is read: a conversion that runs meanwhile would put a
+        // converted copy of the removed file back, with no row.
+        await using var held = await _songFileLock.AcquireAsync(songId, cancellationToken).ConfigureAwait(false);
+
         var song = await _database.Songs
             .Include(candidate => candidate.File)
             .Include(candidate => candidate.Artists)
@@ -125,11 +150,20 @@ public sealed partial class SongFileRemover : ISongFileRemover
             .FirstAsync(candidate => candidate.Id == song.LibraryId, cancellationToken)
             .ConfigureAwait(false);
 
+        var rootStatus = await _roots.CheckAsync(library.RootPath, cancellationToken).ConfigureAwait(false);
+
+        if (rootStatus != LibraryRootStatus.Ready)
+        {
+            throw new SongLibraryNotReadyException(_roots.Describe(library, rootStatus));
+        }
+
+        // From the first move on nothing is cancelled: a request the browser closed would leave the file in
+        // the bin and the song's row pointing at where it was.
         // A file someone already deleted by hand is simply forgotten.
         string? recycled = null;
         if (File.Exists(file.Path))
         {
-            recycled = await _recycleBin.RecycleAsync(file.Path, library.RootPath, cancellationToken).ConfigureAwait(false);
+            recycled = await _recycleBin.RecycleAsync(file.Path, library.RootPath, CancellationToken.None).ConfigureAwait(false);
         }
 
         foreach (var extension in new[] { LyricsSidecar.SyncedExtension, LyricsSidecar.PlainExtension })
@@ -138,11 +172,11 @@ public sealed partial class SongFileRemover : ISongFileRemover
 
             if (File.Exists(sidecar))
             {
-                await _recycleBin.RecycleAsync(sidecar, library.RootPath, cancellationToken).ConfigureAwait(false);
+                await _recycleBin.RecycleAsync(sidecar, library.RootPath, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
-        var blocklisted = blocklist && await BlocklistSourceAsync(song, file, cancellationToken).ConfigureAwait(false);
+        var blocklisted = blocklist && await BlocklistSourceAsync(song, file, CancellationToken.None).ConfigureAwait(false);
 
         _database.History.Add(new HistoryItem
         {
@@ -155,7 +189,7 @@ public sealed partial class SongFileRemover : ISongFileRemover
         _database.SongFiles.Remove(file);
 
         // The history, the blocklist rows and the forgotten file in one save.
-        await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
         if (System.IO.Path.GetDirectoryName(file.Path) is { Length: > 0 } folder)
         {

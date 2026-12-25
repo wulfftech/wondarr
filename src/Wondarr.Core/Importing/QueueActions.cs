@@ -107,25 +107,103 @@ public sealed partial class QueueActions : IQueueActions
             return false;
         }
 
-        if (item.State is QueueItemState.Imported or QueueItemState.Failed or QueueItemState.Cancelled)
+        QueueItemState seen;
+
+        while (true)
         {
-            // Finished: the history is the record, so the row is simply dropped.
-            _database.QueueItems.Remove(item);
-            await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (item.State is QueueItemState.Imported or QueueItemState.Failed or QueueItemState.Cancelled)
+            {
+                // Finished: the history is the record, so the row is simply dropped.
+                _database.QueueItems.Remove(item);
+                await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            LogDeleted(_logger, item.Id);
+                LogDeleted(_logger, item.Id);
 
-            return true;
+                return true;
+            }
+
+            if (item.State == QueueItemState.Importing)
+            {
+                // The import runs in its own scope and is placing the file right now; flipping the item
+                // underneath it would leave a placed file behind a "cancelled" item.
+                throw new QueueItemBusyException(item.Id);
+            }
+
+            seen = item.State;
+
+            if (await ClaimAsync(item, blocklist, retry, cancellationToken).ConfigureAwait(false))
+            {
+                break;
+            }
+
+            // The poll or an import moved the item on since it was read: decide again on what it is now.
+            await _database.Entry(item).ReloadAsync(cancellationToken).ConfigureAwait(false);
+
+            if (_database.Entry(item).State == EntityState.Detached)
+            {
+                LogMissingItem(_logger, queueItemId);
+
+                return false;
+            }
         }
 
-        if (item.State == QueueItemState.Importing)
+        // The item is out of the queue, so nothing would stop the grab later: no token from here.
+        await CancelAtSourceAsync(item, CancellationToken.None).ConfigureAwait(false);
+
+        // A download that finished but was never imported is ours to delete; one still in flight
+        // is the source's, and cancelling above is what stops it.
+        if (blocklist && seen == QueueItemState.Completed)
         {
-            // The import runs in its own scope and is placing the file right now; flipping the item
-            // underneath it would leave a placed file behind a "cancelled" item.
-            throw new QueueItemBusyException(item.Id);
+            DeleteDownload(item);
         }
 
-        await CancelAtSourceAsync(item, cancellationToken).ConfigureAwait(false);
+        await _events
+            .PublishAsync(
+                new QueueItemChangedEvent(item.Id, item.SongId, item.State)
+                {
+                    Progress = item.Progress,
+                    Message = item.Message,
+                },
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        LogRemoved(_logger, item.Id, blocklist, retry);
+
+        if (retry)
+        {
+            // A manual retry ignores the attempt budget: the user asked for the next candidate, and
+            // the next candidate is what they get.
+            await TryNextAsync(item, cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Marks the item cancelled, with the blocklist entry and the history of the removal, provided it is
+    /// still in the state it was read in. An import takes a finished download the same way, so only one of
+    /// the two gets it.
+    /// </summary>
+    /// <param name="item">The item as it was read; it carries the new state when it was claimed.</param>
+    /// <param name="blocklist">Whether the candidate is blocklisted for the song.</param>
+    /// <param name="retry">Whether the next candidate will be asked for; it goes into the history.</param>
+    /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <returns><see langword="false"/> when the item has moved on; nothing was written.</returns>
+    private async Task<bool> ClaimAsync(QueueItem item, bool blocklist, bool retry, CancellationToken cancellationToken)
+    {
+        var seen = item.State;
+
+        await using var claim = await _database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var claimed = await _database.QueueItems
+            .Where(entry => entry.Id == item.Id && entry.State == seen)
+            .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.State, QueueItemState.Cancelled), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (claimed == 0)
+        {
+            return false;
+        }
 
         if (blocklist)
         {
@@ -137,13 +215,6 @@ public sealed partial class QueueActions : IQueueActions
                 Reason = RemovedByUser,
                 ExpiresAt = null,
             });
-
-            // A download that finished but was never imported is ours to delete; one still in flight
-            // is the source's, and cancelling above is what stops it.
-            if (item.State == QueueItemState.Completed)
-            {
-                DeleteDownload(item);
-            }
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -162,25 +233,7 @@ public sealed partial class QueueActions : IQueueActions
         });
 
         await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await _events
-            .PublishAsync(
-                new QueueItemChangedEvent(item.Id, item.SongId, item.State)
-                {
-                    Progress = item.Progress,
-                    Message = item.Message,
-                },
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        LogRemoved(_logger, item.Id, blocklist, retry);
-
-        if (retry)
-        {
-            // A manual retry ignores the attempt budget: the user asked for the next candidate, and
-            // the next candidate is what they get.
-            await TryNextAsync(item, cancellationToken).ConfigureAwait(false);
-        }
+        await claim.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         return true;
     }

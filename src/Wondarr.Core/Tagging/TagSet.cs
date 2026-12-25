@@ -6,7 +6,7 @@ namespace Wondarr.Core.Tagging;
 /// <remarks>
 /// Every string member is written only when it is non-empty: the writer replaces the file's existing
 /// tags rather than merging them, so an unset member means "not present on disk", never "leave the
-/// source value alone".
+/// source value alone". <see cref="KeepEmbeddedFrom"/> is the one exception, for the lyrics and the cover.
 /// </remarks>
 public sealed record TagSet
 {
@@ -86,6 +86,13 @@ public sealed record TagSet
 
     /// <summary>Gets the unsynchronised lyrics text.</summary>
     public string? Lyrics { get; init; }
+
+    /// <summary>
+    /// Gets the audio file whose own embedded lyrics and front cover are written where this set carries
+    /// none (<see cref="Lyrics"/>, <see cref="FrontCover"/>), or <see langword="null"/> to keep neither. It
+    /// may be the file being tagged: it is read before the tags are stripped.
+    /// </summary>
+    public string? KeepEmbeddedFrom { get; init; }
 
     /// <summary>Gets the genre; optional and off by default.</summary>
     public string? Genre { get; init; }

@@ -11,6 +11,7 @@ using Wondarr.Core.Domain;
 using Wondarr.Core.Media;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.MusicVideos;
+using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Searching;
 using Wondarr.Core.Sources;
@@ -291,11 +292,15 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
 
             following = true;
 
+            // What the row has to say when this cycle writes: the user can remove the item while its source
+            // is asked for the status, and a removed item stays removed.
+            var seen = item.State;
+
             var provider = FindProvider(item.SourceType);
 
             if (provider is null)
             {
-                await FailAsync(database, item, $"Source {item.SourceType} is not available", cancellationToken)
+                await FailAsync(database, item, seen, $"Source {item.SourceType} is not available", cancellationToken)
                     .ConfigureAwait(false);
 
                 continue;
@@ -322,7 +327,6 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                 }
             }
 
-            var previousState = item.State;
             var previousProgress = item.Progress;
             var previousMessage = item.Message;
 
@@ -330,15 +334,17 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
             {
                 if (status.State == DownloadState.Completed)
                 {
-                    await CompleteAsync(database, item, status, cancellationToken).ConfigureAwait(false);
-                    await ImportAsync(item.Id, cancellationToken).ConfigureAwait(false);
+                    if (await CompleteAsync(database, item, seen, status, cancellationToken).ConfigureAwait(false))
+                    {
+                        await ImportAsync(item.Id, cancellationToken).ConfigureAwait(false);
+                    }
 
                     continue;
                 }
 
                 if (status.State == DownloadState.Failed)
                 {
-                    await FailAsync(database, item, status.Message ?? DownloadFailed, cancellationToken, status.BlocklistCandidate)
+                    await FailAsync(database, item, seen, status.Message ?? DownloadFailed, cancellationToken, status.BlocklistCandidate)
                         .ConfigureAwait(false);
 
                     continue;
@@ -348,7 +354,7 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                 {
                     // Someone cancelled it at the source; there is nothing here to cancel and no
                     // candidate to move on to — the user has decided.
-                    await CancelAsync(database, item, status.Message, cancellationToken).ConfigureAwait(false);
+                    await CancelAsync(database, item, seen, status.Message, cancellationToken).ConfigureAwait(false);
 
                     continue;
                 }
@@ -375,7 +381,7 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                     LogCancelFailed(_logger, item.Id, item.SourceType, exception);
                 }
 
-                await FailAsync(database, item, reason, cancellationToken).ConfigureAwait(false);
+                await FailAsync(database, item, seen, reason, cancellationToken).ConfigureAwait(false);
 
                 continue;
             }
@@ -383,15 +389,15 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
             // Only a change the UI can see is broadcast; but every change is written down — the stall
             // timeout runs on LastProgressAt, and a slow download that moves less than the broadcast
             // threshold per poll must not look stalled on the next cycle.
-            if (item.State != previousState
+            if (item.State != seen
                 || Math.Abs(item.Progress - previousProgress) >= ProgressEpsilon
                 || !string.Equals(item.Message, previousMessage, StringComparison.Ordinal))
             {
-                await SaveAsync(database, item, cancellationToken).ConfigureAwait(false);
+                await SaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false);
             }
             else if (database.ChangeTracker.HasChanges())
             {
-                await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await TrySaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -402,7 +408,9 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
     /// Puts items a previous process left mid-import back to <c>Completed</c>, so the next cycle hands
     /// them to the import again. An item whose file had already landed in the library is recorded
     /// instead (<see cref="ImportRecovery"/>): resetting it would send the next candidate to land beside
-    /// an untracked copy. When the check cannot tell, the item is reset, as it always was.
+    /// an untracked copy. When the check cannot tell, the item is reset, as it always was; it keeps the
+    /// path it was importing to, so the import looks there again before it starts over. That is also what
+    /// waits for a library that is not mounted yet.
     /// </summary>
     /// <param name="cancellationToken">Cancels the recovery.</param>
     internal async Task RecoverAsync(CancellationToken cancellationToken)
@@ -484,9 +492,11 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
                             item,
                             landed,
                             now,
+                            _logger,
+                            (scope.ServiceProvider.GetService<IOptionsMonitor<ImportOptions>>()?.CurrentValue ?? new ImportOptions()).CleanLeftoverFolders,
                             cancellationToken,
                             scope.ServiceProvider.GetService<IOptionsMonitor<MusicVideoOptions>>()?.CurrentValue)
-                        .ConfigureAwait(false))
+                        .ConfigureAwait(false) == LandedFileOutcome.Recorded)
                 {
                     recorded++;
                     LogRecoveredLandedFile(_logger, item.Id, landed);
@@ -560,16 +570,18 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
     /// <summary>Moves an item to <c>Completed</c>, pointing at the file the source wrote.</summary>
     /// <param name="database">The cycle's database context.</param>
     /// <param name="item">The item the source reports finished.</param>
+    /// <param name="seen">The state the item was read in.</param>
     /// <param name="status">What the source said.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    private async Task CompleteAsync(
+    /// <returns><see langword="false"/> when the item was removed meanwhile; there is nothing to import.</returns>
+    private async Task<bool> CompleteAsync(
         WondarrDbContext database,
         QueueItem item,
+        QueueItemState seen,
         DownloadStatus status,
         CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var previous = item.State;
 
         item.State = QueueItemState.Completed;
         item.StateChangedAt = now;
@@ -578,7 +590,10 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
         item.SizeBytes = status.SizeBytes ?? item.SizeBytes;
         item.Message = status.Message;
 
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TrySaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
 
         // The only place a source's "complete" becomes Completed, and an item is polled here only while it
         // is not Completed yet, so this event, which says where the item came from, is published once per
@@ -586,22 +601,26 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
         await PublishAsync(
                 new QueueItemChangedEvent(item.Id, item.SongId, item.State)
                 {
-                    PreviousState = previous,
+                    PreviousState = seen,
                     Progress = item.Progress,
                     Message = item.Message,
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+
+        return true;
     }
 
     /// <summary>Moves an item to <c>Cancelled</c>: it was stopped at the source, not by us.</summary>
     /// <param name="database">The cycle's database context.</param>
     /// <param name="item">The item the source reports cancelled.</param>
+    /// <param name="seen">The state the item was read in.</param>
     /// <param name="message">What the source said, when it said anything.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     private async Task CancelAsync(
         WondarrDbContext database,
         QueueItem item,
+        QueueItemState seen,
         string? message,
         CancellationToken cancellationToken)
     {
@@ -612,7 +631,7 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
         item.FinishedAt = now;
         item.Message = message ?? "Cancelled at the source";
 
-        await SaveAsync(database, item, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -623,20 +642,20 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
     /// </summary>
     /// <param name="database">The cycle's database context.</param>
     /// <param name="item">The item to fail.</param>
+    /// <param name="seen">The state the item was read in; one that was removed meanwhile is left as it is.</param>
     /// <param name="message">Why it failed, as the user will read it.</param>
     /// <param name="cancellationToken">Cancels the writes and the next grab.</param>
     /// <param name="blocklist">Whether the candidate is blocklisted for the song, with <paramref name="message"/> as the reason.</param>
     private async Task FailAsync(
         WondarrDbContext database,
         QueueItem item,
+        QueueItemState seen,
         string message,
         CancellationToken cancellationToken,
         bool blocklist = false)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var provider = item.Candidate?.Provider;
-
-        await RecordPeerFailureAsync(item, provider, cancellationToken).ConfigureAwait(false);
 
         item.State = QueueItemState.Failed;
         item.StateChangedAt = now;
@@ -658,7 +677,12 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
 
         // Saved before the next grab: the search refuses to grab for a song that still has a grab in
         // flight, and this item is that grab until the row says otherwise.
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TrySaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await RecordPeerFailureAsync(item, provider, cancellationToken).ConfigureAwait(false);
 
         var next = await TryNextAsync(item, cancellationToken).ConfigureAwait(false);
 
@@ -764,13 +788,51 @@ public sealed partial class QueueTracker : BackgroundService, IQueueTracker
         }
     }
 
+    /// <summary>
+    /// Saves what the cycle wrote on the item, provided the item is still in the state it was read in. The
+    /// removal by the user (<see cref="QueueActions"/>) checks the same way, so whichever writes first wins.
+    /// </summary>
+    /// <param name="database">The cycle's database context.</param>
+    /// <param name="item">The item the cycle updated.</param>
+    /// <param name="seen">The state the item was read in.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns><see langword="false"/> when the item has moved on; nothing was written.</returns>
+    private static async Task<bool> TrySaveAsync(
+        WondarrDbContext database,
+        QueueItem item,
+        QueueItemState seen,
+        CancellationToken cancellationToken)
+    {
+        await using var write = await database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // The transaction holds the database's write lock, so the state cannot change before the commit.
+        if (!await database.QueueItems
+                .AnyAsync(entry => entry.Id == item.Id && entry.State == seen, cancellationToken)
+                .ConfigureAwait(false))
+        {
+            // The next item is saved through the same context, which must not write this one's changes then.
+            database.ChangeTracker.Clear();
+
+            return false;
+        }
+
+        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await write.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        return true;
+    }
+
     /// <summary>Saves the item and tells the UI it changed.</summary>
     /// <param name="database">The cycle's database context.</param>
     /// <param name="item">The item the cycle updated.</param>
+    /// <param name="seen">The state the item was read in.</param>
     /// <param name="cancellationToken">Cancels the write and the publish.</param>
-    private async Task SaveAsync(WondarrDbContext database, QueueItem item, CancellationToken cancellationToken)
+    private async Task SaveAsync(WondarrDbContext database, QueueItem item, QueueItemState seen, CancellationToken cancellationToken)
     {
-        await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TrySaveAsync(database, item, seen, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
 
         await PublishAsync(
                 new QueueItemChangedEvent(item.Id, item.SongId, item.State)

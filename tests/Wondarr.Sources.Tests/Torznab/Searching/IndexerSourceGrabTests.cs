@@ -985,6 +985,26 @@ public sealed partial class IndexerSourceGrabTests : IDisposable
     }
 
     [Fact]
+    public async Task The_leftover_of_a_stopped_move_in_staging_is_not_a_finished_file()
+    {
+        _indexer.Download = new IndexerDownload(AlbumNzb(), null);
+        var provider = Provider(DownloadProtocol.Usenet);
+        var handle = await provider.GrabAsync(UsenetCandidate("03 - Digital Love.flac"), "wondarr/one", CancellationToken.None);
+        var folder = Path.Combine(_root, "usenet", Album);
+        WriteFile(Path.Combine(folder, "03 - Digital Love.flac"), "three");
+        _usenet.Single().Complete(folder);
+
+        // The process was killed while the file was copied in from another mount.
+        var staging = ContainerGrab.Deserialize(handle.Value)!.StagingDir;
+        WriteFile(Path.Combine(staging, "03 - Digital Love.flac.0123.partial"), "th");
+
+        var status = await provider.GetStatusAsync(handle, CancellationToken.None);
+
+        status.State.Should().Be(DownloadState.Completed);
+        File.ReadAllText(status.CompletedPath!).Should().Be("three");
+    }
+
+    [Fact]
     public async Task A_finished_post_s_folder_with_its_nfo_and_cover_is_deleted_after_the_client_has_removed_the_job()
     {
         var logger = new LevelLogger();

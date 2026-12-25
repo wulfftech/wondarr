@@ -30,6 +30,60 @@ public class DiskOperationsTests : IDisposable
         File.ReadAllText(target).Should().Be("one");
     }
 
+    /// <summary>
+    /// A process killed during the copy must not leave a truncated file under the real name, so the name
+    /// has to appear by a rename. Needs two file systems: /dev/shm is one of its own on Linux.
+    /// </summary>
+    [Fact]
+    public async Task MoveFile_between_file_systems_shows_the_final_name_only_when_it_is_complete()
+    {
+        const string shared = "/dev/shm";
+
+        if (!OperatingSystem.IsLinux() || !Directory.Exists(shared))
+        {
+            return;
+        }
+
+        var elsewhere = Directory.CreateDirectory(Path.Combine(shared, "wondarr-tests-" + Guid.NewGuid().ToString("N")));
+
+        try
+        {
+            var source = Path.Combine(elsewhere.FullName, "source.mp3");
+            await File.WriteAllTextAsync(source, "one");
+            var target = _temp.Full("placed.mp3");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+
+            var arrival = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using var watcher = new FileSystemWatcher(Path.GetDirectoryName(target)!);
+            watcher.Created += (_, change) =>
+            {
+                if (change.FullPath == target)
+                {
+                    arrival.TrySetResult("written in place");
+                }
+            };
+            watcher.Renamed += (_, change) =>
+            {
+                if (change.FullPath == target)
+                {
+                    arrival.TrySetResult(Path.GetExtension(change.OldFullPath));
+                }
+            };
+            watcher.EnableRaisingEvents = true;
+
+            _disk.MoveFile(source, target);
+
+            (await arrival.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(".partial");
+            (await File.ReadAllTextAsync(target)).Should().Be("one");
+            File.Exists(source).Should().BeFalse();
+        }
+        finally
+        {
+            elsewhere.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void MoveFile_never_overwrites_an_existing_target()
     {
@@ -138,6 +192,17 @@ public class DiskOperationsTests : IDisposable
         _disk.EnumerateFiles(_temp.Root)
             .Select(Path.GetFileName)
             .Should().BeEquivalentTo("track.mp3", "track.mp3", "other.mp3");
+    }
+
+    [Fact]
+    public void CopyFile_can_write_a_name_as_long_as_a_file_system_allows()
+    {
+        var source = _temp.CreateFile("source.mp3", "audio");
+        var target = _temp.Full(new string('音', 83) + ".mp3");
+
+        _disk.CopyFile(source, target);
+
+        File.ReadAllText(target).Should().Be("audio", "the name is 253 of the 255 bytes the naming template allows");
     }
 
     [Fact]

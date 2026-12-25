@@ -373,6 +373,18 @@ export function MusicVideoMatchTab() {
   const total = Number(files.data?.totalRecords ?? 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const searchingRow = rows.find((row) => Number(row.id) === searching) ?? null;
+  // A row can leave the list under its own selection: an action takes only what is on screen.
+  const picked = rows.map((row) => Number(row.id)).filter((id) => selected.has(id));
+
+  const goToPage = (page: number) => {
+    setPaging((current) => ({ ...current, page }));
+    setSelected(new Set());
+  };
+
+  // The last page can empty under the user, by their own choices or a refetch. Only a loaded count says so.
+  if (files.data !== undefined && paging.page > pages) {
+    goToPage(pages);
+  }
 
   const choose = (next: MusicVideoMatchState) => {
     setState(next);
@@ -428,7 +440,7 @@ export function MusicVideoMatchTab() {
 
   const runBulk = (action: MusicVideoBulkAction) =>
     bulk.mutate(
-      { ids: [...selected], action },
+      { ids: picked, action },
       {
         onSuccess: () => setSelected(new Set()),
       },
@@ -454,13 +466,13 @@ export function MusicVideoMatchTab() {
             <Button variant="default" onClick={() => setSelected(new Set(rows.map((row) => Number(row.id))))}>
               Select all on this page
             </Button>
-            <Button loading={bulk.isPending} disabled={selected.size === 0} onClick={() => runBulk('acceptTop')}>
+            <Button loading={bulk.isPending} disabled={picked.length === 0} onClick={() => runBulk('acceptTop')}>
               Accept top match
             </Button>
             <Button
               variant="light"
               loading={bulk.isPending}
-              disabled={selected.size === 0}
+              disabled={picked.length === 0}
               onClick={() => runBulk('ignore')}
             >
               Ignore selected
@@ -509,11 +521,7 @@ export function MusicVideoMatchTab() {
 
       {pages > 1 && (
         <Group justify="center">
-          <Pagination
-            total={pages}
-            value={Math.min(paging.page, pages)}
-            onChange={(page) => setPaging((current) => ({ ...current, page }))}
-          />
+          <Pagination total={pages} value={Math.min(paging.page, pages)} onChange={goToPage} />
         </Group>
       )}
 

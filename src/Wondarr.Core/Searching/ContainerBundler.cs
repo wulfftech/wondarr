@@ -3,6 +3,7 @@ using Wondarr.Core.Domain;
 using Wondarr.Core.Metadata;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.References;
+using Wondarr.Core.Songs;
 using Wondarr.Core.Sources;
 
 namespace Wondarr.Core.Searching;
@@ -68,9 +69,7 @@ public static class ContainerBundler
 
         var busy = await database.QueueItems
             .AsNoTracking()
-            .Where(item => item.State == QueueItemState.Queued
-                || item.State == QueueItemState.RemotelyQueued
-                || item.State == QueueItemState.Downloading)
+            .Where(item => SongEditorService.ActiveStates.Contains(item.State))
             .Select(item => item.SongId)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

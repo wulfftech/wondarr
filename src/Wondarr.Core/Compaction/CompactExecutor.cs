@@ -1230,8 +1230,6 @@ public sealed partial class CompactExecutor : ICompactExecutor
             return;
         }
 
-        var files = _disk.EnumerateFiles(folder).ToList();
-
         // An audio file the move did not take with it, or anything beside the art, means this is not
         // a folder we emptied.
         if (!SongFileRules.HoldsOnlyCovers(_disk, folder, out var covers))

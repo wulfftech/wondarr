@@ -155,13 +155,15 @@ public sealed partial class TagReader(ILogger<TagReader> logger) : ITagReader
 
     /// <summary>
     /// A MusicBrainz identifier, lower-cased, or <see langword="null"/> when the field holds something
-    /// that is not one — tags in the wild hold album names and URLs in these fields too.
+    /// that is not one — tags in the wild hold album names, URLs and the all-zero id in these fields too.
     /// </summary>
     private static string? Guid1(string? value)
     {
         var text = Text(value);
 
-        return text is not null && Guid.TryParse(text, out var parsed) ? parsed.ToString("D") : null;
+        return text is not null && Guid.TryParse(text, out var parsed) && parsed != Guid.Empty
+            ? parsed.ToString("D")
+            : null;
     }
 
     /// <summary>

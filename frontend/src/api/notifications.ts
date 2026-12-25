@@ -23,7 +23,7 @@ export type NotificationFieldResource = components['schemas']['NotificationField
 
 /** The query keys the notification screens read and invalidate. */
 export const NOTIFICATIONS_QUERY_KEY = ['notifications'] as const;
-export const NOTIFICATION_SCHEMA_QUERY_KEY = ['notifications', 'schema'] as const;
+export const NOTIFICATION_SCHEMA_QUERY_KEY = ['notification-schema'] as const;
 
 /** The value a stored secret reads back as, and the value that asks the server to keep it. */
 export const SECRET_MASK = '********';

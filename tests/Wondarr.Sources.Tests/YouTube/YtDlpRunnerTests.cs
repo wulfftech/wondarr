@@ -70,6 +70,16 @@ public class YtDlpRunnerTests
     }
 
     [Fact]
+    public async Task A_percent_sign_in_the_download_folder_is_not_read_as_a_template_field()
+    {
+        var runner = new FakeProcessRunner().Enqueue(YtDlpFixtures.Read("download-success.stdout"));
+
+        await Build(runner).DownloadAsync("abc123", "/grabs/100%(title)s/queue-1", CancellationToken.None);
+
+        runner.Calls.Single().Arguments.Should().ContainInOrder("-o", "/grabs/100%%(title)s/queue-1/%(id)s.%(ext)s");
+    }
+
+    [Fact]
     public async Task Refuses_a_webm_result()
     {
         var runner = new FakeProcessRunner().Enqueue(YtDlpFixtures.Read("download-webm.stdout"));

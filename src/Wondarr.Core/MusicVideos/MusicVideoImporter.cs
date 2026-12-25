@@ -64,6 +64,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
     private readonly IMediaProbe _probe;
     private readonly IMusicVideoService _videos;
     private readonly IDiskOperations _disk;
+    private readonly MusicVideoPlacementRecovery _recovery;
     private readonly IOptionsMonitor<ImportOptions> _importOptions;
     private readonly ILogger<MusicVideoImporter> _logger;
     private readonly TimeProvider _time;
@@ -76,6 +77,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
     /// <param name="probe">Measures the downloaded file.</param>
     /// <param name="videos">Recycles the video a new one replaces.</param>
     /// <param name="disk">Places the files.</param>
+    /// <param name="recovery">Finishes a placement an earlier run did not.</param>
     /// <param name="importOptions">The import settings, for the file and folder modes.</param>
     /// <param name="logger">Logs each step.</param>
     /// <param name="time">The clock the row's <c>updated_at</c> and a failed replacement's time are read from; the system clock when absent.</param>
@@ -87,6 +89,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         IMediaProbe probe,
         IMusicVideoService videos,
         IDiskOperations disk,
+        MusicVideoPlacementRecovery recovery,
         IOptionsMonitor<ImportOptions> importOptions,
         ILogger<MusicVideoImporter> logger,
         TimeProvider? time = null)
@@ -98,6 +101,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         ArgumentNullException.ThrowIfNull(probe);
         ArgumentNullException.ThrowIfNull(videos);
         ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(recovery);
         ArgumentNullException.ThrowIfNull(importOptions);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -108,6 +112,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         _probe = probe;
         _videos = videos;
         _disk = disk;
+        _recovery = recovery;
         _importOptions = importOptions;
         _logger = logger;
         _time = time ?? TimeProvider.System;
@@ -159,6 +164,12 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         if (!options.Enabled)
         {
             return prefix + "music videos are turned off; nothing was downloaded.";
+        }
+
+        // An earlier run may have put a video in place and stopped before the row said so.
+        if (string.Equals(await _recovery.RecoverAsync(songId, cancellationToken, isDownload: true).ConfigureAwait(false), videoId, StringComparison.Ordinal))
+        {
+            return prefix + "the video was already in place and is filed now.";
         }
 
         var wanted = await ReadRowAsync(songId, videoId, cancellationToken).ConfigureAwait(false);
@@ -368,11 +379,25 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
             throw new MusicVideoImportException(held);
         }
 
+        var placing = new MusicVideoPlacing(
+            destination,
+            placement.RootPath!,
+            videoId,
+            foundBy,
+            videoTitle,
+            info.Width,
+            info.Height,
+            info.VideoCodec,
+            info.AudioCodec,
+            info.SizeBytes > 0 ? info.SizeBytes : null,
+            info.DurationMs > 0 ? info.DurationMs : null,
+            wanted is { Replacing: true, Row.Path: { Length: > 0 } replaced } ? replaced : null);
+
         MusicVideoFiled filed;
 
         try
         {
-            filed = await FileAsync(songId, destination, download, options, wanted, cancellationToken).ConfigureAwait(false);
+            filed = await FileAsync(songId, placing, download, options, wanted, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -401,61 +426,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
             return prefix + "the video was removed while it was being filed; the file is at " + destination + ".";
         }
 
-        // The title belongs to the video: a different video drops the old title, the same one keeps it.
-        row.VideoTitle = videoTitle ?? (string.Equals(row.YouTubeVideoId, videoId, StringComparison.Ordinal) ? row.VideoTitle : null);
-        row.Status = MusicVideoStatus.Present;
-        row.YouTubeVideoId = videoId;
-        row.FoundBy = foundBy;
-        row.Path = destination;
-        row.Width = info.Width;
-        row.Height = info.Height;
-        row.VideoCodec = info.VideoCodec;
-        row.AudioCodec = info.AudioCodec;
-        row.SizeBytes = info.SizeBytes > 0 ? info.SizeBytes : null;
-        row.DurationMs = info.DurationMs > 0 ? info.DurationMs : null;
-        row.FailureReason = null;
-        row.ReplaceFailureReason = null;
-        row.ReplaceFailedAt = null;
-        row.BestAvailableHeight = null;
-        row.BestAvailableCheckedAt = null;
-
-        // A found file that this download replaced is not the song's any more. It is in the recycle bin, so its row is
-        // deleted; one that could not be recycled stays where it lay, for the person to
-        // match again. A row a scan may have made for the file just filed has no business being there.
-        if (FoundPathOf(wanted) is { } oldPath && !PathRules.AreEqual(oldPath, destination))
-        {
-            var oldFile = await _database.MusicVideoFiles
-                .FirstOrDefaultAsync(file => file.Path == oldPath, CancellationToken.None)
-                .ConfigureAwait(false);
-
-            if (oldFile is not null && filed.OldRecycled)
-            {
-                // The file is in the recycle bin: its row goes, so a copy the person restores is seen fresh by the next scan.
-                _database.MusicVideoFiles.Remove(oldFile);
-            }
-            else if (oldFile is not null)
-            {
-                oldFile.SongId = null;
-                oldFile.State = MusicVideoFileState.Ambiguous;
-                oldFile.Candidates = MusicVideoFileRules.Write([new MusicVideoFileCandidate(songId, 1, MusicVideoFileRules.SongHasVideo)]);
-            }
-        }
-
-        var racing = await _database.MusicVideoFiles
-            .Where(file => EF.Functions.Collate(file.Path, "NOCASE") == destination)
-            .ToListAsync(CancellationToken.None)
-            .ConfigureAwait(false);
-        _database.MusicVideoFiles.RemoveRange(racing);
-
-        _database.History.Add(new HistoryItem
-        {
-            SongId = songId,
-            EventType = HistoryEventType.MusicVideoImported,
-            Data = JsonSerializer.Serialize(
-                new ImportedHistoryData(videoId, foundBy.ToString(), destination, filed.RecycledPaths),
-                Json),
-        });
-
+        await placing.ApplyAsync(_database, row, FoundPathOf(wanted), filed.OldRecycled, filed.RecycledPaths).ConfigureAwait(false);
         await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
 
         LogFiled(_logger, videoId, songId, destination);
@@ -496,12 +467,13 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
     /// </summary>
     private async Task<MusicVideoFiled> FileAsync(
         long songId,
-        string destination,
+        MusicVideoPlacing placing,
         MusicVideoDownload download,
         MusicVideoOptions options,
         WantedRow wanted,
         CancellationToken cancellationToken)
     {
+        var destination = placing.Path;
         var recycled = new List<string>();
         var old = wanted.Replacing ? wanted.Row : null;
 
@@ -531,6 +503,7 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
             if (old is not null && samePlace)
             {
                 Place(download.VideoPath, staged);
+                await RecordPlacingAsync(songId, placing.Write()).ConfigureAwait(false);
 
                 leftFirst = await _videos.RecycleFilesDetailedAsync(old, cancellationToken).ConfigureAwait(false);
                 recycled.AddRange(leftFirst.Select(entry => entry.Recycled));
@@ -551,22 +524,25 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
                     throw new MusicVideoException($"A file is already at {destination}.");
                 }
 
+                await RecordPlacingAsync(songId, placing.Write()).ConfigureAwait(false);
                 Place(download.VideoPath, destination);
             }
         }
         catch
         {
             PutBack(songId, leftFirst);
+            await RecordPlacingAsync(songId, null).ConfigureAwait(false);
             DeleteQuietly(staged);
 
             throw;
         }
 
+        // From here the video is in place: nothing that follows is cancelled half way.
         if (old is not null && !samePlace && !string.IsNullOrWhiteSpace(old.Path))
         {
             try
             {
-                recycled.AddRange(await _videos.RecycleFilesAsync(old, cancellationToken).ConfigureAwait(false));
+                recycled.AddRange(await _videos.RecycleFilesAsync(old, CancellationToken.None, destination).ConfigureAwait(false));
                 oldRecycled = true;
             }
             catch (Exception exception) when (exception is MusicVideoInReferenceLibraryException
@@ -580,7 +556,6 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
         }
 
         var stem = destination[..^MusicVideoPathResolver.VideoExtension.Length];
-        // From here the video is in place: nothing that follows is cancelled half way.
         var sidecars = await WriteSidecarsAsync(songId, stem, download, options, CancellationToken.None).ConfigureAwait(false);
 
         try
@@ -595,6 +570,16 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
 
         return new MusicVideoFiled(recycled, oldRecycled);
     }
+
+    /// <summary>
+    /// Keeps on the row what is about to be put in place, so a stop before the row is saved is finished by
+    /// <see cref="MusicVideoPlacementRecovery"/>; <see langword="null"/> once nothing was.
+    /// </summary>
+    private async Task RecordPlacingAsync(long songId, string? placing) =>
+        await _database.MusicVideos
+            .Where(video => video.SongId == songId)
+            .ExecuteUpdateAsync(set => set.SetProperty(video => video.Placing, placing), CancellationToken.None)
+            .ConfigureAwait(false);
 
     /// <summary>Removes a leftover staging file; a file that cannot be removed is left, and the next import tries again.</summary>
     private void DeleteQuietly(string path)
@@ -710,7 +695,8 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
             _disk.CopyFile(source, target);
         }
 
-        _disk.DeleteFile(source);
+        // The file is in place: a source that cannot be deleted goes with its download folder, and is no failure.
+        DeleteQuietly(source);
     }
 
     /// <summary>The text without the characters XML cannot hold (control characters, lone surrogates).</summary>
@@ -939,8 +925,6 @@ public sealed partial class MusicVideoImporter : IMusicVideoImporter
     private sealed record MusicVideoFiled(IReadOnlyList<string> RecycledPaths, bool OldRecycled);
 
     private sealed record FailedHistoryData(string YouTubeVideoId, string Reason, bool Replacement);
-
-    private sealed record ImportedHistoryData(string YouTubeVideoId, string FoundBy, string Path, IReadOnlyList<string> RecycledPaths);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "YouTube has no better copy of the music video {YouTubeVideoId} of song {SongId} than {Height}p; it was not downloaded again")]
     private static partial void LogNoBetterCopy(ILogger logger, string youTubeVideoId, long songId, int height);

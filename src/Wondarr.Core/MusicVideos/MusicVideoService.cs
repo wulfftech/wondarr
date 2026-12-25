@@ -146,22 +146,27 @@ public interface IMusicVideoService
     /// </summary>
     /// <param name="video">The row whose files are recycled.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="replacedBy">The new video that takes this one's place, whose name does not keep the old sidecars.</param>
     /// <returns>Where the files are now; empty when the row has no file.</returns>
     /// <exception cref="MusicVideoInReferenceLibraryException">The file is inside a reference library.</exception>
     /// <exception cref="MusicVideoPathException">The row's path is not one Wondarr may act on.</exception>
     /// <exception cref="MusicVideoFileException">A file could not be moved.</exception>
     /// <exception cref="MusicVideoTimeoutException">The disk did not answer in time.</exception>
-    Task<IReadOnlyList<string>> RecycleFilesAsync(MusicVideo video, CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> RecycleFilesAsync(MusicVideo video, CancellationToken cancellationToken, string? replacedBy = null);
 
     /// <summary>The same as <see cref="RecycleFilesAsync"/>, but says where each file was, so a caller can put them back.</summary>
     /// <param name="video">The row whose files are recycled.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="replacedBy">The new video that takes this one's place, whose name does not keep the old sidecars.</param>
     /// <returns>Each file's original path and where it is now; empty when the row has no file.</returns>
     /// <exception cref="MusicVideoInReferenceLibraryException">The file is inside a reference library.</exception>
     /// <exception cref="MusicVideoPathException">The row's path is not one Wondarr may act on.</exception>
     /// <exception cref="MusicVideoFileException">A file could not be moved.</exception>
     /// <exception cref="MusicVideoTimeoutException">The disk did not answer in time.</exception>
-    Task<IReadOnlyList<(string Original, string Recycled)>> RecycleFilesDetailedAsync(MusicVideo video, CancellationToken cancellationToken);
+    Task<IReadOnlyList<(string Original, string Recycled)>> RecycleFilesDetailedAsync(
+        MusicVideo video,
+        CancellationToken cancellationToken,
+        string? replacedBy = null);
 
     /// <summary>
     /// Why a found video (<see cref="MusicVideoFoundBy.Existing"/>) may not be replaced: it goes to the recycle bin when
@@ -208,6 +213,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
     private readonly IDiskOperations _disk;
     private readonly ILogger<MusicVideoService> _logger;
     private readonly TimeProvider _time;
+    private readonly MusicVideoPlacementRecovery? _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoService"/> class.</summary>
     /// <param name="database">The database.</param>
@@ -216,13 +222,15 @@ public sealed partial class MusicVideoService : IMusicVideoService
     /// <param name="disk">Tells which files exist, and puts a file back when a later one fails.</param>
     /// <param name="logger">Logs each removal.</param>
     /// <param name="time">The clock a changed row's <c>updated_at</c> is read from; the system clock when absent.</param>
+    /// <param name="placements">Finishes a video a stop left unfinished before it is removed; none leaves it.</param>
     public MusicVideoService(
         WondarrDbContext database,
         IOptionsMonitor<MusicVideoOptions> options,
         IRecycleBin recycleBin,
         IDiskOperations disk,
         ILogger<MusicVideoService> logger,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        MusicVideoPlacementRecovery? placements = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(options);
@@ -236,6 +244,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
         _disk = disk;
         _logger = logger;
         _time = time ?? TimeProvider.System;
+        _placements = placements;
     }
 
     /// <inheritdoc />
@@ -301,11 +310,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
     /// <inheritdoc />
     public async Task<MusicVideoRemoval?> DeleteAsync(long songId, bool blocklist, CancellationToken cancellationToken)
     {
-        var video = await _database.MusicVideos
-            .FirstOrDefaultAsync(row => row.SongId == songId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (video is null)
+        if (!await _database.MusicVideos.AnyAsync(row => row.SongId == songId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -315,6 +320,17 @@ public sealed partial class MusicVideoService : IMusicVideoService
         if (await ActiveDownloads.ExistsAsync(_database, songId, cancellationToken).ConfigureAwait(false))
         {
             throw new MusicVideoDownloadInProgressException();
+        }
+
+        await SettleAsync(songId, cancellationToken).ConfigureAwait(false);
+
+        var video = await _database.MusicVideos
+            .FirstOrDefaultAsync(row => row.SongId == songId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (video is null)
+        {
+            return null;
         }
 
         var recycledPaths = await RecycleFilesAsync(video, cancellationToken).ConfigureAwait(false);
@@ -397,11 +413,14 @@ public sealed partial class MusicVideoService : IMusicVideoService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> RecycleFilesAsync(MusicVideo video, CancellationToken cancellationToken) =>
-        [.. (await RecycleFilesDetailedAsync(video, cancellationToken).ConfigureAwait(false)).Select(entry => entry.Recycled)];
+    public async Task<IReadOnlyList<string>> RecycleFilesAsync(MusicVideo video, CancellationToken cancellationToken, string? replacedBy = null) =>
+        [.. (await RecycleFilesDetailedAsync(video, cancellationToken, replacedBy).ConfigureAwait(false)).Select(entry => entry.Recycled)];
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<(string Original, string Recycled)>> RecycleFilesDetailedAsync(MusicVideo video, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<(string Original, string Recycled)>> RecycleFilesDetailedAsync(
+        MusicVideo video,
+        CancellationToken cancellationToken,
+        string? replacedBy = null)
     {
         ArgumentNullException.ThrowIfNull(video);
 
@@ -418,10 +437,10 @@ public sealed partial class MusicVideoService : IMusicVideoService
             .ConfigureAwait(false);
 
         // No path from a row is trusted: it is acted on only inside the folders Wondarr writes videos to.
-        var binRoot = await AllowedRootAsync(video.Path, audioPath, cancellationToken).ConfigureAwait(false)
+        var binRoot = await AllowedRootAsync(video, video.Path, audioPath, cancellationToken).ConfigureAwait(false)
             ?? throw new MusicVideoPathException();
 
-        var files = await FilesOfAsync(video.Path, audioPath, cancellationToken).ConfigureAwait(false);
+        var files = await FilesOfAsync(video.Path, audioPath, replacedBy, cancellationToken).ConfigureAwait(false);
 
         await GuardReferenceLibrariesAsync(files, cancellationToken).ConfigureAwait(false);
 
@@ -449,7 +468,7 @@ public sealed partial class MusicVideoService : IMusicVideoService
             .ConfigureAwait(false);
 
         // A path outside the folders Wondarr writes to is reported by the recycling itself.
-        var root = await AllowedRootAsync(video.Path, audioPath, cancellationToken).ConfigureAwait(false);
+        var root = await AllowedRootAsync(video, video.Path, audioPath, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -485,6 +504,18 @@ public sealed partial class MusicVideoService : IMusicVideoService
         if (songIds.Count == 0)
         {
             return;
+        }
+
+        var unfinished = await _database.MusicVideos
+            .AsNoTracking()
+            .Where(video => songIds.Contains(video.SongId) && video.Placing != null)
+            .Select(video => video.SongId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var songId in unfinished)
+        {
+            await SettleAsync(songId, cancellationToken).ConfigureAwait(false);
         }
 
         var videos = await _database.MusicVideos
@@ -575,10 +606,11 @@ public sealed partial class MusicVideoService : IMusicVideoService
 
     /// <summary>
     /// The folder the video's path is shown relative to in the bin, when the path may be acted on: strictly inside
-    /// the video root, or under <c>beside_track</c> strictly inside a library root, and never a song's audio file.
-    /// <see langword="null"/> when it may not.
+    /// the video root, or under <c>beside_track</c> strictly inside a library root, and never a song's audio file. A video
+    /// Wondarr downloaded may also lie under the root it was placed under, which the settings no longer name: that
+    /// folder still holds Wondarr's marker. <see langword="null"/> when it may not.
     /// </summary>
-    private async Task<string?> AllowedRootAsync(string path, string? audioPath, CancellationToken cancellationToken)
+    private async Task<string?> AllowedRootAsync(MusicVideo video, string path, string? audioPath, CancellationToken cancellationToken)
     {
         var options = _options.CurrentValue;
 
@@ -611,7 +643,15 @@ public sealed partial class MusicVideoService : IMusicVideoService
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
 
-                return libraries.FirstOrDefault(root => !string.IsNullOrWhiteSpace(root) && PathRules.IsStrictlyInside(root, path));
+                if (libraries.Find(root => !string.IsNullOrWhiteSpace(root) && PathRules.IsStrictlyInside(root, path)) is { } library)
+                {
+                    return library;
+                }
+            }
+
+            if (video.FoundBy != MusicVideoFoundBy.Existing)
+            {
+                return await MusicVideoDisk.RunAsync(() => MarkedFolderAbove(path), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
@@ -622,11 +662,26 @@ public sealed partial class MusicVideoService : IMusicVideoService
         return null;
     }
 
+    /// <summary>The nearest folder above the path that holds Wondarr's marker, or <see langword="null"/>.</summary>
+    private string? MarkedFolderAbove(string path)
+    {
+        for (var folder = Path.GetDirectoryName(Path.GetFullPath(path)); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+        {
+            if (_disk.FileExists(Path.Combine(folder, LibraryRoots.MarkerFileName)))
+            {
+                return folder;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// The video file and the sidecars that exist beside it, asked of the disk with a time limit. A song's own audio
-    /// file and its sidecars are never listed, even when an old row's video shares the audio's name.
+    /// file and its sidecars are never listed, even when an old row's video shares the audio's name, and neither are the
+    /// sidecars that another video of the same name in the folder may own.
     /// </summary>
-    private Task<List<string>> FilesOfAsync(string videoPath, string? audioPath, CancellationToken cancellationToken) =>
+    private Task<List<string>> FilesOfAsync(string videoPath, string? audioPath, string? replacedBy, CancellationToken cancellationToken) =>
         MusicVideoDisk.RunAsync(
             () =>
             {
@@ -649,6 +704,11 @@ public sealed partial class MusicVideoService : IMusicVideoService
                     return files;
                 }
 
+                if (HasNamesake(directory, videoPath, replacedBy))
+                {
+                    return files;
+                }
+
                 foreach (var suffix in SidecarSuffixes)
                 {
                     var sidecar = stem + suffix;
@@ -664,6 +724,43 @@ public sealed partial class MusicVideoService : IMusicVideoService
                 return files;
             },
             cancellationToken);
+
+    /// <summary>
+    /// Whether another video in the folder has this one's name with another extension. Compared without regard to case:
+    /// a sidecar left behind costs less than one taken from the user's own video.
+    /// </summary>
+    private static bool HasNamesake(string directory, string videoPath, string? replacedBy)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(videoPath);
+
+        try
+        {
+            return Directory.EnumerateFiles(directory).Any(other =>
+                MusicVideoFileScanner.VideoExtensions.Contains(Path.GetExtension(other))
+                && string.Equals(Path.GetFileNameWithoutExtension(other), name, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Path.GetFileName(other), Path.GetFileName(videoPath), StringComparison.OrdinalIgnoreCase)
+                && (replacedBy is null || !PathRules.AreEqual(other, replacedBy)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A folder that cannot be listed: the sidecars stay, and the video itself still goes.
+            return true;
+        }
+    }
+
+    /// <summary>Finishes what a stop left of the song's video, so a removal takes the file that is really there.</summary>
+    private async Task SettleAsync(long songId, CancellationToken cancellationToken)
+    {
+        if (_placements is not null)
+        {
+            await _placements.RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private async Task GuardReferenceLibrariesAsync(IEnumerable<string> files, CancellationToken cancellationToken)
     {

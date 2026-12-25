@@ -501,7 +501,7 @@ public sealed partial class YtDlpRunner : IYtDlpRunner, IDisposable
             "--print",
             "after_move:filepath",
             "-o",
-            $"{destinationDir}/%(id)s.%(ext)s",
+            OutputTemplate(destinationDir),
         };
 
         AddAccessArguments(arguments, options);
@@ -511,6 +511,10 @@ public sealed partial class YtDlpRunner : IYtDlpRunner, IDisposable
 
         return arguments;
     }
+
+    // The folder is part of the template, where a lone % starts a field: %% is a literal one.
+    private static string OutputTemplate(string destinationDir) =>
+        $"{destinationDir.Replace("%", "%%", StringComparison.Ordinal)}/%(id)s.%(ext)s";
 
     /// <summary>
     /// A music video download: the best video and audio up to the height cap, merged and remuxed into MKV (never
@@ -553,7 +557,7 @@ public sealed partial class YtDlpRunner : IYtDlpRunner, IDisposable
             "--print",
             "after_move:%(duration)s",
             "-o",
-            $"{destinationDir}/%(id)s.%(ext)s",
+            OutputTemplate(destinationDir),
         };
 
         AddAccessArguments(arguments, options);

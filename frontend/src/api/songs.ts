@@ -6,7 +6,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useApiClient } from './context';
 import { ApiError } from './errors';
 import { pagingValues, type Paging } from './paging';
@@ -38,6 +38,8 @@ export type SongEditorResultResource = components['schemas']['SongEditorResultRe
 /** The query keys the library, add and review screens invalidate. */
 export const SONGS_QUERY_KEY = ['songs'] as const;
 export const ARTISTS_QUERY_KEY = ['artists'] as const;
+export const SONG_DETAILS_QUERY_KEY = ['song-details'] as const;
+export const SONG_LYRICS_QUERY_KEY = ['song-lyrics'] as const;
 export const COMMANDS_QUERY_KEY = ['commands'] as const;
 export const IMPORT_LISTS_QUERY_KEY = ['import-lists'] as const;
 export const IMPORT_LIST_ITEMS_QUERY_KEY = ['import-list-items'] as const;
@@ -117,6 +119,7 @@ export function problemError(status: number, body: unknown, fallback: string): V
 /** Refreshes everything an add, a delete or a resolve changes. */
 export function invalidateLibrary(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: ARTISTS_QUERY_KEY });
   void queryClient.invalidateQueries({ queryKey: TAGS_QUERY_KEY });
   void queryClient.invalidateQueries({ queryKey: WANTED_QUERY_KEY });
   void queryClient.invalidateQueries({ queryKey: IMPORT_LISTS_QUERY_KEY });
@@ -403,7 +406,7 @@ export function useSongDetails(id: number | null): UseQueryResult<SongDetailsRes
   const client = useApiClient();
 
   return useQuery({
-    queryKey: [...SONGS_QUERY_KEY, 'details', id],
+    queryKey: [...SONG_DETAILS_QUERY_KEY, id],
     enabled: id !== null,
     queryFn: async (): Promise<SongDetailsResource> => {
       const { data, response } = await client.GET('/api/v1/song/{id}/details', {
@@ -427,7 +430,7 @@ export function useSongLyrics(id: number | null, enabled: boolean): UseQueryResu
   const client = useApiClient();
 
   return useQuery({
-    queryKey: [...SONGS_QUERY_KEY, 'lyrics', id],
+    queryKey: [...SONG_LYRICS_QUERY_KEY, id],
     enabled: enabled && id !== null,
     queryFn: async (): Promise<SongLyricsResource> => {
       const { data, response } = await client.GET('/api/v1/song/{id}/lyrics', {
@@ -441,6 +444,30 @@ export function useSongLyrics(id: number | null, enabled: boolean): UseQueryResu
       return data;
     },
   });
+}
+
+/**
+ * The details and lyrics reach out to other services, so they sit outside the library's keys. This reads
+ * them again once the song they describe has changed, however the change arrived.
+ */
+export function useRefreshSongLookups(song: SongResource | undefined): void {
+  const queryClient = useQueryClient();
+  const id = song === undefined ? null : Number(song.id);
+  const described =
+    song === undefined
+      ? null
+      : JSON.stringify([song.mbRecordingId, song.deezerId, song.libraryId, song.albumContext, song.file]);
+  const seen = useRef({ id, described });
+
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { id, described };
+
+    if (id !== null && before.id === id && before.described !== described) {
+      void queryClient.invalidateQueries({ queryKey: [...SONG_DETAILS_QUERY_KEY, id] });
+      void queryClient.invalidateQueries({ queryKey: [...SONG_LYRICS_QUERY_KEY, id] });
+    }
+  }, [id, described, queryClient]);
 }
 
 /** Moves one song to another album, overriding the album policy. */

@@ -68,6 +68,63 @@ public sealed class QueueActionsTests
     }
 
     [Fact]
+    public async Task No_import_can_take_a_finished_download_while_its_source_is_asked_to_stop()
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options =>
+        {
+            options.State = QueueItemState.Completed;
+            options.CreateDownload = true;
+        });
+
+        QueueItemState? during = null;
+        host.Source.OnCancel = async () => during = (await host.ItemAsync(seed.QueueItemId)).State;
+
+        await host.Actions.RemoveAsync(seed.QueueItemId, blocklist: true, retry: false, CancellationToken.None);
+
+        during.Should().Be(QueueItemState.Cancelled, "an import starts only on an item that is still Completed");
+    }
+
+    [Fact]
+    public async Task Leaves_an_item_alone_that_an_import_took_after_it_was_read()
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options =>
+        {
+            options.State = QueueItemState.Completed;
+            options.CreateDownload = true;
+        });
+
+        await host.ReadForActionsAsync(seed.QueueItemId);
+        await host.SetStateAsync(seed.QueueItemId, QueueItemState.Importing);
+
+        await FluentActions
+            .Awaiting(() => host.Actions.RemoveAsync(seed.QueueItemId, blocklist: true, retry: false, CancellationToken.None))
+            .Should().ThrowAsync<QueueItemBusyException>();
+
+        (await host.ItemAsync(seed.QueueItemId)).State.Should().Be(QueueItemState.Importing);
+        host.Source.Cancels.Should().BeEmpty();
+        (await host.BlocklistAsync()).Should().BeEmpty();
+        (await host.HistoryAsync()).Should().BeEmpty();
+        File.Exists(seed.DownloadPath).Should().BeTrue("the import is working on it");
+    }
+
+    [Fact]
+    public async Task Removes_an_item_that_moved_on_to_another_active_state_after_it_was_read()
+    {
+        await using var host = await QueueTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options => options.State = QueueItemState.RemotelyQueued);
+
+        await host.ReadForActionsAsync(seed.QueueItemId);
+        await host.SetStateAsync(seed.QueueItemId, QueueItemState.Downloading);
+
+        (await host.Actions.RemoveAsync(seed.QueueItemId, blocklist: false, retry: false, CancellationToken.None)).Should().BeTrue();
+
+        (await host.ItemAsync(seed.QueueItemId)).State.Should().Be(QueueItemState.Cancelled);
+        (await host.HistoryAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Removes_the_folder_of_a_finished_download_with_what_was_left_in_it()
     {
         await using var host = await QueueTestHost.CreateAsync();

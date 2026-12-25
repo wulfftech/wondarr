@@ -61,11 +61,11 @@ public static class MusicVideoTitleMatcher
     /// <summary>
     /// Words that say a video is another version of the song than the studio one, beyond the version flags the
     /// parser reads: live, a remix, a cover, a reaction, vocals only, a reprise, a sign language version, a key change, a
-    /// dance cover or lesson and the like. A bare "mix" is left to the parser,
+    /// dance cover or lesson and the like, and footage about the video ("behind the scenes", a teaser). A bare "mix" is left to the parser,
     /// which reads a named mix ("Rah Mix") as a remix and "Radio Mix" or "Original Mix" as neutral.
     /// </summary>
     private static readonly Regex OtherVersionWords = new(
-        @"\b(?:live|remix|cover(?:ed)?|reaction|reacts?|instrumental|karaoke|acoustic|acapella|a\s+cappella|vocals?\s+only|isolated\s+vocals?|demo|slowed|reverb|sped\s+up|nightcore|8d|bass\s+boosted|chipmunk|pitch(?:ed|\s+shifted)|\d+\s?hz|\d+\s+hours?|loop|festival|festivel|fest|concert|live\s+(?:at|from)|in\s+concert|unplugged|sessions?|bbc|mtv|reprise|mash[\s-]?up|mega\s?mix|(?:american\s+)?sign\s+language|asl|lower\s+key|higher\s+key|key\s+change|transposed|(?:fe)?male\s+(?:version|voice)|(?:deep|deeper|low|high|higher)\s+voice|(?:lower|higher)\s+pitch|pitch\s+(?:down|up)|choreography|dance\s+cover|dance\s+tutorial|tutorial|lessons?|so\s+you\s+think\s+you\s+can\s+dance|perform(?:ed|s)?\s+by|choirs?|chorale|recital|(?:high|middle|elementary|primary)\s+school)\b",
+        @"\b(?:live|remix|cover(?:ed)?|reaction|reacts?|instrumental|karaoke|acoustic|acapella|a\s+cappella|vocals?\s+only|isolated\s+vocals?|demo|slowed|reverb|sped\s+up|nightcore|8d|bass\s+boosted|chipmunk|pitch(?:ed|\s+shifted)|\d+\s?hz|\d+\s+hours?|loop|festival|festivel|fest|concert|live\s+(?:at|from)|in\s+concert|unplugged|sessions?|bbc|mtv|reprise|mash[\s-]?up|mega\s?mix|(?:american\s+)?sign\s+language|asl|lower\s+key|higher\s+key|key\s+change|transposed|(?:fe)?male\s+(?:version|voice)|(?:deep|deeper|low|high|higher)\s+voice|(?:lower|higher)\s+pitch|pitch\s+(?:down|up)|choreography|dance\s+cover|dance\s+tutorial|tutorial|lessons?|so\s+you\s+think\s+you\s+can\s+dance|perform(?:ed|s)?\s+by|choirs?|chorale|recital|(?:high|middle|elementary|primary)\s+school|behind[\s-]+the[\s-]+scenes|making[\s-]+of|bloopers?|outtakes?|teaser|trailer|interview)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         TimeSpan.FromSeconds(1));
 

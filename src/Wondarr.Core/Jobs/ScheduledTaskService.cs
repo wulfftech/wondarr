@@ -95,9 +95,7 @@ public sealed partial class ScheduledTaskService : IHostedService, IDisposable
                 .ForJob(detail)
                 .WithIdentity(TriggerKeyFor(definition.CommandName))
                 .StartAt(new DateTimeOffset(nextRunAt, TimeSpan.Zero))
-                .WithSimpleSchedule(schedule => schedule
-                    .WithInterval(definition.Interval)
-                    .RepeatForever())
+                .WithSimpleSchedule(schedule => Repeat(schedule, definition.Interval))
                 .Build();
 
             await scheduler.ScheduleJob(detail, trigger, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -218,6 +216,16 @@ public sealed partial class ScheduledTaskService : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Every <paramref name="interval"/>, for ever. A fire time the scheduler could not keep is made up with
+    /// one run at once; Quartz's default for a repeating trigger skips to the next interval instead.
+    /// </summary>
+    private static void Repeat(SimpleScheduleBuilder schedule, TimeSpan interval) =>
+        schedule
+            .WithInterval(interval)
+            .RepeatForever()
+            .WithMisfireInstruction(SimpleTriggerMisfireInstruction.NowWithRemainingCount);
+
+    /// <summary>
     /// Writes the row for one definition and returns when that task is next due.
     /// <paramref name="now"/> is the moment the host started.
     /// </summary>
@@ -295,9 +303,7 @@ public sealed partial class ScheduledTaskService : IHostedService, IDisposable
             .ForJob(definition.CommandName)
             .WithIdentity(TriggerKeyFor(definition.CommandName))
             .StartAt(new DateTimeOffset(nextRunAt, TimeSpan.Zero))
-            .WithSimpleSchedule(schedule => schedule
-                .WithInterval(definition.Interval)
-                .RepeatForever())
+            .WithSimpleSchedule(schedule => Repeat(schedule, definition.Interval))
             .Build();
 
         await scheduler

@@ -154,7 +154,7 @@ Wondarr never updates itself: it runs in a container, so you pull the new image.
 
 A release candidate (`0.1.0-rc.1`) hears about newer candidates and the final release; a stable install only hears about stable releases. A development build (the `develop` or `sha-` images) is never told it is out of date, because its version cannot be compared with a release; the Updates page still shows the latest release.
 
-Only the public releases list is asked for; nothing about your library, your settings or this install is sent. To turn it off, clear **Check for new versions on GitHub** under **Settings → General → Updates**, or set `update.check_enabled: false` in `config.yml` (environment: `APP__UPDATE__CHECK_ENABLED`; a value set there is read-only in the UI). With the check off Wondarr makes no request to GitHub at all.
+Only the public releases list is asked for; nothing about your library, your settings or this install is sent. To turn it off, clear **Check for new versions on GitHub** under **Settings → General → Updates**, or set `update.check_enabled: false` in `config.yml` (environment: `APP__UPDATE__CHECK_ENABLED`; a value set there is read-only in the UI). With the check off Wondarr does not ask GitHub about its own releases. It still fetches newer versions of yt-dlp from GitHub while YouTube or music videos are on; `youtube.ytdlp.auto_update: false` (environment: `APP__YOUTUBE__YTDLP__AUTO_UPDATE`) turns that off.
 
 ### Applying an update
 
@@ -165,6 +165,6 @@ docker compose pull
 docker compose up -d
 ```
 
-If the image is pinned to a tag such as `:0.1`, change the tag to move to a new minor version; `:latest` follows every release. With `docker run`, pull the image, stop and remove the container, then create it again with the same command. On Unraid, open the **Docker** tab, choose **Check for updates**, then apply the update on the Wondarr container. On TrueNAS, update the app from **Apps → Installed** once the catalogue has the release; TrueNAS's bot adds each one after it is published.
+If the image is pinned to a tag such as `:0.1`, change the tag to move to a new minor version; `:latest` follows the highest stable release. With `docker run`, pull the image, stop and remove the container, then create it again with the same command. On Unraid, open the **Docker** tab, choose **Check for updates**, then apply the update on the Wondarr container. On TrueNAS, update the app from **Apps → Installed** once the catalogue has the release; TrueNAS's bot adds each one after it is published.
 
-The database migrates itself when the new version starts. Wondarr does not take a backup first, so make one before a major upgrade: the **Backup** page in the web UI (in the left-hand navigation) has a **Back up now** button. Scheduled backups also run weekly into `/config/backups`.
+The database migrates itself when the new version starts. When there are database changes to apply, Wondarr makes a backup first, in `/config/backups/scheduled`, and does not start if that backup fails; see [A backup before every upgrade](/wondarr/operations/tasks-backups-logs/#a-backup-before-every-upgrade).

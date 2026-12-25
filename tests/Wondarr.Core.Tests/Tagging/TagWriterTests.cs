@@ -268,6 +268,95 @@ public sealed class TagWriterTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task Keeps_the_files_own_plain_lyrics_and_cover_when_told_to_and_given_none(string fixture)
+    {
+        using var media = new TestMedia();
+        var path = media.Copy(fixture);
+        (await Writer.WriteAsync(path, GetLucky, CancellationToken.None)).Success.Should().BeTrue();
+
+        var result = await Writer.WriteAsync(
+            path,
+            GetLucky with { Album = "Another Album", Lyrics = null, FrontCover = null, KeepEmbeddedFrom = path },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        result.Written["Lyrics"].Should().Be(Lyrics);
+        var read = new Track(path);
+        read.Album.Should().Be("Another Album");
+        read.Lyrics.Should().ContainSingle().Which.UnsynchronizedLyrics.Should().Be(Lyrics);
+        read.EmbeddedPictures.Should().ContainSingle().Which.PictureData.Should().Equal(TestMedia.CoverJpeg);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task Keeps_the_synced_lyrics_of_another_file_of_any_format(string fixture)
+    {
+        // What a conversion does: the new file has nothing embedded, the original has. LRC text in the
+        // lyrics field is what LRCGET and other tools embed; ATL reads it as timed phrases, not as text.
+        using var media = new TestMedia();
+        var original = media.Copy("tone.flac", "original.flac");
+        var path = media.Copy(fixture);
+        var track = new Track(original);
+        var synced = new LyricsInfo();
+        synced.Parse("[00:01.00]Like the legend\n[00:02.50]of the phoenix\n");
+        track.Lyrics.Clear();
+        track.Lyrics.Add(synced);
+        track.Save().Should().BeTrue();
+
+        var result = await Writer.WriteAsync(
+            path,
+            GetLucky with { Lyrics = null, KeepEmbeddedFrom = original },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        var phrases = new Track(path).Lyrics.Should().ContainSingle().Subject.SynchronizedLyrics;
+        phrases.Select(phrase => (phrase.TimestampStart, phrase.Text.Trim()))
+            .Should().Equal((1000, "Like the legend"), (2500, "of the phoenix"));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task A_file_with_both_plain_and_synced_lyrics_can_be_refiled(string fixture)
+    {
+        using var media = new TestMedia();
+        var original = media.Copy("tone-320.mp3", "original.mp3");
+        var path = media.Copy(fixture);
+        var track = new Track(original);
+        var synced = new LyricsInfo();
+        synced.Parse("[00:01.00]Like the legend\n[00:02.50]of the phoenix\n");
+        track.Lyrics.Clear();
+        track.Lyrics.Add(new LyricsInfo { UnsynchronizedLyrics = Lyrics });
+        track.Lyrics.Add(synced);
+        track.Save().Should().BeTrue();
+
+        var result = await Writer.WriteAsync(
+            path,
+            GetLucky with { Lyrics = null, KeepEmbeddedFrom = original },
+            CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        result.Written["Lyrics"].Should().Contain("Like the legend");
+    }
+
+    [Theory]
+    [MemberData(nameof(TestMedia.Formats), MemberType = typeof(TestMedia))]
+    public async Task New_lyrics_and_a_new_cover_win_over_the_ones_the_file_holds(string fixture)
+    {
+        using var media = new TestMedia();
+        var path = media.Copy(fixture);
+        var old = GetLucky with { Lyrics = "Old words", FrontCover = [.. TestMedia.CoverJpeg, 0, 0, 0] };
+        (await Writer.WriteAsync(path, old, CancellationToken.None)).Success.Should().BeTrue();
+
+        var result = await Writer.WriteAsync(path, GetLucky with { KeepEmbeddedFrom = path }, CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        var read = new Track(path);
+        read.Lyrics.Should().ContainSingle().Which.UnsynchronizedLyrics.Should().Be(Lyrics);
+        read.EmbeddedPictures.Should().ContainSingle().Which.PictureData.Should().Equal(TestMedia.CoverJpeg);
+    }
+
+    [Theory]
     [InlineData("tone.flac")]
     [InlineData("tone-160.opus")]
     public async Task Keeps_the_vendor_string_that_names_the_encoder(string fixture)

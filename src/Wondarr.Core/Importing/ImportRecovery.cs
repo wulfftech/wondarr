@@ -13,6 +13,19 @@ using Wondarr.Core.Sources;
 
 namespace Wondarr.Core.Importing;
 
+/// <summary>What became of a file a stopped import had placed.</summary>
+internal enum LandedFileOutcome
+{
+    /// <summary>The item is imported and the song's row names the file.</summary>
+    Recorded,
+
+    /// <summary>The file does not decode; nothing was saved.</summary>
+    NotAudio,
+
+    /// <summary>A media tool ran out of time, so nothing is known about the file; nothing was saved.</summary>
+    NotMeasured,
+}
+
 /// <summary>
 /// The restart check for an item a previous run left in <see cref="QueueItemState.Importing"/>: did
 /// its file already land in the library? An import that was stopped between the move and the record
@@ -21,7 +34,9 @@ namespace Wondarr.Core.Importing;
 /// question 18).
 /// </summary>
 /// <remarks>
-/// Deliberately conservative. The destination is rebuilt from the library's naming template, and the
+/// The import saves the path it is about to place the file at (<see cref="QueueItem.ImportTarget"/>), and
+/// that path is the answer when there is one. The rest is for an item without it, which an import of an
+/// earlier version left. That part is deliberately conservative. The destination is rebuilt from the library's naming template, and the
 /// naming tokens that depend on what the file measured (bitrate, bit depth) cannot be known after the
 /// download has gone, so a template that uses them is simply not found and the item is reset as it
 /// always was. The same goes for a destination that is not exactly one new file: when unsure, reset
@@ -48,6 +63,17 @@ internal static partial class ImportRecovery
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        // The import wrote down where it was going, and only then moved the file. The name was free at
+        // that moment, so a file there now is the one it placed. The download says nothing: a converted
+        // import places its own file and leaves the original.
+        if (!string.IsNullOrWhiteSpace(item.ImportTarget))
+        {
+            return File.Exists(item.ImportTarget)
+                && !await IsOwnedByAnotherSongAsync(database, item.SongId, item.ImportTarget, cancellationToken).ConfigureAwait(false)
+                    ? item.ImportTarget
+                    : null;
+        }
+
         // The download is still there: nothing was moved, and the item is simply tried again.
         if (string.IsNullOrWhiteSpace(item.DownloadPath) || File.Exists(item.DownloadPath))
         {
@@ -202,7 +228,7 @@ internal static partial class ImportRecovery
 
     /// <summary>
     /// Records a file a stopped import placed: the song's file row points at it, the item is imported,
-    /// and the history says what happened. Nothing is saved when the file does not probe as audio. Like the
+    /// the history says what happened and what is left of the download is deleted. Nothing is saved when the file does not probe as audio. Like the
     /// import's record step it holds the song's lock and re-reads the song's file under the database's write
     /// lock, because a reference scan may have released or linked it since the queue was read, and it saves
     /// before it returns, so one item's failure cannot take the others with it.
@@ -213,36 +239,74 @@ internal static partial class ImportRecovery
     /// <param name="item">The item that was importing.</param>
     /// <param name="landedPath">The file <see cref="FindLandedFileAsync"/> found.</param>
     /// <param name="now">The recovery's time.</param>
+    /// <param name="logger">Says what was aligned and what was deleted.</param>
+    /// <param name="cleanLeftovers">Whether the download's folder goes with what is left in it (<c>import.clean_leftover_folders</c>).</param>
     /// <param name="cancellationToken">Cancels the probe and the reads.</param>
     /// <param name="videoOptions">
     /// The <c>music_videos</c> settings. Under <c>beside_track</c> a video that sat beside the file the stopped import
     /// replaced, in the same folder, is moved beside the landed file; a crash during a rename across folders leaves
     /// the video where it was.
     /// </param>
-    /// <returns><see langword="true"/> when the item was marked imported and saved.</returns>
-    internal static async Task<bool> RecordLandedFileAsync(
+    /// <returns>Whether the item was marked imported and saved, and if not, why.</returns>
+    internal static async Task<LandedFileOutcome> RecordLandedFileAsync(
         WondarrDbContext database,
         IMediaProbe probe,
         ISongFileLock songFileLock,
         QueueItem item,
         string landedPath,
         DateTime now,
+        ILogger logger,
+        bool cleanLeftovers,
         CancellationToken cancellationToken,
         MusicVideoOptions? videoOptions = null)
     {
         var probed = await probe.ProbeAsync(landedPath, cancellationToken).ConfigureAwait(false);
 
+        if (probed.TimedOut)
+        {
+            return LandedFileOutcome.NotMeasured;
+        }
+
         if (!probed.Decodable || probed.Info is not { } media)
         {
-            return false;
+            return LandedFileOutcome.NotAudio;
+        }
+
+        // Ranked as what was downloaded (ADR-0008): a YouTube grab as the Opus stream it was, and a
+        // converted file as the original, which is still in the download folder when the import stopped.
+        var qualityId = SeedData.Opus160QualityId;
+
+        if (item.SourceType != SourceTypes.YouTube)
+        {
+            var original = File.Exists(item.DownloadPath)
+                ? await probe.ProbeAsync(item.DownloadPath, cancellationToken).ConfigureAwait(false)
+                : null;
+
+            // Its converted copy would be ranked instead, and the original is deleted below.
+            if (original is { TimedOut: true })
+            {
+                return LandedFileOutcome.NotMeasured;
+            }
+
+            qualityId = MeasuredQuality.FromMediaInfo(original is { Decodable: true, Info: { } downloaded } ? downloaded : media);
         }
 
         await using var held = await songFileLock.AcquireAsync(item.SongId, cancellationToken).ConfigureAwait(false);
 
         var song = await database.Songs
             .Include(candidate => candidate.File)
+            .Include(candidate => candidate.AlbumContext)
             .FirstAsync(candidate => candidate.Id == item.SongId, cancellationToken)
             .ConfigureAwait(false);
+
+        // The import made this correction in memory before it named the file, and it was lost with the
+        // process: without it the song's album would name another folder than the one its file is in.
+        if (song.AlbumContext is { } album)
+        {
+            await LibraryOrganizer
+                .AlignWithFolderAsync(database, logger, song.Id, song.LibraryId, album, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         // The database's write lock is held from the read of the song's file to the commit, as in the import.
         await using var record = await database.Database
@@ -264,11 +328,7 @@ internal static partial class ImportRecovery
         file.Channels = media.Channels;
         file.DurationMs = media.DurationMs;
 
-        // Measured from the file that is there, as the import does. A YouTube grab is ranked as the
-        // Opus stream it was whatever the library's rule turned it into (ADR-0008).
-        file.QualityId = item.SourceType == SourceTypes.YouTube
-            ? SeedData.Opus160QualityId
-            : MeasuredQuality.FromMediaInfo(media);
+        file.QualityId = qualityId;
         file.AcoustId = null;
         file.FingerprintVerified = false;
         file.SourceType = item.SourceType;
@@ -327,7 +387,9 @@ internal static partial class ImportRecovery
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await record.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        return true;
+        ImportService.DeleteDownload(logger, cleanLeftovers, item, item.DownloadPath);
+
+        return LandedFileOutcome.Recorded;
     }
 
     [LoggerMessage(

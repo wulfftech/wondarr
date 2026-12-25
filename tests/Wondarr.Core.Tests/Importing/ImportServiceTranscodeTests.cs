@@ -280,6 +280,47 @@ public class ImportServiceTranscodeTests
     }
 
     [Fact]
+    public async Task A_youtube_conversion_replaces_what_a_stopped_one_left()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options =>
+        {
+            options.SourceType = SourceTypes.YouTube;
+            options.DownloadName = "dQw4w9WgXcQ.opus";
+            options.RemotePath = "dQw4w9WgXcQ";
+        });
+        await File.WriteAllBytesAsync(Path.Combine(seed.DownloadDirectory, "dQw4w9WgXcQ.m4a"), new byte[8]);
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.Imported);
+    }
+
+    [Fact]
+    public async Task A_converted_file_is_verified_with_the_name_of_the_download()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        await host.SetLibraryOutputPolicyAsync("""{"version":2,"lossless":{"codec":"mp3","bitrateKbps":320}}""");
+        var seed = await host.SeedAsync();
+
+        await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        host.Verifier.Requests.Should().ContainSingle().Which.OriginalPath.Should().Be(seed.DownloadPath);
+    }
+
+    [Fact]
+    public async Task A_rejected_conversion_leaves_no_empty_folder()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        host.ImportOptions.CleanLeftoverFolders = false;
+        await host.SetLibraryOutputPolicyAsync("""{"version":2,"lossless":{"codec":"mp3","bitrateKbps":320}}""");
+        var seed = await host.SeedAsync();
+        host.Verifier.Result = new VerificationResult(VerificationOutcome.Failed, "Another recording", null, null, null, null, null, null, false);
+
+        (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.Rejected);
+
+        Directory.Exists(seed.DownloadDirectory).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_compaction_deferral_after_the_conversion_keeps_the_original_as_the_download()
     {
         await using var host = await ImportTestHost.CreateAsync();

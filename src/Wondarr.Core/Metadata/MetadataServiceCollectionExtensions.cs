@@ -220,7 +220,8 @@ public static class ServiceCollectionExtensions
         // No retry pipeline: the client retries a throttle itself, because it has to read the error
         // code out of the body to tell a rate limit from a failure.
         acoustId.AddHttpMessageHandler(serviceProvider => new RequestSpacingHandler(
-            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(AcoustIdGateKey)));
+            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(AcoustIdGateKey),
+            AcoustIdGateKey));
 
         // The client retries a throttle itself, so this is already one attempt.
         acoustId.AddHttpMessageHandler(serviceProvider => new AttemptTimeoutHandler(
@@ -259,7 +260,8 @@ public static class ServiceCollectionExtensions
         });
 
         coverArtArchive.AddHttpMessageHandler(serviceProvider => new RequestSpacingHandler(
-            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(CoverArtArchiveGateKey)));
+            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(CoverArtArchiveGateKey),
+            CoverArtArchiveGateKey));
 
         coverArtArchive.AddHttpMessageHandler(serviceProvider => AttemptLimit(serviceProvider, "coverartarchive"));
 
@@ -331,7 +333,8 @@ public static class ServiceCollectionExtensions
         });
 
         itunes.AddHttpMessageHandler(serviceProvider => new RequestSpacingHandler(
-            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(ITunesGateKey)));
+            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(ITunesGateKey),
+            ITunesGateKey));
 
         itunes.AddHttpMessageHandler(serviceProvider => AttemptLimit(serviceProvider, "itunes"));
 
@@ -378,7 +381,8 @@ public static class ServiceCollectionExtensions
 
         // Inside the retry pipeline, so every attempt waits for its own slot.
         lastFm.AddHttpMessageHandler(serviceProvider => new RequestSpacingHandler(
-            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(LastFmGateKey)));
+            serviceProvider.GetRequiredKeyedService<RequestSpacingGate>(LastFmGateKey),
+            LastFmGateKey));
 
         // One record of a Last.fm rate limit for the whole process: the song page and the import lists share it.
         services.AddSingleton<ILastFmBackOff, LastFmBackOff>();

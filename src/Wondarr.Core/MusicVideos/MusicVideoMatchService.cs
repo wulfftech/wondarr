@@ -157,6 +157,7 @@ public interface IMusicVideoMatchService
     /// <param name="songId">The song.</param>
     /// <param name="replace">Whether a video the song already has may be replaced.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
+    /// <exception cref="MusicVideoTimeoutException">The disk did not answer in time; nothing was changed.</exception>
     Task<MusicVideoMatchResult> ResolveAsync(long id, long songId, bool replace, CancellationToken cancellationToken);
 
     /// <summary>Marks a file as not a video of the library, or undoes that.</summary>
@@ -186,28 +187,37 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
     private readonly WondarrDbContext _database;
     private readonly IOptionsMonitor<MusicVideoOptions> _options;
     private readonly IMusicVideoService _videos;
+    private readonly IDiskOperations _disk;
     private readonly ILogger<MusicVideoMatchService> _logger;
+    private readonly MusicVideoPlacementRecovery? _placements;
 
     /// <summary>Initialises a new instance of the <see cref="MusicVideoMatchService"/> class.</summary>
     /// <param name="database">The database.</param>
     /// <param name="options">The <c>music_videos</c> settings, for the root.</param>
     /// <param name="videos">Recycles the video a replacement takes the place of.</param>
+    /// <param name="disk">Tells whether the chosen file is there, and whether two paths are one file.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="placements">Finishes a video of the song that a stop left unfinished; none leaves it.</param>
     public MusicVideoMatchService(
         WondarrDbContext database,
         IOptionsMonitor<MusicVideoOptions> options,
         IMusicVideoService videos,
-        ILogger<MusicVideoMatchService> logger)
+        IDiskOperations disk,
+        ILogger<MusicVideoMatchService> logger,
+        MusicVideoPlacementRecovery? placements = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(videos);
+        ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(logger);
 
         _database = database;
         _options = options;
         _videos = videos;
+        _disk = disk;
         _logger = logger;
+        _placements = placements;
     }
 
     /// <inheritdoc />
@@ -306,6 +316,12 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
     /// <inheritdoc />
     public async Task<MusicVideoMatchResult> ResolveAsync(long id, long songId, bool replace, CancellationToken cancellationToken)
     {
+        // Before anything is read: it can give the song its video and drop a file's row.
+        if (_placements is not null)
+        {
+            await _placements.RecoverAsync(songId, cancellationToken).ConfigureAwait(false);
+        }
+
         var file = await _database.MusicVideoFiles.FirstOrDefaultAsync(row => row.Id == id, cancellationToken).ConfigureAwait(false);
 
         if (file is null)
@@ -329,9 +345,23 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
         }
 
         var row = await _database.MusicVideos.FirstOrDefaultAsync(video => video.SongId == songId, cancellationToken).ConfigureAwait(false);
+        var rowPath = row is { Status: MusicVideoStatus.Present } ? row.Path : null;
+
+        // The scan's answer may be a day old: a song is never linked to a file that has gone since, and its good video
+        // never recycled for one. On a share that ignores case, two spellings can be the one file.
+        var (exists, sameFile) = await MusicVideoDisk
+            .RunAsync(
+                () => (_disk.FileExists(file.Path), rowPath is not null && (PathsEqual(rowPath, file.Path) || _disk.AreSameFile(rowPath, file.Path))),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!exists)
+        {
+            return new MusicVideoMatchResult(MusicVideoMatchOutcome.FileMissing, "The file is not in the folder any more.");
+        }
 
         // The file already is this song's video: nothing to do.
-        if (row is { Status: MusicVideoStatus.Present } && PathsEqual(row.Path, file.Path))
+        if (sameFile)
         {
             if (file.State != MusicVideoFileState.Adopted || file.SongId != songId)
             {
@@ -523,7 +553,7 @@ public sealed partial class MusicVideoMatchService : IMusicVideoMatchService
             if (stored.Count == 0
                 || stored[0].Score < MusicVideoFileRules.AdoptScore
                 || (stored.Count > 1 && stored[0].Score - stored[1].Score <= MusicVideoFileRules.AdoptMargin + 1e-9)
-                || stored[0].Reason == MusicVideoFileRules.LyricVideo)
+                || MusicVideoFileRules.IsVeto(stored[0].Reason))
             {
                 skipped++;
 

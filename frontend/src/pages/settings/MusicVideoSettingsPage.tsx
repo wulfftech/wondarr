@@ -130,6 +130,8 @@ function MusicVideoForm({ settings }: { settings: MusicVideoSettingsResource }) 
     .map(([, message]) => message);
 
   const noFolder = rootPath.trim() === '';
+  // Confirming writes the marker into the saved folder, so it waits while another one is on screen.
+  const unsavedFolder = rootPath.trim() !== (settings.rootPath ?? '');
   const defaultRoot = settings.defaultRootPath;
   const isDefault = defaultRoot !== null && defaultRoot !== undefined && rootPath === defaultRoot;
   // "On" needs a folder; the server says the same, this just says it before the save.
@@ -152,7 +154,7 @@ function MusicVideoForm({ settings }: { settings: MusicVideoSettingsResource }) 
       body.enabled = enabled;
     }
 
-    if (!isLocked('rootPath') && rootPath.trim() !== (settings.rootPath ?? '')) {
+    if (!isLocked('rootPath') && unsavedFolder) {
       // An empty folder is the API's spelling of "back to the default".
       body.rootPath = rootPath === defaultRoot ? '' : rootPath.trim();
     }
@@ -194,7 +196,11 @@ function MusicVideoForm({ settings }: { settings: MusicVideoSettingsResource }) 
     }
 
     save.mutate(body, {
-      onSuccess: () => notifications.show({ message: 'Saved', color: 'green' }),
+      onSuccess: (result) => {
+        // The server may store the folder spelled differently (the default, without a trailing slash).
+        setRootPath(result.rootPath ?? '');
+        notifications.show({ message: 'Saved', color: 'green' });
+      },
       onError: (error) => {
         if (error instanceof ValidationError && CONFIRM_FIRST.test(error.fields.rootPath ?? '')) {
           // The folder is saved, the switch is not: it reads as off until the folder is confirmed.
@@ -292,6 +298,7 @@ function MusicVideoForm({ settings }: { settings: MusicVideoSettingsResource }) 
                 size="xs"
                 color="yellow"
                 loading={confirm.isPending}
+                disabled={unsavedFolder}
                 onClick={() =>
                   confirm.mutate(undefined, {
                     onSuccess: () => {

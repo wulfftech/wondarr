@@ -6,7 +6,7 @@ Wondarr is a self-hosted \*arr for **single songs**, under the owner's direction
 
 | Tool | Version | Why |
 |---|---|---|
-| .NET SDK | 10.0.4xx — pinned by [`global.json`](global.json) to `10.0.401` with `latestPatch` | backend and tests |
+| .NET SDK | 10.0.4xx - pinned by [`global.json`](global.json) to `10.0.401` with `latestPatch` | backend and tests |
 | Node.js | ≥ 22.12, with npm | frontend lint, typecheck, tests, build |
 | Docker | current, with the Compose plugin | building and running the image |
 | Python | 3.x | only for the helper scripts under `scripts/` |
@@ -38,7 +38,7 @@ The tree, folder by folder, is in [`docs/build/REPO_LAYOUT.md`](docs/build/REPO_
 
 ## Coding rules
 
-The binding rules are in [`docs/build/CODING_STANDARDS.md`](docs/build/CODING_STANDARDS.md) — read them before your first change. In brief:
+The binding rules are in [`docs/build/CODING_STANDARDS.md`](docs/build/CODING_STANDARDS.md) - read them before your first change. In brief:
 
 - One task → one branch → one reviewable diff; never mix a refactor with a feature.
 - Green before done: `dotnet build -warnaserror` and `dotnet test`; `npm run lint && npm run typecheck && npm test` for the frontend.
@@ -56,7 +56,7 @@ The binding rules are in [`docs/build/CODING_STANDARDS.md`](docs/build/CODING_ST
 Any file adapted from another project needs a header comment naming the source repository, the upstream path and the licence, plus a row in [`NOTICE.md`](NOTICE.md). `scripts/check-notice.py` runs in CI and fails when a `Ported from` header has no entry.
 
 - Port from Lidarr, Prowlarr and Sonarr (GPL-3.0) and from SoulSync and spotDL (MIT).
-- **Never copy AGPL code** — Sockseek and slskd are re-implemented from documented behaviour only, and slskd is used as a separate bundled process over HTTP (ADR-0004).
+- Never copy AGPL code - Sockseek and slskd are re-implemented from documented behaviour only, and slskd is used as a separate bundled process over HTTP (ADR-0004).
 
 ## How decisions work
 

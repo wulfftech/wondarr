@@ -1209,6 +1209,34 @@ public class ReferenceIdentifierTests : IDisposable
     }
 
     [Fact]
+    public async Task An_all_zero_recording_id_is_no_id_and_the_file_is_still_identified()
+    {
+        // A row scanned before the tag reader refused the all-zero id: MusicBrainz answers it with an
+        // error, so the file stayed Pending for ever.
+        const string Zero = "00000000-0000-0000-0000-000000000000";
+        await using var context = await ContextAsync();
+        var library = await ReferenceLibraryAsync(context);
+        var file = AddFile(context, library.Id, "a/1.flac", 248_000,
+            Tags(title: "Get Lucky", artist: "Daft Punk", mbid: Zero));
+        await context.SaveChangesAsync();
+
+        _resolver.GetIdentityAsync(Zero, null, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<SongIdentity?>(new HttpRequestException("400 Bad Request")));
+        _resolver.ResolveAsync("Daft Punk - Get Lucky", Arg.Any<CancellationToken>())
+            .Returns(new ResolveResult
+            {
+                Status = ResolveStatus.Resolved,
+                Identity = Identity("m-a", "Get Lucky", durationMs: 248_000),
+            });
+
+        var result = await RunAsync(context, library.Id);
+
+        result.Identified.Should().Be(1);
+        result.Deferred.Should().Be(0);
+        (await RowAsync(context, file.Id)).State.Should().Be(ReferenceFileState.Identified);
+    }
+
+    [Fact]
     public async Task A_search_hit_whose_length_nobody_knows_is_only_a_candidate()
     {
         await using var context = await ContextAsync();

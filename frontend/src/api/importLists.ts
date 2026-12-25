@@ -26,7 +26,7 @@ export type ImportListSyncAcceptedResource = components['schemas']['ImportListSy
 
 /** The query keys the import list screens read and invalidate. */
 export const IMPORT_LISTS_QUERY_KEY = ['import-lists'] as const;
-export const IMPORT_LIST_SCHEMA_QUERY_KEY = ['import-lists', 'schema'] as const;
+export const IMPORT_LIST_SCHEMA_QUERY_KEY = ['import-list-schema'] as const;
 
 /** What a list's `policy` says happens to a song the source no longer holds. */
 export const IMPORT_LIST_POLICIES: readonly { value: string; label: string }[] = [

@@ -57,6 +57,13 @@ public static class MusicVideoFileRules
     /// <summary>The reason a file named as a lyric video or a visualiser gives.</summary>
     public const string LyricVideo = "lyric video or visualiser";
 
+    /// <summary>The reason a file named as another version of the song (live, a cover, a reaction) or footage about it gives.</summary>
+    public const string OtherVersion = "another version of the song";
+
+    /// <summary>Whether a candidate's reason says the file is not the song's music video, so it is never linked unasked.</summary>
+    /// <param name="reason">The stored reason.</param>
+    public static bool IsVeto(string reason) => reason is LyricVideo or OtherVersion;
+
     /// <summary>The reason a song whose video is being downloaded gives.</summary>
     public const string SongDownloading = "a download for the song is in progress";
 
@@ -139,6 +146,7 @@ public static class MusicVideoFileRules
         row.SizeBytes = file.Size > 0 ? file.Size : null;
         row.DurationMs = file.DurationMs;
         row.FailureReason = null;
+        row.Placing = null;
 
         file.State = MusicVideoFileState.Adopted;
         file.SongId = songId;
@@ -226,8 +234,8 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var candidates = Candidates(file, index, options);
-            var outcome = Decide(file, candidates, blocked);
+            var judged = Candidates(file, index, options);
+            var outcome = Decide(file, judged, blocked);
 
             file.Candidates = MusicVideoFileRules.Write(outcome.Candidates);
             file.SongId = null;
@@ -331,7 +339,7 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
     }
 
     /// <summary>The songs a file might be, best first: the union of what each name source says.</summary>
-    private static List<MusicVideoFileCandidate> Candidates(MusicVideoFile file, SongIndex index, MusicVideoOptions options)
+    private static Judged Candidates(MusicVideoFile file, SongIndex index, MusicVideoOptions options)
     {
         var sources = new List<(string Reason, string? Artist, string? Title)>
         {
@@ -344,8 +352,10 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
             sources.Add((name.FromTemplate ? "the file name (naming template)" : "the file name", name.Artist, name.Title));
         }
 
+        var titles = sources.Select(source => source.Title).OfType<string>().Where(title => !string.IsNullOrWhiteSpace(title)).ToList();
         var best = new Dictionary<long, MusicVideoFileCandidate>();
         var lengthFits = new Dictionary<long, bool>();
+        var titled = new HashSet<long>();
 
         foreach (var (reason, artist, title) in sources)
         {
@@ -378,33 +388,56 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
                 // The score is the title similarity alone. Length only orders songs that score alike (below): it is not
                 // added to the score, so it can neither make a song a candidate nor lift one over the adopt line.
                 var score = Math.Round(similarity, 4);
-                var isLyric = MusicVideoTitleMatcher.IsNotAMusicVideo(song.Title, title);
+
+                // The loose similarity ranks "Part 1" beside "Part 2"; linking unasked needs the song's own title.
+                if (MusicVideoTitleMatcher.IsTitledAsTheSong(song.Title, title))
+                {
+                    titled.Add(song.Id);
+                }
 
                 if (!best.TryGetValue(song.Id, out var known) || score > known.Score)
                 {
                     best[song.Id] = new MusicVideoFileCandidate(
                         song.Id,
                         score,
-                        isLyric
-                            ? MusicVideoFileRules.LyricVideo
-                            : string.Create(CultureInfo.InvariantCulture, $"{reason}; title {similarity:0.00}"));
+                        VetoOf(song, titles)
+                            ?? string.Create(CultureInfo.InvariantCulture, $"{reason}; title {similarity:0.00}"));
                     lengthFits[song.Id] = MusicVideoFileRules.LengthFits(file.DurationMs, song.DurationMs);
                 }
             }
         }
 
-        return
-        [
-            .. best.Values
-                .OrderByDescending(candidate => candidate.Score)
-                .ThenByDescending(candidate => lengthFits.GetValueOrDefault(candidate.SongId))
-                .ThenBy(candidate => candidate.SongId),
-        ];
+        return new Judged(
+            [
+                .. best.Values
+                    .OrderByDescending(candidate => candidate.Score)
+                    .ThenByDescending(candidate => lengthFits.GetValueOrDefault(candidate.SongId))
+                    .ThenBy(candidate => candidate.SongId),
+            ],
+            titled);
+    }
+
+    /// <summary>
+    /// Why the file is not the song's music video, or <see langword="null"/>. Every name the file has is read: a plain
+    /// title in the tags does not overrule a file name that says "Live at Wembley".
+    /// </summary>
+    private static string? VetoOf(SongEntry song, List<string> titles)
+    {
+        if (titles.Exists(title => MusicVideoTitleMatcher.IsNotAMusicVideo(song.Title, title)))
+        {
+            return MusicVideoFileRules.LyricVideo;
+        }
+
+        return titles.Exists(title => MusicVideoTitleMatcher.IsOtherVersion(song.Title, title, song.Artists))
+            ? MusicVideoFileRules.OtherVersion
+            : null;
     }
 
     /// <summary>What to do with a file, given its candidates.</summary>
-    private static Outcome Decide(MusicVideoFile file, List<MusicVideoFileCandidate> candidates, Dictionary<long, string> blocked)
+    private static Outcome Decide(MusicVideoFile file, Judged judged, Dictionary<long, string> blocked)
     {
+        var candidates = judged.Candidates;
+
         if (candidates.Count == 0)
         {
             return new Outcome([], Unmatched: true, AdoptSongId: null);
@@ -422,11 +455,12 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
             && (next is null || top.Score - next.Score > MusicVideoFileRules.AdoptMargin + 1e-9);
 
         // A file that was never read (no container) is not trusted to be a video: it waits for a person. Neither is a
-        // lyric video or a visualiser, which is somebody's picture over the audio.
+        // lyric video, a visualiser or another version, or a title that is only close to the song's.
         var adoptable = confident
             && !blocked.ContainsKey(top.SongId)
             && file.Container is not null
-            && top.Reason != MusicVideoFileRules.LyricVideo;
+            && judged.TitledAsTheSong.Contains(top.SongId)
+            && !MusicVideoFileRules.IsVeto(top.Reason);
 
         return new Outcome(marked, Unmatched: false, adoptable ? top.SongId : null);
     }
@@ -453,6 +487,9 @@ public sealed partial class MusicVideoIdentifier : IMusicVideoIdentifier
 
         return Path.GetFileName(path);
     }
+
+    /// <summary>The songs a file might be, and which of them a name of the file gives the very title of.</summary>
+    private sealed record Judged(List<MusicVideoFileCandidate> Candidates, HashSet<long> TitledAsTheSong);
 
     private sealed record Outcome(List<MusicVideoFileCandidate> Candidates, bool Unmatched, long? AdoptSongId);
 

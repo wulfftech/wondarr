@@ -736,8 +736,9 @@ export function LibrarySettingsPage() {
     return <EmptyState message="No library is configured." />;
   }
 
-  // The first library is shown until the user picks one; a created library is shown at once.
-  const selected = active ?? String(rows[0].id);
+  // The first library is shown until the user picks one, and again once the picked one is deleted.
+  // A created library is shown at once.
+  const selected = active !== null && rows.some((row) => String(row.id) === active) ? active : String(rows[0].id);
 
   return (
     <Card withBorder padding="md">

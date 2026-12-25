@@ -53,6 +53,17 @@ public sealed class YtDlpVideoDownloadTests
     }
 
     [Fact]
+    public async Task A_percent_sign_in_the_download_folder_is_not_read_as_a_template_field()
+    {
+        var runner = new FakeProcessRunner().Enqueue("/grabs/100%/video-1/abc.mkv\n10\n");
+
+        var result = await Build(runner).DownloadVideoAsync("abc", "/grabs/100%/video-1", null, CancellationToken.None);
+
+        runner.Calls.Single().Arguments.Should().ContainInOrder("-o", "/grabs/100%%/video-1/%(id)s.%(ext)s");
+        result.FilePath.Should().Be("/grabs/100%/video-1/abc.mkv");
+    }
+
+    [Fact]
     public async Task With_a_height_cap_the_format_selector_is_capped_on_both_branches()
     {
         var runner = new FakeProcessRunner().Enqueue("/grabs/video-1/u7K72X4eo_s.mkv\n284.0\n");

@@ -90,7 +90,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHealthCheck>(provider => new LogWritingHealthCheck(
             provider.GetRequiredService<WondarrPaths>(),
             provider.GetRequiredService<TimeProvider>(),
-            new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime())));
+            new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<LogWritingHealthCheck>>()));
 
         // The System pages read the app's own log files through this; it holds no state beyond the
         // resolved paths, so it is a singleton like the folder checks that share them.
@@ -103,6 +104,7 @@ public static class ServiceCollectionExtensions
         // What the process last learned about the AcoustID client key: the client writes it, the health
         // check and the import's bounded wait read it.
         services.AddSingleton<AcoustIdKeyState>();
+        services.AddSingleton<ImportTimeouts>();
         services.AddSingleton<IHealthCheck, AcoustIdKeyHealthCheck>();
         services.AddSingleton<HealthCheckService>();
 
@@ -297,6 +299,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMusicVideoPathResolver, MusicVideoPathResolver>();
         services.AddScoped<IMusicVideoSearchService, MusicVideoSearchService>();
         services.AddScoped<IMusicVideoImporter, MusicVideoImporter>();
+        services.AddSingleton<MusicVideoPlacementRecovery>();
         services.TryAddScoped<IMusicVideoFinder, NoMusicVideoFinder>();
         services.TryAddScoped<IMusicVideoDownloader, NoMusicVideoDownloader>();
         services.AddScoped<ICommandHandler, MusicVideoSearchCommandHandler>();
@@ -324,7 +327,9 @@ public static class ServiceCollectionExtensions
             System.Environment.GetEnvironmentVariables(),
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MusicVideoSettingsService>>(),
             provider.GetService<ContainerMounts>(),
-            provider.GetService<IMusicVideoScanTrigger>()));
+            provider.GetService<IMusicVideoScanTrigger>(),
+            provider.GetService<DownloadFolders>()));
+        services.AddSingleton<DownloadFolders>();
 
         // Real mount table of this process; a test host replaces it. The folder picker offers only what it lists.
         services.TryAddSingleton(_ => ContainerMounts.ForThisProcess());
@@ -544,6 +549,7 @@ public static class ServiceCollectionExtensions
 
         // After the migration, so the notification table exists: stored notification secrets reach the log redactor.
         services.AddHostedService<NotificationSecretRegistrar>();
+        services.AddHostedService<Wondarr.Core.ImportLists.ImportListSecretRegistrar>();
 
         // Also after the migration: teaches each song what its refusals recorded before 0.1.18, once per database.
         services.AddHostedService<Wondarr.Core.Decisions.LearnedEvidenceBackfill>();

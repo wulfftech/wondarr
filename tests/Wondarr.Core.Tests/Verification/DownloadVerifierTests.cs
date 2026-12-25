@@ -122,6 +122,7 @@ public sealed class DownloadVerifierTests
 
         result.Outcome.Should().Be(VerificationOutcome.Deferred);
         result.Reason.Should().Contain("in time");
+        result.TimedOut.Should().BeTrue("the import bounds how often it tries a file that is always too slow");
         result.KeyRejected.Should().BeFalse();
         fingerprinter.Windows.Should().BeEmpty();
         client.Lookups.Should().BeEmpty();
@@ -137,6 +138,7 @@ public sealed class DownloadVerifierTests
         var result = await verifier.VerifyAsync(Request(), CancellationToken.None);
 
         result.Outcome.Should().Be(VerificationOutcome.Deferred);
+        result.TimedOut.Should().BeTrue();
         result.Media.Should().NotBeNull();
         client.Lookups.Should().BeEmpty();
     }
@@ -349,6 +351,23 @@ public sealed class DownloadVerifierTests
         result.Outcome.Should().Be(VerificationOutcome.Passed);
         result.FingerprintVerified.Should().BeFalse();
         result.Reason.Should().Be("Not in AcoustID; verified by probe, duration and the artist tag (Daft Punk)");
+    }
+
+    [Fact]
+    public async Task A_converted_file_is_judged_by_the_name_it_was_downloaded_under()
+    {
+        var (verifier, _, _, _) = Create(lookup: Fixture("lookup-empty.json"), tagReader: new FakeTagReader(null));
+
+        var result = await verifier.VerifyAsync(
+            Request() with
+            {
+                Path = "/downloads/Get Lucky - Daft Punk.wondarr-convert.mp3",
+                OriginalPath = "/downloads/Get Lucky - Daft Punk.flac",
+            },
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(VerificationOutcome.Passed);
+        result.Reason.Should().Contain("file name (Daft Punk)");
     }
 
     [Fact]

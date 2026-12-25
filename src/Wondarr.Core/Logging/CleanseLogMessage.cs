@@ -1,7 +1,7 @@
 // Ported from Lidarr (https://github.com/Lidarr/Lidarr), src/NzbDrone.Common/Instrumentation/CleanseLogMessage.cs, GPL-3.0.
 // Adaptation: tracker-specific rules (TorrentLeech, IPTorrents, HD.me, Avistaz, BroadcastheNet, Notifiarr)
 // dropped, because Wondarr talks to torrent/usenet indexers rather than private trackers; added rules for the
-// X-Api-Key and Authorization: Bearer request headers; the IP helper is local instead of NzbDrone.Common.Extensions.
+// X-Api-Key and Authorization: Bearer request headers, and the api_key query parameter; the IP helper is local instead of NzbDrone.Common.Extensions.
 
 using System.Net;
 using System.Text.RegularExpressions;
@@ -19,7 +19,7 @@ public static class CleanseLogMessage
     private static readonly Regex[] CleansingRules =
     {
         // Url
-        new(@"(?<=[?&: ;])((?:api|auth|pass)?key|(?:access[-_]?|refresh_)?token|auth|user|u?id|api|[a-z_]*apikey|account|passwd|pwd)=(?<secret>[^&=""]+?)(?=[ ""&=]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+        new(@"(?<=[?&: ;])((?:api|auth|pass)?key|(?:access[-_]?|refresh_)?token|auth|user|u?id|api|[a-z_]*api_?key|account|passwd|pwd)=(?<secret>[^&=""]+?)(?=[ ""&=]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
         new(@"(?<=[?& ])[^=]*?(username|passwo?rd)=(?<secret>[^&=]+?)(?= |&|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
 
         // Request headers

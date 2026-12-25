@@ -82,6 +82,16 @@ internal sealed class ImportTestHost : IAsyncDisposable
         return scope.ServiceProvider.GetRequiredService<IImportService>();
     }
 
+    /// <summary>A queue tracker over the host's own services, as the process that starts next would have.</summary>
+    public QueueTracker NextProcess() =>
+        new(
+            _services.GetRequiredService<IServiceScopeFactory>(),
+            [],
+            new TestOptionsMonitor<QueueOptions>(new QueueOptions()),
+            _services.GetRequiredService<IOptionsMonitor<SearchOptions>>(),
+            Time,
+            _services.GetRequiredService<ILogger<QueueTracker>>());
+
     /// <summary>The scoped database context the services share.</summary>
     public WondarrDbContext Context => _scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
 
@@ -213,6 +223,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
         services.AddSingleton<IEventAggregator>(events);
         services.AddSingleton<ISongFileLock>(songFileLock);
         services.AddSingleton<AcoustIdKeyState>();
+        services.AddSingleton<ImportTimeouts>();
         services.AddDbContext<WondarrDbContext>(builder => builder
             .UseSqlite($"Data Source={database.FilePath}")
             .UseSnakeCaseNamingConvention());
@@ -223,6 +234,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
         services.AddSingleton<ILibraryRoots, LibraryRoots>();
         services.AddScoped<ILibraryOrganizer, LibraryOrganizer>();
         services.AddScoped<IImportService, ImportService>();
+        services.AddScoped<IQueueService, QueueService>();
 
         var built = services.BuildServiceProvider();
         var scope = built.CreateScope();
@@ -951,6 +963,11 @@ internal sealed class FakeFilePlacer : IFilePlacer
     public async Task<PlacementResult> PlaceAsync(PlacementRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
+
+        if (request.BeforeTransfer is { } beforeTransfer)
+        {
+            await beforeTransfer(TargetOf(request));
+        }
 
         if (OnPlaceAsync is { } hook)
         {

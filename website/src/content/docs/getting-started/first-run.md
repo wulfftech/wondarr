@@ -3,7 +3,7 @@ title: First run
 description: Signing in, the first library, quality profiles and adding your first songs.
 ---
 
-Open `http://192.168.1.10:1077` (your host's address). The navigation on the left has Library, Add songs, Wanted, Match, Activity, Settings, System, Tasks, Backup and Logs.
+Open `http://192.168.1.10:1077` (your host's address). The navigation on the left has Library, Add songs, Wanted, Discover, Match, Activity, Settings, System, Updates, Tasks, Backup and Logs.
 
 ## Signing in
 
@@ -25,7 +25,7 @@ The first time you open the login page and no login exists yet, it asks you to *
 
 You can also set or change the login any time under **Settings → General → Security → Login**: a **Username** and a **Password**, typed twice. Do one or the other from your local network before you reach Wondarr from anywhere else.
 
-The same card shows the **API key** that tools such as Prowlarr, autobrr, Homepage and Unpackerr need: **Show** reveals it and the copy button copies it. (The login can also be set through the API: `PUT /api/v1/auth/user` with `{"username": …, "password": …}` and the API key.)
+The same card shows the **API key** that tools such as autobrr, Homepage and Unpackerr need: **Show** reveals it and the copy button copies it. (The login can also be set through the API: `PUT /api/v1/auth/user` with `{"username": …, "password": …}` and the API key.)
 
 ## Optional keys: AcoustID and Last.fm
 
