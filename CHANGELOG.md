@@ -4,10 +4,11 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
-**Upgrading from 0.1.25:** two small database migrations, applied at start.
+**Upgrading from 0.1.25:** three small database migrations, applied at start.
 
 ### Fixed
 
+- Deleting a song leaves its reference file identified, and adding the same song again links the file back to it. It used to stay identified as nothing for good.
 - Compact, refile, moving a song to another library and converting a file keep the lyrics embedded in it, and its cover when none can be fetched; they used to be stripped.
 - An import that is cut off by a restart just after it filed its song is picked up where it stopped. A converted file was converted and filed a second time as "(2)", and a song whose library was mounted late was downloaded again.
 - A file moved between two mounts appears under its real name only once it is complete. A restart during the copy used to leave a truncated file in the library, or have a good usenet release refused and blocklisted.

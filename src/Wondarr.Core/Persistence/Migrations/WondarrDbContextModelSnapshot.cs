@@ -2231,6 +2231,14 @@ namespace Wondarr.Core.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
 
+                    b.Property<long?>("DeletedSongDeezerId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("deleted_song_deezer_id");
+
+                    b.Property<string>("DeletedSongMbRecordingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_song_mb_recording_id");
+
                     b.Property<string>("Fingerprint")
                         .HasColumnType("TEXT")
                         .HasColumnName("fingerprint");

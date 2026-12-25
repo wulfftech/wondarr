@@ -5,6 +5,7 @@ using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.References;
 using Wondarr.Core.Profiles;
 using Microsoft.EntityFrameworkCore;
 
@@ -305,6 +306,7 @@ public sealed class SongEditorService : ISongEditorService
 
         // One SaveChanges is one transaction: every song goes, or none does. As with a single
         // delete, the credits, album context and file row cascade; the file stays on disk.
+        await ReferenceRelink.RememberAsync(_database, songs, cancellationToken).ConfigureAwait(false);
         _database.Songs.RemoveRange(songs);
         await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

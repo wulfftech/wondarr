@@ -317,6 +317,7 @@ public sealed partial class ReferenceMatchService : IReferenceMatchService
             row.IdentifiedBy = ManualTier;
             row.Message = link.Message;
             row.Replace = choice.Replace;
+            ReferenceRelink.Forget(row);
 
             await ClearCandidatesAsync(row, cancellationToken).ConfigureAwait(false);
             await ReferenceOwnership.CommitAsync(_database, cancellationToken).ConfigureAwait(false);
@@ -693,6 +694,7 @@ public sealed partial class ReferenceMatchService : IReferenceMatchService
             row.IdentifiedBy = null;
             row.Message = null;
             row.Replace = false;
+            ReferenceRelink.Forget(row);
 
             await ClearCandidatesAsync(row, cancellationToken).ConfigureAwait(false);
             await ReferenceOwnership.CommitAsync(_database, cancellationToken).ConfigureAwait(false);

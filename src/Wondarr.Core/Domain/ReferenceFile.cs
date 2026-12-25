@@ -64,6 +64,15 @@ public sealed class ReferenceFile : EntityBase
     /// <summary>Gets or sets the song this file is, or <see langword="null"/> while unidentified.</summary>
     public long? SongId { get; set; }
 
+    /// <summary>
+    /// Gets or sets the recording id of the deleted song this file was, or <see langword="null"/>. Set only
+    /// on an identified row with no song, so adding the recording again links the file back.
+    /// </summary>
+    public string? DeletedSongMbRecordingId { get; set; }
+
+    /// <summary>Gets or sets the Deezer id of the deleted song this file was, or <see langword="null"/>.</summary>
+    public long? DeletedSongDeezerId { get; set; }
+
     /// <summary>Gets or sets how sure the identification was, from 0 to 1.</summary>
     public double Confidence { get; set; }
 
