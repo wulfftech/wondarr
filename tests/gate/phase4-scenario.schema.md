@@ -49,7 +49,7 @@ The app's InnerTube client is pointed at FakeSlskd's InnerTube stub
 `tests/fixtures/ytmusic/`:
 
 - an ISRC-shaped query (two letters, five digits, seven more characters) → `search-isrc.json`
-  (the a-ha "Take On Me" card — the verified result an ISRC query returns),
+  (the a-ha "Take On Me" card — the top result an ISRC query returns),
 - the songs `params` → `search-songs.json` (six Art Track results, the first at 6:10),
 - the videos `params` → `search-videos.json` (the first result a UGC re-upload titled "Official
   Video" at 4:08 — the official-video hazard),

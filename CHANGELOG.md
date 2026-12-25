@@ -11,6 +11,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - **Request page.** People at home can ask for a song, an album or an artist's ten most played songs at `/request`, signed in with their own Plex account and without access to the app. Off by default: turn it on under **Settings → Requests**. You approve or decline on the new **Requests** page, or set a person to Auto; each person has a weekly song limit (20 to start with). See [Request page](https://wulfftech.github.io/wondarr/guides/request-page/).
 - A notification can listen to **On request**. Health warns while the request page is on and the app itself opens without a login on the home network.
 
+### Changed
+
+- A YouTube search no longer stops at the top result of its ISRC query. YouTube Music answers some ISRCs with an unrelated video, and the song was then never searched for by name.
+
 ### Fixed
 
 - Every section under **Settings** can be reached in a narrower window; the last ones were cut off.
