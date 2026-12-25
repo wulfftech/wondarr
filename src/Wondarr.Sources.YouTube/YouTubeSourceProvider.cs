@@ -1,5 +1,5 @@
 // The search strategy is ported from spotDL (https://github.com/spotDL/spotify-downloader), the
-// ISRC-first query and its verified-result early return, MIT.
+// ISRC-first query, MIT.
 
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -92,8 +92,7 @@ public sealed partial class YouTubeSourceProvider : ISourceProvider
         string? rateLimited = null;
         var submitted = 0;
 
-        // The ISRC query first: the catalogue's own identity, so the card it returns is the song
-        // (spotDL's verified-result early return). One query per ISRC, stopping at the first card.
+        // The ISRC query first: the catalogue's own identity. One query per ISRC, stopping at the first card.
         foreach (var isrc in await _isrcs.GetIsrcsAsync(request.SongId, cancellationToken).ConfigureAwait(false))
         {
             if (submitted >= options.SearchLimit)
@@ -125,9 +124,9 @@ public sealed partial class YouTubeSourceProvider : ISourceProvider
 
             if (result.TopResult is not null)
             {
-                // The card is the verified result: the song's own identity answered, so the shelf
-                // queries would only add noise around it.
-                return new SourceSearchResult(candidates, queries);
+                // Not proof of the song: YouTube Music answers some ISRCs with a card for something else,
+                // so the songs shelf is asked as well.
+                break;
             }
         }
 
