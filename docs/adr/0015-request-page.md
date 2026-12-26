@@ -66,7 +66,7 @@ A requester has at most one request per `kind`, `source` and `source_id` that is
 
 **Security.**
 - **One prefix.** The page, its assets and its API all live under `/request`. A proxy that publishes the feature forwards that prefix and nothing else.
-- **Its own bundle.** A second Vite entry point with no main-app routes, no `initialize.json`, no API key and no SignalR.
+- **Its own bundle.** A second Vite build with no main-app routes, no `initialize.json`, no API key and no SignalR.
 - **Its own scheme.** A `Requester` cookie scheme and policy, cookie path `/request`, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. The `UI`, `API` and `SignalR` policies never accept it. The requester API accepts neither the API key nor the local-address bypass.
 - **A small API.** `/request/api`: sign-in, sign-out, me, search, preview, my requests, create, cancel. It never returns a song id, path, quality, library name or another person's request. Library contents show only as the status of a search result.
 - **Server-side checks.** Create looks the id up again and works out title and song count itself. Every read and cancel is filtered by the signed-in requester. Writes must come from the page's own origin.

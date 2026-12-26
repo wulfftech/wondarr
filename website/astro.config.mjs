@@ -58,7 +58,7 @@ export default defineConfig({
         },
         {
           label: 'Guides',
-          items: [{ slug: 'guides/end-to-end' }],
+          items: [{ slug: 'guides/end-to-end' }, { slug: 'guides/request-page' }],
         },
         {
           label: 'Reference',

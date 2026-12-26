@@ -16,6 +16,7 @@ Notifications are under **Settings → Notifications**. Press **Add notification
 | On download failure | A grab or an import failed. |
 | On health issue | A health check started failing (a new warning or error under **System**). The first check after start-up sets the baseline and does not notify. |
 | On update available | A newer Wondarr release exists: "Wondarr 0.2.0 is available (you have 0.1.0)", with the release's address. Sent once per new version (a restart does not repeat it) and never by a development build. See [Upgrading](/wondarr/getting-started/install/#upgrading). |
+| On request | Somebody asked for music on the [request page](/wondarr/guides/request-page/) and it waits for you. Not sent for a person whose requests are approved automatically. |
 
 ## Types
 
@@ -28,7 +29,7 @@ Sends a JSON body to a URL.
 - **Username** and **Password**: for HTTP basic authentication.
 - **Headers** (Advanced): extra headers as name and value pairs. Their values are shown in full, so put credentials in Username and Password, which are masked.
 
-The body uses Lidarr's `eventType` values, so tools that read Lidarr's webhook keep working: `Grab`, `Download` (for both a first import and an upgrade, with `isUpgrade` telling them apart), `DownloadFailure`, `Health`, `Update` and `Test`. Wondarr adds `DownloadCompleted` for the On download completed event: the source has the whole file, but it is not imported yet. It carries a `song` and a `release` object, as `Grab` does. A `Download` body carries the file twice: as `trackFile`, and as `trackFiles`, a list with that one file, as Lidarr's does, so autopulse's `lidarr` trigger reads it. Every body also carries `instanceName` (always `Wondarr`), `applicationUrl` and, for a song, a `song` object. An `Update` body carries an `update` object with `currentVersion`, `latestVersion` and `releaseUrl` instead of a song.
+The body uses Lidarr's `eventType` values, so tools that read Lidarr's webhook keep working: `Grab`, `Download` (for both a first import and an upgrade, with `isUpgrade` telling them apart), `DownloadFailure`, `Health`, `Update` and `Test`. Wondarr adds `DownloadCompleted` for the On download completed event: the source has the whole file, but it is not imported yet. It carries a `song` and a `release` object, as `Grab` does. A `Download` body carries the file twice: as `trackFile`, and as `trackFiles`, a list with that one file, as Lidarr's does, so autopulse's `lidarr` trigger reads it. Every body also carries `instanceName` (always `Wondarr`), `applicationUrl` and, for a song, a `song` object. An `Update` body carries an `update` object with `currentVersion`, `latestVersion` and `releaseUrl` instead of a song. A `Request` body, Wondarr's own, says what was asked for and by whom in `message`.
 
 ### Discord
 

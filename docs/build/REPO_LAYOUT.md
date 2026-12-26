@@ -17,6 +17,7 @@ wondarr/
 │   ├── Wondarr.Sources.Torznab/   # Torznab, Newznab, Prowlarr, Gazelle; qBittorrent and SABnzbd
 │   └── Wondarr.Api/               # ASP.NET Core host: /api/v1 controllers, auth, SignalR, the SPA, Program.cs
 ├── frontend/src/{app,api,components,pages,theme,test}/   # React 19, TypeScript, Vite, Mantine, TanStack Query
+├── frontend/src/request/, frontend/request/               # the request page, a second bundle (vite.request.config.ts)
 ├── tests/
 │   ├── Wondarr.Core.Tests/        # xUnit + FluentAssertions
 │   ├── Wondarr.Api.Tests/         # WebApplicationFactory integration tests
