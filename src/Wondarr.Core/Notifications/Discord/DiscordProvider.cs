@@ -170,6 +170,7 @@ public sealed partial class DiscordProvider : INotificationProvider
         NotificationEventNames.Failure => DiscordColors.Danger,
         NotificationEventNames.Health => IsWarning(message.Health?.Level) ? DiscordColors.Warning : DiscordColors.Danger,
         NotificationEventNames.Update => DiscordColors.Standard,
+        NotificationEventNames.Request => DiscordColors.Standard,
         NotificationEventNames.Test => DiscordColors.Standard,
         _ => throw new NotificationSendException($"no Discord embed exists for the event '{message.Event}'."),
     };

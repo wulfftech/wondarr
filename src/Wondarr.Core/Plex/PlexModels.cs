@@ -126,3 +126,8 @@ public sealed record PlexTrack(string RatingKey, string Title, IReadOnlyList<str
 /// <param name="RatingKey">The track's rating key.</param>
 /// <param name="PlaylistItemId">The item's own id within the playlist (what remove and move name).</param>
 public sealed record PlexPlaylistItem(string RatingKey, string PlaylistItemId);
+
+/// <summary>Who a Plex token belongs to.</summary>
+/// <param name="Id">The numeric Plex account id, which never changes.</param>
+/// <param name="Name">The username, or the title for an account without one.</param>
+public sealed record PlexAccount(long Id, string Name);

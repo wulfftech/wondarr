@@ -36,6 +36,7 @@ using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Profiles;
 using Wondarr.Core.References;
+using Wondarr.Core.Requests;
 using Wondarr.Core.Searching;
 using Wondarr.Core.Songs;
 using Wondarr.Core.Songs.ArtistImages;
@@ -85,6 +86,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IHealthCheck, CompactMoveHealthCheck>();
         services.AddScoped<IHealthCheck, ImportListReadHealthCheck>();
         services.AddScoped<IHealthCheck, ImportListScanWaitHealthCheck>();
+        services.AddScoped<IHealthCheck, RequestPageAccessHealthCheck>();
         services.AddSingleton<IHealthCheck, ConfigFolderHealthCheck>();
         services.AddSingleton<IHealthCheck, LogFolderHealthCheck>();
         services.AddSingleton<IHealthCheck>(provider => new LogWritingHealthCheck(
@@ -231,6 +233,7 @@ public static class ServiceCollectionExtensions
         services.AddWondarrUpdates();
         services.AddScoped<ICommandHandler, CheckForUpdatesCommandHandler>();
         services.AddSingleton<IHandle<UpdateAvailableEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
+        services.AddSingleton<IHandle<MusicRequestSubmittedEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
 
         // The feedback button in the header: logs each submission and raises it as a GitHub issue.
         services.AddWondarrFeedback();
@@ -346,6 +349,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAlbumService, AlbumService>();
         services.AddScoped<ICommandHandler, AddAlbumCommandHandler>();
 
+        // The request page (ADR-0015): who may ask, what they asked for, and the add once it is approved.
+        services.AddSingleton<RequestGate>();
+        services.AddScoped<IRequestSettingsService, RequestSettingsService>();
+        services.AddScoped<IRequesterService, RequesterService>();
+        services.AddScoped<IRequestTargetResolver, RequestTargetResolver>();
+        services.AddScoped<IMusicRequestService, MusicRequestService>();
+        services.AddScoped<ICommandHandler, AddRequestCommandHandler>();
+
         // The Compact library task's dry run: it re-plans through the song service and reads the files
         // it would move, in the same scope as they are.
         services.AddScoped<ICompactPlanner, CompactPlanner>();
@@ -419,6 +430,10 @@ public static class ServiceCollectionExtensions
         // Also after the executor: a music video row still waiting for a download the last process never finished is failed,
         // so no list shows it as on its way for ever.
         services.AddHostedService<MusicVideoStartupReclaim>();
+
+        // After the executor for the same reason as the compaction: an approved request whose add a restart
+        // interrupted is queued again.
+        services.AddHostedService<RequestResumeHostedService>();
 
         return services;
     }

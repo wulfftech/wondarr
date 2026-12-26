@@ -181,6 +181,11 @@ public sealed partial class WebhookProvider : INotificationProvider
                 : null,
         },
 
+        NotificationEventNames.Request => Payload(message, WebhookEventTypes.Request) with
+        {
+            Message = string.Concat(message.Title, ". ", message.Body),
+        },
+
         NotificationEventNames.Test => Payload(message, WebhookEventTypes.Test) with
         {
             Song = new WebhookSong(1, "Test Title", "Test Artist", "Test Album", "00000000-0000-0000-0000-000000000000"),

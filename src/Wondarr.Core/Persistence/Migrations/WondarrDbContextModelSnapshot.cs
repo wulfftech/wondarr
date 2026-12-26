@@ -1023,6 +1023,142 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.ToTable("match_candidate", (string)null);
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.MusicRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AddedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("added_at");
+
+                    b.Property<string>("ArtistCredit")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("artist_credit");
+
+                    b.Property<string>("CoverUrl")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cover_url");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("message");
+
+                    b.Property<string>("ReleaseId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("release_id");
+
+                    b.Property<long>("RequesterId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("requester_id");
+
+                    b.Property<int>("SongCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("song_count");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_music_request");
+
+                    b.HasIndex("State")
+                        .HasDatabaseName("ix_music_request_state");
+
+                    b.HasIndex("RequesterId", "CreatedAt")
+                        .HasDatabaseName("ix_music_request_requester_id_created_at");
+
+                    b.ToTable("music_request", (string)null);
+                });
+
+            modelBuilder.Entity("Wondarr.Core.Domain.MusicRequestItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("DeezerId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("deezer_id");
+
+                    b.Property<string>("MbRecordingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("mb_recording_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("position");
+
+                    b.Property<long>("RequestId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("request_id");
+
+                    b.Property<long?>("SongId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("song_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_music_request_item");
+
+                    b.HasIndex("RequestId")
+                        .HasDatabaseName("ix_music_request_item_request_id");
+
+                    b.HasIndex("SongId")
+                        .HasDatabaseName("ix_music_request_item_song_id");
+
+                    b.ToTable("music_request_item", (string)null);
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.MusicVideo", b =>
                 {
                     b.Property<long>("Id")
@@ -2389,6 +2525,68 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.ToTable("reference_library", (string)null);
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.Requester", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Approval")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("SessionStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("session_stamp");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("WeeklySongLimit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("weekly_song_limit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_requester");
+
+                    b.HasIndex("Provider", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_requester_provider_external_id");
+
+                    b.ToTable("requester", (string)null);
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.SearchRun", b =>
                 {
                     b.Property<long>("Id")
@@ -3108,6 +3306,38 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.Navigation("ReferenceFile");
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.MusicRequest", b =>
+                {
+                    b.HasOne("Wondarr.Core.Domain.Requester", "Requester")
+                        .WithMany("Requests")
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_music_request_requester_requester_id");
+
+                    b.Navigation("Requester");
+                });
+
+            modelBuilder.Entity("Wondarr.Core.Domain.MusicRequestItem", b =>
+                {
+                    b.HasOne("Wondarr.Core.Domain.MusicRequest", "Request")
+                        .WithMany("Items")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_music_request_item_music_request_request_id");
+
+                    b.HasOne("Wondarr.Core.Domain.Song", "Song")
+                        .WithMany()
+                        .HasForeignKey("SongId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_music_request_item_songs_song_id");
+
+                    b.Navigation("Request");
+
+                    b.Navigation("Song");
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.MusicVideo", b =>
                 {
                     b.HasOne("Wondarr.Core.Domain.Song", "Song")
@@ -3321,9 +3551,19 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.MusicRequest", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.ReferenceFile", b =>
                 {
                     b.Navigation("Candidates");
+                });
+
+            modelBuilder.Entity("Wondarr.Core.Domain.Requester", b =>
+                {
+                    b.Navigation("Requests");
                 });
 
             modelBuilder.Entity("Wondarr.Core.Domain.Song", b =>

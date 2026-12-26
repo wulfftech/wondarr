@@ -24,6 +24,14 @@ public interface IPlexTvClient
     /// </returns>
     Task<PlexPinStatus> CheckPinAsync(long pinId, string clientIdentifier, CancellationToken cancellationToken);
 
+    /// <summary>Reads the account a token belongs to.</summary>
+    /// <param name="token">The account token.</param>
+    /// <param name="clientIdentifier">The stable identifier this install signs in with.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="PlexUnauthorizedException">plex.tv does not accept the token.</exception>
+    /// <exception cref="PlexException">plex.tv could not be reached, or its answer names no account.</exception>
+    Task<PlexAccount> GetAccountAsync(string token, string clientIdentifier, CancellationToken cancellationToken);
+
     /// <summary>Lists the Plex Media Servers the token can reach.</summary>
     /// <param name="token">The account token.</param>
     /// <param name="clientIdentifier">The stable identifier this install signs in with.</param>
@@ -144,6 +152,35 @@ public sealed class PlexTvClient : IPlexTvClient
         using var document = PlexHttp.Parse(body, request, Subject);
 
         return [.. PlexJson.Items(document.RootElement).Where(IsServer).Select(ReadServer)];
+    }
+
+    /// <inheritdoc />
+    public async Task<PlexAccount> GetAccountAsync(
+        string token,
+        string clientIdentifier,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ArgumentException.ThrowIfNullOrWhiteSpace(clientIdentifier);
+
+        using var request = NewRequest(HttpMethod.Get, "api/v2/user", clientIdentifier, token);
+
+        var body = PlexHttp.Read(
+            await PlexHttp.SendAsync(_http, request, Subject, cancellationToken).ConfigureAwait(false),
+            request,
+            Subject);
+
+        using var document = PlexHttp.Parse(body, request, Subject);
+        var root = document.RootElement;
+
+        _ = long.TryParse(PlexJson.TextOrNumber(root, "id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id);
+        var name = new[] { PlexJson.Text(root, "username"), PlexJson.Text(root, "title") }
+            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+
+        // Without an id there is nobody to recognise at the next sign-in.
+        return id > 0
+            ? new PlexAccount(id, name?.Trim() ?? id.ToString(CultureInfo.InvariantCulture))
+            : throw new PlexException($"{Subject} did not say whose token it is.");
     }
 
     /// <summary>The URL the user opens to approve a PIN.</summary>
