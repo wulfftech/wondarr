@@ -39,15 +39,6 @@ function badge(label, colour) {
   return pill;
 }
 
-/** A request that would pass the weekly limit cannot be sent. */
-function applyLimit() {
-  const left = Number(one('[data-left]').textContent);
-  all('[data-request]').forEach((button) => {
-    button.disabled = Number(button.dataset.request) > left;
-    button.toggleAttribute('data-disabled', button.disabled);
-  });
-}
-
 document.addEventListener('click', (event) => {
   const hit = (selector) => event.target.closest(selector);
   let el;
@@ -62,9 +53,11 @@ document.addEventListener('click', (event) => {
   } else if ((el = hit('[data-preview]'))) el.setAttribute('aria-pressed', String(el.getAttribute('aria-pressed') !== 'true'));
   else if ((el = hit('[data-cancel]'))) el.closest('[data-mine]').remove();
   else if ((el = hit('[data-request]'))) {
-    one('[data-left]').textContent -= el.dataset.request;
+    // A request that would pass the weekly limit is refused, as the mocked error shows.
+    const left = Number(one('[data-left]').textContent);
+    if (Number(el.dataset.request) > left) return;
+    one('[data-left]').textContent = left - el.dataset.request;
     el.replaceWith(badge('Requested', 'gray'));
-    applyLimit();
   } else if ((el = hit('[data-done]'))) {
     el.closest('[data-pending]').remove();
     const count = all('[data-pending]').length;
@@ -90,8 +83,8 @@ document.addEventListener('submit', (event) => event.preventDefault());
 
 const start = location.hash.slice(1);
 if (one('#signin')) {
-  showScreen(start === 'albums' ? 'search' : start || 'search');
-  if (start === 'albums') one('input[value="albums"]').click();
-  applyLimit();
+  const kind = ['albums', 'artists'].includes(start);
+  showScreen(kind ? 'search' : start || 'search');
+  if (kind) one(`input[value="${start}"]`).click();
 } else if (start === 'settings') showPage('Settings');
 else showTab(start || 'pending');

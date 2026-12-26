@@ -17,4 +17,4 @@ One file per decision, numbered; superseded ADRs get a "Superseded by" line. 001
 | 0012 | Inputs: reference libraries with a match queue, Exportify CSV, playlist and scrobble lists | Accepted (amended 2026-12-25) |
 | 0013 | Discover: song radio from ListenBrainz, Last.fm and Deezer, with previews | Accepted |
 | 0014 | Music videos: opt-in, one per song, MKV from YouTube, folder or beside-the-track layout | Accepted |
-| 0015 | Request page: Plex sign-in, songs and albums, an owner queue, everything under `/request` | Proposed |
+| 0015 | Request page: Plex sign-in, songs, albums and artists, an owner queue, everything under `/request` | Accepted |

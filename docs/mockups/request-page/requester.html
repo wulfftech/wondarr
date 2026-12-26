@@ -262,6 +262,18 @@
                     ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Albums</span></label
                   >
                 </div>
+                <div class="m_69686b9b mantine-SegmentedControl-control">
+                  <input
+                    class="m_1714d588 mantine-SegmentedControl-input"
+                    type="radio"
+                    id="kind-artists"
+                    data-focus-ring="auto"
+                    name="kind"
+                    value="artists"
+                  /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="kind-artists"
+                    ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Artists</span></label
+                  >
+                </div>
               </div>
               <form>
                 <div
@@ -906,7 +918,7 @@
                           class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
                           data-size="xs"
                         >
-                          11 songs · 2019
+                          Album · 2019
                         </p>
                       </div>
                     </div>
@@ -930,85 +942,114 @@
                     </div>
                   </div>
                 </div>
-                <div
-                  style="--card-padding: var(--mantine-spacing-sm)"
-                  class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
-                  data-with-border="true"
-                  data-orientation="vertical"
-                >
+                <div style="--stack-gap: var(--mantine-spacing-xs); --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
                   <div
-                    style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
-                    class="m_4081bf90 mantine-Group-root"
+                    style="
+                      --alert-bg: var(--mantine-color-red-light);
+                      --alert-color: var(--mantine-color-red-light-color);
+                      --alert-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                      padding: var(--mantine-spacing-xs);
+                    "
+                    class="m_66836ed3 mantine-Alert-root"
+                    id="mantine-_R_qliqtrb_"
+                    role="alert"
+                    aria-describedby="mantine-_R_qliqtrb_-body"
                   >
-                    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
-                      <rect width="64" height="64" fill="#1c1b29"></rect>
-                      <path d="M0 46h64v18H0z" fill="#b8405e"></path>
-                      <path d="M12 46a20 20 0 0 1 40 0z" fill="#ffd9a0"></path>
-                    </svg>
+                    <div class="m_a5d60502 mantine-Alert-wrapper">
+                      <div class="m_667f2a6a mantine-Alert-icon">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          class="lucide lucide-circle-alert lucide-alert-circle"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <line x1="12" x2="12" y1="8" y2="12"></line>
+                          <line x1="12" x2="12.01" y1="16" y2="16"></line>
+                        </svg>
+                      </div>
+                      <div class="m_667c2793 mantine-Alert-body">
+                        <div id="mantine-_R_qliqtrb_-body" class="m_7fa78076 mantine-Alert-message">17 songs, 12 left this week</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    style="--card-padding: var(--mantine-spacing-sm)"
+                    class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                    data-with-border="true"
+                    data-orientation="vertical"
+                  >
                     <div
-                      style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
-                      class="m_6d731127 mantine-Stack-root"
+                      style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                      class="m_4081bf90 mantine-Group-root"
                     >
-                      <p
-                        style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
-                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
-                        data-size="sm"
-                      >
-                        Glasshouse Live
-                      </p>
-                      <p
-                        style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
-                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
-                        data-size="xs"
-                      >
-                        The Tin Meridians
-                      </p>
+                      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
+                        <rect width="64" height="64" fill="#1c1b29"></rect>
+                        <path d="M0 46h64v18H0z" fill="#b8405e"></path>
+                        <path d="M12 46a20 20 0 0 1 40 0z" fill="#ffd9a0"></path>
+                      </svg>
                       <div
-                        style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
-                        class="m_4081bf90 mantine-Group-root"
+                        style="
+                          --stack-gap: calc(0.125rem * var(--mantine-scale));
+                          --stack-align: stretch;
+                          --stack-justify: flex-start;
+                          min-width: 0rem;
+                          flex: 1;
+                        "
+                        class="m_6d731127 mantine-Stack-root"
                       >
+                        <p
+                          style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                          class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                          data-size="sm"
+                        >
+                          Glasshouse Live
+                        </p>
                         <p
                           style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
                           class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
                           data-size="xs"
                         >
-                          17 songs · 2021
+                          The Tin Meridians
                         </p>
                         <div
-                          style="
-                            text-transform: none;
-                            --badge-height: var(--badge-height-xs);
-                            --badge-padding-x: var(--badge-padding-x-xs);
-                            --badge-fz: var(--badge-fz-xs);
-                            --badge-bg: var(--mantine-color-grape-light);
-                            --badge-color: var(--mantine-color-grape-light-color);
-                            --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
-                          "
-                          class="m_347db0ec mantine-Badge-root"
-                          data-variant="light"
-                          data-size="xs"
+                          style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
+                          class="m_4081bf90 mantine-Group-root"
                         >
-                          <span class="m_5add502a mantine-Badge-label">Live</span>
+                          <p
+                            style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                            class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                            data-size="xs"
+                          >
+                            Album · 2021
+                          </p>
                         </div>
                       </div>
-                    </div>
-                    <div data-action="true">
-                      <button
-                        style="
-                          --button-height: var(--button-height-sm);
-                          --button-padding-x: var(--button-padding-x-sm);
-                          --button-fz: var(--mantine-font-size-sm);
-                          --button-color: var(--mantine-color-white);
-                          padding-inline: var(--mantine-spacing-sm);
-                        "
-                        class="mantine-focus-auto mantine-active tap m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
-                        data-size="sm"
-                        type="button"
-                        data-request="17"
-                        aria-label="Request Glasshouse Live"
-                      >
-                        <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Request</span></span>
-                      </button>
+                      <div data-action="true">
+                        <button
+                          style="
+                            --button-height: var(--button-height-sm);
+                            --button-padding-x: var(--button-padding-x-sm);
+                            --button-fz: var(--mantine-font-size-sm);
+                            --button-color: var(--mantine-color-white);
+                            padding-inline: var(--mantine-spacing-sm);
+                          "
+                          class="mantine-focus-auto mantine-active tap m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                          data-size="sm"
+                          type="button"
+                          data-request="17"
+                          aria-label="Request Glasshouse Live"
+                        >
+                          <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Request</span></span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1055,7 +1096,7 @@
                           class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
                           data-size="xs"
                         >
-                          5 songs · 2023
+                          EP · 2023
                         </p>
                       </div>
                     </div>
@@ -1072,6 +1113,267 @@
                       >
                         <span class="m_5add502a mantine-Badge-label">Searching</span>
                       </div>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style="--card-padding: var(--mantine-spacing-sm)"
+                  class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                  data-with-border="true"
+                  data-orientation="vertical"
+                >
+                  <div
+                    style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                    class="m_4081bf90 mantine-Group-root"
+                  >
+                    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
+                      <rect width="64" height="64" fill="#3b1c32"></rect>
+                      <path d="M8 18h48M8 32h48M8 46h48" stroke="#a64d79" stroke-width="2"></path>
+                      <g fill="#f4d9d0">
+                        <circle cx="16" cy="18" r="5"></circle>
+                        <circle cx="27" cy="18" r="5"></circle>
+                        <circle cx="46" cy="32" r="5"></circle>
+                        <circle cx="20" cy="46" r="5"></circle>
+                        <circle cx="31" cy="46" r="5"></circle>
+                        <circle cx="42" cy="46" r="5"></circle>
+                      </g>
+                    </svg>
+                    <div
+                      style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
+                      class="m_6d731127 mantine-Stack-root"
+                    >
+                      <p
+                        style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="sm"
+                      >
+                        Glasshouse
+                      </p>
+                      <p
+                        style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="xs"
+                      >
+                        Velvet Abacus
+                      </p>
+                      <div
+                        style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
+                        class="m_4081bf90 mantine-Group-root"
+                      >
+                        <p
+                          style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                          class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                          data-size="xs"
+                        >
+                          Album · 2008
+                        </p>
+                      </div>
+                    </div>
+                    <div data-action="true">
+                      <div
+                        style="
+                          text-transform: none;
+                          --badge-bg: var(--mantine-color-green-light);
+                          --badge-color: var(--mantine-color-green-light-color);
+                          --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                        "
+                        class="m_347db0ec mantine-Badge-root"
+                        data-variant="light"
+                      >
+                        <span class="m_5add502a mantine-Badge-label">Available</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div
+                style="--stack-gap: var(--mantine-spacing-sm); --stack-align: stretch; --stack-justify: flex-start"
+                class="m_6d731127 mantine-Stack-root"
+                data-kind="artists"
+                hidden=""
+              >
+                <div
+                  style="--card-padding: var(--mantine-spacing-sm)"
+                  class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                  data-with-border="true"
+                  data-orientation="vertical"
+                >
+                  <div
+                    style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                    class="m_4081bf90 mantine-Group-root"
+                  >
+                    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
+                      <rect width="64" height="64" fill="#0f3d3e"></rect>
+                      <path d="M8 56V26L32 8l24 18v30z" fill="#e2dcc8"></path>
+                      <path d="M32 8v48M8 26h48M8 41h48M20 17v39M44 17v39" stroke="#0f3d3e" stroke-width="2"></path>
+                    </svg>
+                    <div
+                      style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
+                      class="m_6d731127 mantine-Stack-root"
+                    >
+                      <p
+                        style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="sm"
+                      >
+                        Glasshouse Choir
+                      </p>
+                      <div
+                        style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
+                        class="m_4081bf90 mantine-Group-root"
+                      >
+                        <p
+                          style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                          class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                          data-size="xs"
+                        >
+                          10 most played songs
+                        </p>
+                      </div>
+                    </div>
+                    <div data-action="true">
+                      <button
+                        style="
+                          --button-height: var(--button-height-sm);
+                          --button-padding-x: var(--button-padding-x-sm);
+                          --button-fz: var(--mantine-font-size-sm);
+                          --button-color: var(--mantine-color-white);
+                          padding-inline: var(--mantine-spacing-sm);
+                        "
+                        class="mantine-focus-auto mantine-active tap m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                        data-size="sm"
+                        type="button"
+                        data-request="10"
+                        aria-label="Request Glasshouse Choir"
+                      >
+                        <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Request</span></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style="--card-padding: var(--mantine-spacing-sm)"
+                  class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                  data-with-border="true"
+                  data-orientation="vertical"
+                >
+                  <div
+                    style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                    class="m_4081bf90 mantine-Group-root"
+                  >
+                    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
+                      <rect width="64" height="64" fill="#f2b366"></rect>
+                      <path d="M0 34q8-7 16 0t16 0 16 0 16 0v30H0z" fill="#1d5c6b"></path>
+                      <path d="M0 47q8-7 16 0t16 0 16 0 16 0v17H0z" fill="#12404d"></path>
+                    </svg>
+                    <div
+                      style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
+                      class="m_6d731127 mantine-Stack-root"
+                    >
+                      <p
+                        style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="sm"
+                      >
+                        Marlow &amp; the Glasshouse Band
+                      </p>
+                      <div
+                        style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
+                        class="m_4081bf90 mantine-Group-root"
+                      >
+                        <p
+                          style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                          class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                          data-size="xs"
+                        >
+                          10 most played songs
+                        </p>
+                      </div>
+                    </div>
+                    <div data-action="true">
+                      <div
+                        style="
+                          text-transform: none;
+                          --badge-bg: var(--mantine-color-gray-light);
+                          --badge-color: var(--mantine-color-gray-light-color);
+                          --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                        "
+                        class="m_347db0ec mantine-Badge-root"
+                        data-variant="light"
+                      >
+                        <span class="m_5add502a mantine-Badge-label">Requested</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style="--card-padding: var(--mantine-spacing-sm)"
+                  class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                  data-with-border="true"
+                  data-orientation="vertical"
+                >
+                  <div
+                    style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                    class="m_4081bf90 mantine-Group-root"
+                  >
+                    <span class="cover no-cover"
+                      ><svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="26"
+                        height="26"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        class="lucide lucide-user-round lucide-user-2"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="8" r="5"></circle>
+                        <path d="M20 21a8 8 0 0 0-16 0"></path></svg
+                    ></span>
+                    <div
+                      style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
+                      class="m_6d731127 mantine-Stack-root"
+                    >
+                      <p
+                        style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="sm"
+                      >
+                        Glasshouse Avenue
+                      </p>
+                      <div
+                        style="--group-gap: calc(0.375rem * var(--mantine-scale)); --group-align: center; --group-justify: flex-start; --group-wrap: wrap"
+                        class="m_4081bf90 mantine-Group-root"
+                      >
+                        <p
+                          style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                          class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                          data-size="xs"
+                        >
+                          10 most played songs
+                        </p>
+                      </div>
+                    </div>
+                    <div data-action="true">
+                      <button
+                        style="
+                          --button-height: var(--button-height-sm);
+                          --button-padding-x: var(--button-padding-x-sm);
+                          --button-fz: var(--mantine-font-size-sm);
+                          --button-color: var(--mantine-color-white);
+                          padding-inline: var(--mantine-spacing-sm);
+                        "
+                        class="mantine-focus-auto mantine-active tap m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                        data-size="sm"
+                        type="button"
+                        data-request="3"
+                        aria-label="Request Glasshouse Avenue"
+                      >
+                        <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Request</span></span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1302,6 +1604,92 @@
                         data-size="xs"
                       >
                         3 / 5
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    style="
+                      text-transform: none;
+                      --badge-bg: var(--mantine-color-cyan-light);
+                      --badge-color: var(--mantine-color-cyan-light-color);
+                      --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                    "
+                    class="m_347db0ec mantine-Badge-root"
+                    data-variant="light"
+                  >
+                    <span class="m_5add502a mantine-Badge-label">Searching</span>
+                  </div>
+                </div>
+              </div>
+              <div
+                style="--card-padding: var(--mantine-spacing-sm)"
+                class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                data-with-border="true"
+                data-orientation="vertical"
+                data-mine="true"
+              >
+                <div
+                  style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                  class="m_4081bf90 mantine-Group-root"
+                >
+                  <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" class="cover">
+                    <rect width="64" height="64" fill="#3b1c32"></rect>
+                    <path d="M8 18h48M8 32h48M8 46h48" stroke="#a64d79" stroke-width="2"></path>
+                    <g fill="#f4d9d0">
+                      <circle cx="16" cy="18" r="5"></circle>
+                      <circle cx="27" cy="18" r="5"></circle>
+                      <circle cx="46" cy="32" r="5"></circle>
+                      <circle cx="20" cy="46" r="5"></circle>
+                      <circle cx="31" cy="46" r="5"></circle>
+                      <circle cx="42" cy="46" r="5"></circle>
+                    </g>
+                  </svg>
+                  <div
+                    style="--stack-gap: calc(0.125rem * var(--mantine-scale)); --stack-align: stretch; --stack-justify: flex-start; min-width: 0rem; flex: 1"
+                    class="m_6d731127 mantine-Stack-root"
+                  >
+                    <p
+                      style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                      class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                      data-size="sm"
+                    >
+                      Velvet Abacus
+                    </p>
+                    <p
+                      style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                      class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                      data-size="xs"
+                    >
+                      Artist · 2d
+                    </p>
+                    <div
+                      style="
+                        --group-gap: var(--mantine-spacing-xs);
+                        --group-align: center;
+                        --group-justify: flex-start;
+                        --group-wrap: nowrap;
+                        margin-top: calc(0.25rem * var(--mantine-scale));
+                      "
+                      class="m_4081bf90 mantine-Group-root"
+                    >
+                      <div style="--progress-size: var(--progress-size-sm); flex: 1" class="m_db6d6462 mantine-Progress-root" data-size="sm">
+                        <div
+                          style="--progress-section-size: 70%; --progress-section-color: var(--mantine-color-indigo-filled)"
+                          class="m_2242eb65 mantine-Progress-section"
+                          aria-label="7 of 10"
+                          role="progressbar"
+                          aria-valuemax="100"
+                          aria-valuemin="0"
+                          aria-valuenow="70"
+                          aria-valuetext="70%"
+                        ></div>
+                      </div>
+                      <p
+                        style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                        class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                        data-size="xs"
+                      >
+                        7 / 10
                       </p>
                     </div>
                   </div>
