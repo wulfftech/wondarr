@@ -20,6 +20,7 @@ namespace Wondarr.Core.Tests.Requests;
 public sealed class RequesterServiceTests : IDisposable
 {
     private const string PlexToken = "requester-plex-token";
+    private const string ServerAccess = "requester-server-token";
     private const string Machine = "machine-1";
 
     private static readonly CancellationToken Token = CancellationToken.None;
@@ -28,7 +29,8 @@ public sealed class RequesterServiceTests : IDisposable
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero));
     private readonly IPlexTvClient _tv = Substitute.For<IPlexTvClient>();
     private readonly IPlexConnectionService _plex = Substitute.For<IPlexConnectionService>();
-    private readonly ISecretRegistry _secrets = Substitute.For<ISecretRegistry>();
+    private readonly IPlexServerClient _server = Substitute.For<IPlexServerClient>();
+    private readonly SecretRegistry _secrets = new();
 
     public RequesterServiceTests()
     {
@@ -55,7 +57,7 @@ public sealed class RequesterServiceTests : IDisposable
         var saved = await context.Requesters.AsNoTracking().SingleAsync();
         (saved.ExternalId, saved.Name, saved.Approval, saved.WeeklySongLimit, saved.Enabled)
             .Should().Be(("1001", "User 1", RequestApproval.Ask, 7, true));
-        _secrets.Received().Register(PlexToken);
+        await _server.Received(1).GetSectionsAsync(new Uri("http://plex.test:32400"), ServerAccess, Token);
         (await _database.ReadStringsAsync("select group_concat(value) from setting")).Should().NotContain(value => value.Contains(PlexToken));
         await _plex.DidNotReceiveWithAnyArgs().CompleteSignInAsync(default, default);
     }
@@ -82,7 +84,48 @@ public sealed class RequesterServiceTests : IDisposable
         (await Service(context).CompleteSignInAsync(1, Token)).Status.Should().Be(RequesterSignInStatus.Refused);
 
         (await context.Requesters.CountAsync()).Should().Be(0);
+        await _server.DidNotReceiveWithAnyArgs().GetSectionsAsync(default!, default!, default);
         await _tv.DidNotReceiveWithAnyArgs().GetAccountAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task An_account_the_server_itself_turns_away_is_refused_whatever_plex_tv_lists()
+    {
+        await using var context = await OpenAsync();
+        _server.GetSectionsAsync(default!, default!, default).ReturnsForAnyArgs(
+            Task.FromException<IReadOnlyList<PlexSection>>(new PlexUnauthorizedException("refused")));
+
+        (await Service(context).CompleteSignInAsync(1, Token)).Status.Should().Be(RequesterSignInStatus.Refused);
+
+        (await context.Requesters.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_listed_server_without_a_token_for_the_account_is_not_enough()
+    {
+        await using var context = await OpenAsync();
+        _tv.GetServersAsync(PlexToken, "client", Token).Returns([new PlexServer("Server", Machine, false, null, null, [])]);
+
+        (await Service(context).CompleteSignInAsync(1, Token)).Status.Should().Be(RequesterSignInStatus.Refused);
+        await _server.DidNotReceiveWithAnyArgs().GetSectionsAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task The_tokens_are_kept_out_of_the_log_while_they_are_used_and_forgotten_afterwards()
+    {
+        await using var context = await OpenAsync();
+        var during = string.Empty;
+        _server.GetSectionsAsync(default!, default!, default).ReturnsForAnyArgs(_ =>
+        {
+            during = _secrets.Redact($"{PlexToken} {ServerAccess}");
+
+            return Task.FromResult<IReadOnlyList<PlexSection>>([]);
+        });
+
+        await Service(context).CompleteSignInAsync(1, Token);
+
+        during.Should().Be("(removed) (removed)");
+        _secrets.Redact($"a {PlexToken} b {ServerAccess}").Should().Be($"a {PlexToken} b {ServerAccess}");
     }
 
     [Fact]
@@ -164,6 +207,18 @@ public sealed class RequesterServiceTests : IDisposable
         list.Select(view => (view.Requester.Name, view.SongsThisWeek)).Should().Equal(("User 1001", 4), ("User 1002", 0));
     }
 
+    [Fact]
+    public async Task An_approval_that_is_only_a_number_is_refused()
+    {
+        await using var context = await OpenAsync();
+        var requester = await AddRequesterAsync(context);
+
+        var update = () => Service(context).UpdateAsync(requester.Id, (RequestApproval)7, null, null, Token);
+
+        (await update.Should().ThrowAsync<RequestSettingsException>()).Which.Field.Should().Be("approval");
+        await RefusedAsync(context, new RequestSettings { NewRequesterApproval = (RequestApproval)7 }, "newRequesterApproval");
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(501)]
@@ -223,14 +278,14 @@ public sealed class RequesterServiceTests : IDisposable
         new() { RequesterId = requester.Id, Source = "deezer", SourceId = "1", Title = "T", SongCount = songs, State = state };
 
     private void Connection(string? machine) =>
-        _plex.GetStateAsync(Token).ReturnsForAnyArgs(new PlexConnectionState(true, null, null, machine, "client"));
+        _plex.GetStateAsync(Token).ReturnsForAnyArgs(new PlexConnectionState(true, "http://plex.test:32400", null, machine, "client"));
 
     private void Servers(params string[] machines) =>
         _tv.GetServersAsync(PlexToken, "client", Token).Returns(
-            machines.Select(machine => new PlexServer("Server", machine, false, null, null, [])).ToList());
+            machines.Select(machine => new PlexServer("Server", machine, false, ServerAccess, null, [])).ToList());
 
     private RequesterService Service(WondarrDbContext context) =>
-        new(context, _tv, _plex, Settings(context), _secrets, _time);
+        new(context, _tv, _plex, _server, Settings(context), _secrets, _time);
 
     private static RequestSettingsService Settings(WondarrDbContext context) =>
         new(new SettingsRepository(context), context);

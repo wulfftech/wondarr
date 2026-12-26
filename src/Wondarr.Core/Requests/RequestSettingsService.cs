@@ -89,6 +89,7 @@ public sealed class RequestSettingsService : IRequestSettingsService
         ArgumentNullException.ThrowIfNull(settings);
 
         CheckLimit(settings.NewRequesterWeeklySongLimit, "newRequesterWeeklySongLimit");
+        CheckApproval(settings.NewRequesterApproval, "newRequesterApproval");
 
         if (settings.QualityProfileId is { } profileId
             && !await _database.QualityProfiles.AnyAsync(row => row.Id == profileId, cancellationToken).ConfigureAwait(false))
@@ -119,6 +120,15 @@ public sealed class RequestSettingsService : IRequestSettingsService
         await _repository.SetAsync(SettingKey, settings, cancellationToken).ConfigureAwait(false);
 
         return settings;
+    }
+
+    /// <summary>Refuses an approval that is only a number: the JSON reader lets any integer through as an enum.</summary>
+    internal static void CheckApproval(RequestApproval approval, string field)
+    {
+        if (!Enum.IsDefined(approval))
+        {
+            throw new RequestSettingsException(field, "Choose ask or auto.");
+        }
     }
 
     /// <summary>Refuses a weekly limit outside 0 to <see cref="RequestSettings.MaxWeeklySongLimit"/>.</summary>

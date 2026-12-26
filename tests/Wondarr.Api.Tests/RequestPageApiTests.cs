@@ -36,6 +36,7 @@ public sealed class RequestPageApiTests : IDisposable
     private const string SignInCookie = "WondarrRequestSignIn";
 
     private readonly IPlexTvClient _tv = Substitute.For<IPlexTvClient>();
+    private readonly IPlexServerClient _server = Substitute.For<IPlexServerClient>();
     private readonly IIdentityResolver _identities = Substitute.For<IIdentityResolver>();
     private readonly IDeezerClient _deezer = Substitute.For<IDeezerClient>();
     private readonly IAlbumService _albums = Substitute.For<IAlbumService>();
@@ -47,8 +48,10 @@ public sealed class RequestPageApiTests : IDisposable
         _factory = new WondarrAppFactory(configureServices: services =>
         {
             services.RemoveAll<IPlexTvClient>();
+            services.RemoveAll<IPlexServerClient>();
             services.RemoveAll<IAlbumService>();
             services.AddSingleton(_tv);
+            services.AddSingleton(_server);
             services.AddSingleton(_identities);
             services.AddSingleton(_deezer);
             services.AddSingleton(_albums);
@@ -579,7 +582,7 @@ public sealed class RequestPageApiTests : IDisposable
         var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
         await settings.SetAsync(
             PlexConnectionService.SettingKey,
-            new PlexConnectionSettings { ClientIdentifier = "client", MachineIdentifier = Machine },
+            new PlexConnectionSettings { ClientIdentifier = "client", MachineIdentifier = Machine, ServerUrl = "http://plex.test:32400" },
             CancellationToken.None);
         await scope.ServiceProvider.GetRequiredService<IRequestSettingsService>().UpdateAsync(
             new RequestSettings { Enabled = true, NewRequesterWeeklySongLimit = limit }, CancellationToken.None);

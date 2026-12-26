@@ -43,7 +43,7 @@ public interface IRequesterService
 
     /// <summary>
     /// Checks a PIN. Once it is approved, the account is let in when plex.tv lists the selected Plex server
-    /// for it. The token is used for that check only: it is neither stored nor returned.
+    /// for it and that server accepts the account. The token is used for that check only: it is neither stored nor returned.
     /// </summary>
     /// <param name="pinId">The PIN.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -88,6 +88,7 @@ public sealed class RequesterService : IRequesterService
     private readonly WondarrDbContext _database;
     private readonly IPlexTvClient _tv;
     private readonly IPlexConnectionService _plex;
+    private readonly IPlexServerClient _server;
     private readonly IRequestSettingsService _settings;
     private readonly ISecretRegistry _secrets;
     private readonly TimeProvider _time;
@@ -96,6 +97,7 @@ public sealed class RequesterService : IRequesterService
     /// <param name="database">The Wondarr database.</param>
     /// <param name="tv">plex.tv.</param>
     /// <param name="plex">The owner's connection, for the client identifier and the selected server.</param>
+    /// <param name="server">The selected server, which has the last word on who may use it.</param>
     /// <param name="settings">What a new requester starts with.</param>
     /// <param name="secrets">Keeps a requester's token out of the log for as long as it is held.</param>
     /// <param name="time">The clock.</param>
@@ -103,6 +105,7 @@ public sealed class RequesterService : IRequesterService
         WondarrDbContext database,
         IPlexTvClient tv,
         IPlexConnectionService plex,
+        IPlexServerClient server,
         IRequestSettingsService settings,
         ISecretRegistry secrets,
         TimeProvider time)
@@ -110,6 +113,7 @@ public sealed class RequesterService : IRequesterService
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(tv);
         ArgumentNullException.ThrowIfNull(plex);
+        ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(secrets);
         ArgumentNullException.ThrowIfNull(time);
@@ -117,6 +121,7 @@ public sealed class RequesterService : IRequesterService
         _database = database;
         _tv = tv;
         _plex = plex;
+        _server = server;
         _settings = settings;
         _secrets = secrets;
         _time = time;
@@ -141,15 +146,20 @@ public sealed class RequesterService : IRequesterService
         }
 
         var token = pin.AuthToken;
-        _secrets.Register(token);
+
+        // Out of the log while it is in use, and forgotten with the last of these lines.
+        using var held = _secrets.Hold(token);
 
         var servers = await _tv
             .GetServersAsync(token, connection.ClientIdentifier, cancellationToken)
             .ConfigureAwait(false);
+        var listed = string.IsNullOrEmpty(connection.MachineIdentifier)
+            ? null
+            : servers.FirstOrDefault(server => string.Equals(
+                server.MachineIdentifier, connection.MachineIdentifier, StringComparison.Ordinal));
 
-        if (string.IsNullOrEmpty(connection.MachineIdentifier)
-            || !servers.Any(server => string.Equals(
-                server.MachineIdentifier, connection.MachineIdentifier, StringComparison.Ordinal)))
+        if (listed is null
+            || !await IsAcceptedByServerAsync(connection.ServerUrl, listed.AccessToken, cancellationToken).ConfigureAwait(false))
         {
             return new RequesterSignIn(RequesterSignInStatus.Refused);
         }
@@ -226,6 +236,7 @@ public sealed class RequesterService : IRequesterService
         CancellationToken cancellationToken)
     {
         RequestSettingsService.CheckLimit(weeklySongLimit ?? 0, "weeklySongLimit");
+        RequestSettingsService.CheckApproval(approval ?? RequestApproval.Ask, "approval");
 
         var requester = await _database.Requesters
             .FirstOrDefaultAsync(row => row.Id == id, cancellationToken)
@@ -251,6 +262,35 @@ public sealed class RequesterService : IRequesterService
         var used = await RequestAllowance.UsedAsync(_database, id, _time, cancellationToken).ConfigureAwait(false);
 
         return new RequesterView(requester, used);
+    }
+
+    /// <summary>
+    /// Asks the selected server itself, at the address the owner chose, with the token plex.tv gave this account
+    /// for it. The list alone proves only that plex.tv knows a server under that identifier for the account;
+    /// another server claiming the same identifier would get a token this one does not accept.
+    /// </summary>
+    private async Task<bool> IsAcceptedByServerAsync(
+        string? serverUrl,
+        string? accessToken,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(accessToken) || !Uri.TryCreate(serverUrl, UriKind.Absolute, out var server))
+        {
+            return false;
+        }
+
+        using var held = _secrets.Hold(accessToken);
+
+        try
+        {
+            await _server.GetSectionsAsync(server, accessToken, cancellationToken).ConfigureAwait(false);
+
+            return true;
+        }
+        catch (PlexUnauthorizedException)
+        {
+            return false;
+        }
     }
 
     private async Task<Requester> SaveAsync(PlexAccount account, CancellationToken cancellationToken)
