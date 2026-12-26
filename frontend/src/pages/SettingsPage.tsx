@@ -13,6 +13,7 @@ import { NotificationsSettingsPage } from './settings/NotificationsSettingsPage'
 import { PlexSettingsPage } from './settings/PlexSettingsPage';
 import { QualityProfilesPage } from './settings/QualityProfilesPage';
 import { ReferenceLibrariesPage } from './settings/ReferenceLibrariesPage';
+import { RequestSettingsPage } from './settings/RequestSettingsPage';
 import { SoulseekSettingsPage } from './settings/SoulseekSettingsPage';
 import { YouTubeSettingsPage } from './settings/YouTubeSettingsPage';
 
@@ -32,7 +33,8 @@ type SettingsSection =
   | 'navidrome'
   | 'autopulse'
   | 'importlists'
-  | 'notifications';
+  | 'notifications'
+  | 'requests';
 
 const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'general', label: 'General' },
@@ -50,6 +52,7 @@ const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'autopulse', label: 'autopulse' },
   { value: 'importlists', label: 'Import lists' },
   { value: 'notifications', label: 'Notifications' },
+  { value: 'requests', label: 'Requests' },
 ];
 
 /** Settings: the quality profiles, the library the songs are filed in, and the bundled slskd. */
@@ -70,6 +73,8 @@ export function SettingsPage() {
           void navigate(`/settings/${value}`);
         }}
         data={SECTIONS}
+        // Every section stays in reach: on one line the last ones are cut off below about 1700 px.
+        style={{ flexWrap: 'wrap', alignSelf: 'flex-start' }}
       />
 
       {active === 'general' && <GeneralSettingsPage />}
@@ -87,6 +92,7 @@ export function SettingsPage() {
       {active === 'autopulse' && <AutopulseSettingsPage />}
       {active === 'importlists' && <ImportListsSettingsPage />}
       {active === 'notifications' && <NotificationsSettingsPage />}
+      {active === 'requests' && <RequestSettingsPage />}
     </Stack>
   );
 }

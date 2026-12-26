@@ -209,4 +209,31 @@ public class SecretRegistryTests
 
         registry.Redact("echo a%2Bb%3Dc and a+b=c").Should().Be("echo a%2Bb%3Dc and a+b=c");
     }
+
+    [Fact]
+    public void A_held_secret_is_redacted_in_every_form_until_its_last_hold_ends()
+    {
+        var registry = new SecretRegistry();
+        var first = registry.Hold("one+time/token");
+        var second = registry.Hold("one+time/token");
+
+        registry.Redact("one+time/token one%2Btime%2Ftoken").Should().Be("(removed) (removed)");
+        first.Dispose();
+        first.Dispose();
+        registry.Redact("one+time/token").Should().Be("(removed)", "it is still held once");
+        second.Dispose();
+        registry.Redact("one+time/token").Should().Be("one+time/token");
+    }
+
+    [Fact]
+    public void Ending_a_hold_never_uncovers_a_registered_secret()
+    {
+        var registry = new SecretRegistry();
+        registry.Register("0123456789abcdef");
+
+        registry.Hold("0123456789abcdef").Dispose();
+        registry.Hold(null).Dispose();
+
+        registry.Redact("0123456789abcdef").Should().Be("(removed)");
+    }
 }

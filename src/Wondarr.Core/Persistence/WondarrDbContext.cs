@@ -123,6 +123,15 @@ public sealed class WondarrDbContext : DbContext
     /// <summary>Gets the Discover suggestions the user turned down.</summary>
     public DbSet<DiscoverDismissal> DiscoverDismissals => Set<DiscoverDismissal>();
 
+    /// <summary>Gets the people who may use the request page.</summary>
+    public DbSet<Requester> Requesters => Set<Requester>();
+
+    /// <summary>Gets the requests they made.</summary>
+    public DbSet<MusicRequest> MusicRequests => Set<MusicRequest>();
+
+    /// <summary>Gets the songs of the requests.</summary>
+    public DbSet<MusicRequestItem> MusicRequestItems => Set<MusicRequestItem>();
+
     /// <summary>
     /// SQLite has no date type, so values come back with <see cref="DateTimeKind.Unspecified"/>.
     /// Everything is stored as UTC; mark it so on the way out to keep arithmetic with
@@ -149,6 +158,11 @@ public sealed class WondarrDbContext : DbContext
         modelBuilder.ApplyConfiguration(new DownloadClientConfiguration());
         modelBuilder.ApplyConfiguration(new CompactMoveConfiguration());
         modelBuilder.ApplyConfiguration(new DiscoverDismissalConfiguration());
+
+        var requests = new MusicRequestConfiguration();
+        modelBuilder.ApplyConfiguration<Requester>(requests);
+        modelBuilder.ApplyConfiguration<MusicRequest>(requests);
+        modelBuilder.ApplyConfiguration<MusicRequestItem>(requests);
 
         modelBuilder.Entity<Setting>(entity =>
         {

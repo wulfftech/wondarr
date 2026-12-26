@@ -1,0 +1,58 @@
+.requester {
+    /* The app's dimmed text is under 4.5:1 at this size; this page takes the next step of the same scale. */
+    @mixin light {
+        --mantine-color-dimmed: var(--mantine-color-gray-7);
+    }
+
+    @mixin dark {
+        --mantine-color-dimmed: var(--mantine-color-dark-1);
+    }
+}
+
+.bar {
+    height: 56px;
+    border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.tabs {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--mantine-color-body);
+}
+
+.tab {
+    min-height: 48px;
+}
+
+.noCover {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--mantine-radius-sm);
+    background: var(--mantine-color-default-hover);
+}
+
+.preview {
+    position: relative;
+    flex: none;
+}
+
+.previewIcon {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--mantine-color-white);
+    background: rgb(0 0 0 / 72%);
+}
+
+.preview[aria-pressed='true'] .previewIcon {
+    background: var(--mantine-primary-color-filled);
+}

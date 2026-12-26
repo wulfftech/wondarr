@@ -73,6 +73,35 @@ public class PlexTvClientTests
         handler.Requests[1].Headers.GetValues("X-Plex-Token").Should().ContainSingle().Which.Should().Be(Token);
     }
 
+    [Theory]
+    [InlineData("""{"id":1001,"uuid":"abc","username":"user-one","title":"User One"}""", "user-one")]
+    [InlineData("""{"id":"1001","username":"","title":"User One"}""", "User One")]
+    [InlineData("""{"id":1001}""", "1001")]
+    public async Task GetAccount_reads_whose_token_it_is(string body, string name)
+    {
+        var handler = new StubHttpMessageHandler(_ => PlexFixtures.Body(body));
+
+        var account = await CreateClient(handler).GetAccountAsync(Token, ClientIdentifier, CancellationToken.None);
+
+        account.Should().Be(new PlexAccount(1001, name));
+        var request = handler.Requests.Should().ContainSingle().Subject;
+        request.RequestUri!.AbsoluteUri.Should().Be("https://plex.tv/api/v2/user");
+        request.Headers.GetValues("X-Plex-Token").Should().Equal(Token);
+    }
+
+    [Theory]
+    [InlineData("""{"username":"nobody"}""")]
+    [InlineData("""{"id":0}""")]
+    [InlineData("""{"id":-5}""")]
+    public async Task GetAccount_refuses_an_answer_that_names_nobody(string body)
+    {
+        var handler = new StubHttpMessageHandler(_ => PlexFixtures.Body(body));
+
+        var act = () => CreateClient(handler).GetAccountAsync(Token, ClientIdentifier, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<PlexException>()).Which.Message.Should().NotContain(Token);
+    }
+
     [Fact]
     public async Task CheckPin_reports_a_pending_pin_as_neither_expired_nor_authorised()
     {

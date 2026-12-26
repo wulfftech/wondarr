@@ -305,6 +305,8 @@ public sealed class DownloadClientServiceTests : IDisposable
     /// <summary>The registry the service needs; these tests assert on the settings, not the redaction.</summary>
     private sealed class NoopSecretRegistry : Wondarr.Core.Logging.ISecretRegistry
     {
+        public IDisposable Hold(string? secret) => new MemoryStream();
+
         public void Register(string? secret)
         {
         }

@@ -22,7 +22,7 @@ public sealed record SongAddOptions
     /// </summary>
     public string? AlbumReleaseId { get; init; }
 
-    /// <summary>Gets what added the songs: <c>ui</c>, <c>api</c> or <c>list:{id}</c>.</summary>
+    /// <summary>Gets what added the songs: <c>ui</c>, <c>api</c>, <c>album</c>, <c>list:{id}</c> or <c>request:{id}</c>.</summary>
     public string AddedBy { get; init; } = "ui";
 
     /// <summary>

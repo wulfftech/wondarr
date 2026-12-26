@@ -132,6 +132,9 @@ public sealed record AlbumAddRequest
 
     /// <summary>Whether the new songs are wanted.</summary>
     public bool Monitored { get; init; } = true;
+
+    /// <summary>What is recorded as having added the songs: <c>album</c>, or <c>request:{id}</c>.</summary>
+    public string AddedBy { get; init; } = "album";
 }
 
 /// <summary>One track an album add could not add, and why.</summary>

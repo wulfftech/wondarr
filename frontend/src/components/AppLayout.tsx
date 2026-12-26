@@ -17,6 +17,7 @@ import {
   Download,
   GitMerge,
   HeartPulse,
+  Inbox,
   Library,
   Moon,
   Plus,
@@ -36,6 +37,7 @@ import { useHealth } from '../api/hooks';
 import { useMusicVideoMatchSummary } from '../api/musicVideoMatch';
 import { useMusicVideosEnabled } from '../api/musicVideos';
 import { useMatchQueueTotal } from '../api/references';
+import { useRequestStatus } from '../api/requests';
 import { isProblem } from '../api/types';
 import { FeedbackButton } from './FeedbackButton';
 import { UpdateBadge } from './UpdateBadge';
@@ -46,6 +48,7 @@ const NAV_ITEMS = [
   { to: '/wanted', match: ['/wanted'], label: 'Wanted', icon: Star },
   { to: '/discover', match: ['/discover'], label: 'Discover', icon: Radio },
   { to: '/match', match: ['/match'], label: 'Match', icon: GitMerge },
+  { to: '/requests', match: ['/requests'], label: 'Requests', icon: Inbox },
   { to: '/activity', match: ['/activity'], label: 'Activity', icon: Activity },
   { to: '/settings', match: ['/settings'], label: 'Settings', icon: Settings },
   { to: '/system/status', match: ['/system/status'], label: 'System', icon: HeartPulse },
@@ -140,6 +143,8 @@ export function AppLayout() {
   const videosLoading = videosEnabled && videoSummary.data === undefined && !videoSummary.isError;
   const matchBadge = videosLoading ? 0 : (matchTotal ?? 0) + videoAmbiguous;
   const showDisconnected = useAfterGrace(!useEventStreamConnected(), DISCONNECTED_GRACE_MS);
+  const requests = useRequestStatus().data;
+  const pendingRequests = Number(requests?.pending ?? 0);
   const { pathname } = useLocation();
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
 
@@ -183,25 +188,37 @@ export function AppLayout() {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
-        {NAV_ITEMS.map(({ to, match, label, icon: Icon }) => (
-          <MantineNavLink
-            key={to}
-            component={NavLink}
-            to={to}
-            active={match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))}
-            label={label}
-            // Following the link to the page already open changes no pathname, so close on the tap itself.
-            onClick={closeNav}
-            leftSection={<Icon size={16} />}
-            rightSection={
-              label === 'Match' && matchBadge > 0 ? (
-                <Badge variant="light" color="yellow" aria-label={matchBadgeLabel(matchTotal ?? 0, videoAmbiguous)}>
-                  {matchBadge}
-                </Badge>
-              ) : undefined
-            }
-          />
-        ))}
+        {NAV_ITEMS.filter(({ to }) => to !== '/requests' || requests?.enabled === true).map(
+          ({ to, match, label, icon: Icon }) => (
+            <MantineNavLink
+              key={to}
+              component={NavLink}
+              to={to}
+              active={match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))}
+              label={label}
+              // Following the link to the page already open changes no pathname, so close on the tap itself.
+              onClick={closeNav}
+              leftSection={<Icon size={16} />}
+              rightSection={
+                label === 'Match' && matchBadge > 0 ? (
+                  <Badge variant="light" color="yellow" aria-label={matchBadgeLabel(matchTotal ?? 0, videoAmbiguous)}>
+                    {matchBadge}
+                  </Badge>
+                ) : label === 'Requests' && pendingRequests > 0 ? (
+                  <Badge
+                    variant="light"
+                    color="yellow"
+                    aria-label={
+                      pendingRequests === 1 ? '1 pending request' : `${String(pendingRequests)} pending requests`
+                    }
+                  >
+                    {pendingRequests}
+                  </Badge>
+                ) : undefined
+              }
+            />
+          ),
+        )}
       </AppShell.Navbar>
 
       <AppShell.Main>

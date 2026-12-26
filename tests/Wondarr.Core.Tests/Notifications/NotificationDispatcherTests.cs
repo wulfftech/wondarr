@@ -11,6 +11,7 @@ using Wondarr.Core.Importing;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Notifications;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.Requests;
 using Wondarr.Core.Tests.Persistence;
 using Wondarr.Core.Updates;
 using Xunit;
@@ -61,6 +62,7 @@ public sealed class NotificationDispatcherTests : IAsyncDisposable
         services.AddSingleton<IHandle<QueueItemChangedEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
         services.AddSingleton<IHandle<HealthCheckCompletedEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
         services.AddSingleton<IHandle<UpdateAvailableEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
+        services.AddSingleton<IHandle<MusicRequestSubmittedEvent>>(provider => provider.GetRequiredService<NotificationDispatcher>());
         services.AddSingleton<IEventAggregator, EventAggregator>();
 
         _services = services.BuildServiceProvider();
@@ -186,6 +188,42 @@ public sealed class NotificationDispatcherTests : IAsyncDisposable
         sent.Body.Should().Contain("Wondarr 0.2.0 is available (you have 0.1.0)")
             .And.Contain("https://github.com/wulfftech/wondarr/releases/tag/v0.2.0");
         sent.Update!.LatestVersion.Should().Be("0.2.0");
+        _discord.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_waiting_request_is_sent_to_the_notifications_that_subscribe_to_it_and_to_no_other()
+    {
+        long requestId;
+
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
+            var request = new MusicRequest
+            {
+                Requester = new Requester { ExternalId = "1001", Name = "User 1", SessionStamp = "stamp" },
+                Kind = MusicRequestKind.Album,
+                Source = "deezer",
+                SourceId = "1",
+                Title = "Glasshouse",
+                ArtistCredit = "The Tin Meridians",
+                SongCount = 11,
+            };
+            database.MusicRequests.Add(request);
+            await database.SaveChangesAsync();
+            requestId = request.Id;
+        }
+
+        await SeedNotificationAsync("Requests", "Webhook", NotificationEventNames.Request);
+        await SeedNotificationAsync("Imports", "Discord", NotificationEventNames.Import);
+
+        await _aggregator.PublishAsync(new MusicRequestSubmittedEvent(requestId), Token);
+
+        await WaitUntilAsync(() => _webhook.Sent.Count == 1, "the request to be sent");
+        _webhook.Sent[0].Should().BeEquivalentTo(new NotificationMessage(
+            NotificationEventNames.Request,
+            "Requested: The Tin Meridians – Glasshouse",
+            "Album, 11 songs. Requested by User 1"));
         _discord.Sent.Should().BeEmpty();
     }
 

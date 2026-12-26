@@ -27,9 +27,12 @@ public static class NotificationEventNames
     /// <summary>A newer Wondarr release exists; sent once per new version, never for a development build.</summary>
     public const string Update = "update";
 
+    /// <summary>A request from the request page waits for the owner.</summary>
+    public const string Request = "request";
+
     /// <summary>The test message the API sends; never selectable, so it is not in <see cref="All"/>.</summary>
     public const string Test = "test";
 
     /// <summary>Every event a user may subscribe to.</summary>
-    public static readonly IReadOnlyList<string> All = [Grab, Download, Import, Upgrade, Failure, Health, Update];
+    public static readonly IReadOnlyList<string> All = [Grab, Download, Import, Upgrade, Failure, Health, Update, Request];
 }

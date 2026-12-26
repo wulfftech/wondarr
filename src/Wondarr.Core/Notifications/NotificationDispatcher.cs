@@ -5,6 +5,7 @@ using Wondarr.Core.HealthCheck;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.Requests;
 using Wondarr.Core.Updates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +29,8 @@ public sealed partial class NotificationDispatcher : BackgroundService,
     IHandle<SongImportedEvent>,
     IHandle<QueueItemChangedEvent>,
     IHandle<HealthCheckCompletedEvent>,
-    IHandle<UpdateAvailableEvent>
+    IHandle<UpdateAvailableEvent>,
+    IHandle<MusicRequestSubmittedEvent>
 {
     /// <summary>How many events may wait for a send before the newest is dropped.</summary>
     public const int QueueCapacity = 500;
@@ -132,6 +134,14 @@ public sealed partial class NotificationDispatcher : BackgroundService,
     }
 
     /// <inheritdoc />
+    public Task HandleAsync(MusicRequestSubmittedEvent message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        return Enqueue(new WorkItem(NotificationEventNames.Request, RequestId: message.RequestId));
+    }
+
+    /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -201,6 +211,10 @@ public sealed partial class NotificationDispatcher : BackgroundService,
         else if (item.Event == NotificationEventNames.Update)
         {
             messages = item.Update is { } update ? [UpdateMessage(update)] : [];
+        }
+        else if (item.Event == NotificationEventNames.Request)
+        {
+            messages = await RequestMessagesAsync(database, item.RequestId, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -566,6 +580,41 @@ public sealed partial class NotificationDispatcher : BackgroundService,
         Update = new NotificationUpdate(update.CurrentVersion, update.LatestVersion, update.ReleaseUrl),
     };
 
+    /// <summary>The message for a waiting request; none when it was settled or cancelled meanwhile.</summary>
+    private static async Task<IReadOnlyList<NotificationMessage>> RequestMessagesAsync(
+        WondarrDbContext database,
+        long requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await database.MusicRequests
+            .AsNoTracking()
+            .Include(row => row.Requester)
+            .FirstOrDefaultAsync(
+                row => row.Id == requestId && row.State == MusicRequestState.Requested,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (request is null)
+        {
+            return [];
+        }
+
+        var name = request.ArtistCredit is null
+            ? request.Title
+            : string.Concat(request.ArtistCredit, " – ", request.Title);
+        var kind = request.Kind == MusicRequestKind.Song
+            ? "Song"
+            : string.Concat(request.Kind, ", ", request.SongCount, request.SongCount == 1 ? " song" : " songs");
+
+        return
+        [
+            new NotificationMessage(
+                NotificationEventNames.Request,
+                string.Concat("Requested: ", name),
+                string.Concat(kind, ". Requested by ", request.Requester.Name)),
+        ];
+    }
+
     private static Task<Song?> LoadSongAsync(
         WondarrDbContext database,
         long songId,
@@ -631,6 +680,7 @@ public sealed partial class NotificationDispatcher : BackgroundService,
     /// <param name="IsUpgrade">Whether the import replaced a file.</param>
     /// <param name="Results">The health results, for a health event.</param>
     /// <param name="Update">The newer release, for an update event.</param>
+    /// <param name="RequestId">The request, for a request event.</param>
     private sealed record WorkItem(
         string Event,
         long SongId = 0,
@@ -638,5 +688,6 @@ public sealed partial class NotificationDispatcher : BackgroundService,
         long SongFileId = 0,
         bool IsUpgrade = false,
         IReadOnlyList<HealthCheck.HealthCheck>? Results = null,
-        UpdateAvailableEvent? Update = null);
+        UpdateAvailableEvent? Update = null,
+        long RequestId = 0);
 }

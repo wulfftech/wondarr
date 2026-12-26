@@ -1,5 +1,8 @@
 using System.Net;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Wondarr.Core.Persistence;
+using Wondarr.Core.Requests;
 using Xunit;
 
 namespace Wondarr.Api.Tests;
@@ -85,6 +88,59 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_request_page_is_its_own_page_open_to_anyone_once_it_is_on()
+    {
+        using var factory = Create([.. WithSpa(), ("Server:UrlBase", "/wondarr")]);
+        await TurnRequestPageOnAsync(factory);
+        using var client = factory.CreateClient(RemoteAddress);
+
+        foreach (var path in new[] { "/wondarr/request", "/wondarr/request/", "/wondarr/request/requests" })
+        {
+            using var page = await client.GetAsync(new Uri(path, UriKind.Relative));
+            page.StatusCode.Should().Be(HttpStatusCode.OK, path);
+            (await page.Content.ReadAsStringAsync()).Should()
+                .Be("""<base href="/wondarr/request/"><title>Requests</title>""");
+        }
+
+        using var asset = await client.GetAsync(new Uri("/wondarr/request/assets/request.js", UriKind.Relative));
+        asset.Headers.CacheControl!.ToString().Should().Be("public, max-age=31536000, immutable");
+    }
+
+    [Theory]
+    [InlineData("/request/index.html")]
+    [InlineData("/request/api/nothing")]
+    [InlineData("/request/missing.js")]
+    [InlineData("/request/initialize.json")]
+    public async Task What_the_request_page_does_not_have_is_refused_and_never_the_main_app(string path)
+    {
+        using var factory = Create(WithSpa());
+        await TurnRequestPageOnAsync(factory);
+        using var client = factory.CreateClient(LocalAddress);
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Unauthorized);
+        (await response.Content.ReadAsStringAsync()).Should().NotContain("<div id").And.NotContain(factory.ApiKey);
+    }
+
+    [Fact]
+    public async Task While_it_is_off_the_request_pages_files_are_not_served_either()
+    {
+        using var factory = Create(WithSpa());
+        using var client = factory.CreateClient(LocalAddress);
+
+        foreach (var path in new[] { "/request/", "/request/assets/request.js" })
+        {
+            using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, path);
+        }
+
+        // The main app's own /requests page is another path.
+        using var owner = await client.GetAsync(new Uri("/requests", UriKind.Relative));
+        (await owner.Content.ReadAsStringAsync()).Should().Contain("<div id");
+    }
+
+    [Fact]
     public async Task An_unknown_api_path_is_a_404_and_not_the_spa()
     {
         using var factory = Create(WithSpa());
@@ -162,6 +218,13 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     /// <summary>A web root with the built SPA: index.html and its hashed assets.</summary>
+    private static async Task TurnRequestPageOnAsync(WondarrAppFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ISettingsRepository>().SetAsync(
+            RequestSettingsService.SettingKey, new RequestSettings { Enabled = true }, CancellationToken.None);
+    }
+
     private (string Key, string Value)[] WithSpa()
     {
         var root = CreateWebRoot(new Dictionary<string, string>
@@ -177,6 +240,8 @@ public sealed class SpaHostingTests : IDisposable
                 </html>
                 """,
             [Path.Combine("assets", "app.js")] = AppJs,
+            [Path.Combine("request", "index.html")] = """<base href="__URL_BASE__/request/"><title>Requests</title>""",
+            [Path.Combine("request", "assets", "request.js")] = AppJs,
         });
 
         _webRoots.Add(root);

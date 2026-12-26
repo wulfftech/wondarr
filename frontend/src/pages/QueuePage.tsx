@@ -25,6 +25,7 @@ import {
   type QueueResource,
   type RemoveQueueItemInput,
 } from '../api/queue';
+import { formatAge } from '../components/age';
 import { ContainerLine } from '../components/ContainerLine';
 import { PagedTable, type PagedColumn } from '../components/PagedTable';
 import { SongLink } from '../components/song/SongLink';
@@ -65,35 +66,6 @@ const STATE_COLOURS: Record<QueueItemStateName, MantineColor> = {
   failed: 'red',
   cancelled: 'gray',
 };
-
-/** How long ago a grab was recorded, short enough for a table cell. */
-function formatAge(iso: string | null | undefined): string {
-  if (iso === null || iso === undefined || iso === '') {
-    return '—';
-  }
-
-  const parsed = new Date(iso);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return '—';
-  }
-
-  const seconds = Math.max(0, Math.round((Date.now() - parsed.getTime()) / 1000));
-
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-
-  if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)}m`;
-  }
-
-  if (seconds < 86400) {
-    return `${Math.floor(seconds / 3600)}h`;
-  }
-
-  return `${Math.floor(seconds / 86400)}d`;
-}
 
 /** The state as a badge; a peer's own queue position is part of the label when there is one. */
 function StateBadge({ item }: { item: QueueResource }) {

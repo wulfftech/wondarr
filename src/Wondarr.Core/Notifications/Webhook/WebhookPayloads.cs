@@ -35,6 +35,9 @@ internal static class WebhookEventTypes
 
     /// <summary>A newer Wondarr release exists. Lidarr has no equivalent, so the name is Wondarr's own.</summary>
     public const string Update = "Update";
+
+    /// <summary>A request waits for the owner. Lidarr has no equivalent, so the name is Wondarr's own.</summary>
+    public const string Request = "Request";
 }
 
 /// <summary>

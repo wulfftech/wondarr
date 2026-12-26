@@ -21,6 +21,13 @@ public interface ISecretRegistry
     /// <see cref="CleanseLogMessage"/> for the secrets Wondarr has not been told about.
     /// </summary>
     string Redact(string text);
+
+    /// <summary>
+    /// Redacts a secret only until the result is disposed, for one that is used once and then dropped. A
+    /// secret registered with <see cref="Register"/> stays redacted whatever is released here.
+    /// </summary>
+    /// <param name="secret">The value to hide. Blank and very short values are ignored.</param>
+    IDisposable Hold(string? secret);
 }
 
 /// <summary>
@@ -36,6 +43,7 @@ public sealed class SecretRegistry : ISecretRegistry
 
     private readonly Lock _gate = new();
     private readonly HashSet<string> _secrets = new(StringComparer.Ordinal);
+    private readonly List<HashSet<string>> _held = [];
 
     // Longest first, so a registered secret is never eaten by a shorter one that contains it.
     private volatile string[] _snapshot = [];
@@ -47,41 +55,72 @@ public sealed class SecretRegistry : ISecretRegistry
             return;
         }
 
+        var forms = FormsOf(secret);
+
+        lock (_gate)
+        {
+            var known = _secrets.Count;
+            _secrets.UnionWith(forms);
+
+            if (_secrets.Count > known)
+            {
+                TakeSnapshot();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public IDisposable Hold(string? secret)
+    {
+        var forms = string.IsNullOrEmpty(secret) || secret.Length < MinimumSecretLength ? [] : FormsOf(secret);
+
+        lock (_gate)
+        {
+            _held.Add(forms);
+            TakeSnapshot();
+        }
+
+        return new Held(this, forms);
+    }
+
+    private void Release(HashSet<string> forms)
+    {
+        lock (_gate)
+        {
+            // By reference: the same secret may be held twice, and each hold ends on its own.
+            _held.RemoveAll(held => ReferenceEquals(held, forms));
+            TakeSnapshot();
+        }
+    }
+
+    private void TakeSnapshot() =>
+        _snapshot = [.. _secrets.Concat(_held.SelectMany(forms => forms)).Distinct(StringComparer.Ordinal).OrderByDescending(value => value.Length)];
+
+    private static HashSet<string> FormsOf(string secret)
+    {
         // An indexer that refuses a request often echoes its URL or query back, percent-encoded, or
         // in an HTML page, so a key with a reserved character (+ / = & and the like) comes back in
         // one of those forms. A form equal to one already registered adds nothing.
         var percentEncoded = Uri.EscapeDataString(secret);
         var urlEncoded = WebUtility.UrlEncode(secret);
+        var forms = new HashSet<string>(StringComparer.Ordinal);
 
-        lock (_gate)
-        {
-            var added = AddWithJsonForm(secret);
-            added |= AddWithJsonForm(percentEncoded);
-            added |= AddWithJsonForm(LowerCasePercentHex(percentEncoded));
-            added |= AddWithJsonForm(urlEncoded);
-            added |= AddWithJsonForm(LowerCasePercentHex(urlEncoded));
-            added |= AddWithJsonForm(WebUtility.HtmlEncode(secret));
+        AddWithJsonForm(forms, secret);
+        AddWithJsonForm(forms, percentEncoded);
+        AddWithJsonForm(forms, LowerCasePercentHex(percentEncoded));
+        AddWithJsonForm(forms, urlEncoded);
+        AddWithJsonForm(forms, LowerCasePercentHex(urlEncoded));
+        AddWithJsonForm(forms, WebUtility.HtmlEncode(secret));
 
-            if (added)
-            {
-                _snapshot = [.. _secrets.OrderByDescending(value => value.Length)];
-            }
-        }
+        return forms;
     }
 
     // The JSON log writes the text already escaped, where a quote or a backslash in the secret no
     // longer matches its form as it was, so the escaped form is registered with every form.
-    private bool AddWithJsonForm(string form)
+    private static void AddWithJsonForm(HashSet<string> forms, string form)
     {
-        var added = _secrets.Add(form);
-        var escaped = JsonEscape(form);
-
-        if (escaped != form)
-        {
-            added |= _secrets.Add(escaped);
-        }
-
-        return added;
+        forms.Add(form);
+        forms.Add(JsonEscape(form));
     }
 
     /// <summary>
@@ -167,5 +206,10 @@ public sealed class SecretRegistry : ISecretRegistry
         }
 
         return CleanseLogMessage.Cleanse(text);
+    }
+
+    private sealed class Held(SecretRegistry owner, HashSet<string> forms) : IDisposable
+    {
+        public void Dispose() => owner.Release(forms);
     }
 }

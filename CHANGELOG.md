@@ -4,6 +4,17 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+**Upgrading from 0.1.26:** one small database migration, applied at start.
+
+### Added
+
+- **Request page.** People at home can ask for a song, an album or an artist's ten most played songs at `/request`, signed in with their own Plex account and without access to the app. Off by default: turn it on under **Settings → Requests**. You approve or decline on the new **Requests** page, or set a person to Auto; each person has a weekly song limit (20 to start with). See [Request page](https://wulfftech.github.io/wondarr/guides/request-page/).
+- A notification can listen to **On request**. Health warns while the request page is on and the app itself opens without a login on the home network.
+
+### Fixed
+
+- Every section under **Settings** can be reached in a narrower window; the last ones were cut off.
+
 ## [0.1.26] — 2026-12-25
 
 Fixes from a full code review: imports, music videos, search, the queue and the reference library. Update by pulling `:0.1` (or `:0.1.26`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

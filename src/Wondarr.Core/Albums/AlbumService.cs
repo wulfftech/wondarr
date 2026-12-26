@@ -266,7 +266,7 @@ public sealed partial class AlbumService : IAlbumService
             LibraryId = request.LibraryId,
             QualityProfileId = request.QualityProfileId,
             Monitored = request.Monitored,
-            AddedBy = "album",
+            AddedBy = request.AddedBy,
             AlbumReleaseId = request.Album.Source == AlbumRef.MusicBrainzSource ? request.Album.Id : null,
 
             // One track the database refuses is reported with the others that failed; the rest is added.

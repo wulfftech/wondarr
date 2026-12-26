@@ -19,8 +19,13 @@ public sealed partial class IndexHtmlProvider
     /// <summary>The placeholder Vite leaves in <c>index.html</c>.</summary>
     public const string UrlBaseToken = "__URL_BASE__";
 
-    private const string IndexHtmlPath = "index.html";
+    /// <summary>The main app's page, relative to the web root.</summary>
+    public const string MainPage = "index.html";
 
+    /// <summary>The request page (ADR-0015), a bundle of its own, relative to the web root.</summary>
+    public const string RequestPage = "request/index.html";
+
+    private readonly string _path;
     private readonly IFileProvider _webRoot;
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly ILogger<IndexHtmlProvider> _logger;
@@ -34,8 +39,10 @@ public sealed partial class IndexHtmlProvider
     public IndexHtmlProvider(
         IFileProvider webRoot,
         IOptionsMonitor<ServerOptions> serverOptions,
-        ILogger<IndexHtmlProvider> logger)
+        ILogger<IndexHtmlProvider> logger,
+        string path = MainPage)
     {
+        _path = path;
         _webRoot = webRoot;
         _serverOptions = serverOptions;
         _logger = logger;
@@ -48,7 +55,7 @@ public sealed partial class IndexHtmlProvider
     public string? GetIndexHtml()
     {
         var urlBase = _serverOptions.CurrentValue.UrlBase;
-        var file = _webRoot.GetFileInfo(IndexHtmlPath);
+        var file = _webRoot.GetFileInfo(_path);
 
         if (!file.Exists)
         {

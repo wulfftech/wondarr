@@ -19,6 +19,8 @@ public static class FrontendServiceCollectionExtensions
         // The container owns the PhysicalFileProvider, so it is disposed with the host.
         services.AddSingleton<IFileProvider>(CreateWebRootFileProvider);
         services.AddSingleton<IndexHtmlProvider>();
+        services.AddKeyedSingleton(IndexHtmlProvider.RequestPage, (provider, _) =>
+            ActivatorUtilities.CreateInstance<IndexHtmlProvider>(provider, IndexHtmlProvider.RequestPage));
 
         return services;
     }

@@ -1,6 +1,7 @@
 using Wondarr.Api.Extensions;
 using Wondarr.Api.Frontend;
 using Wondarr.Api.Middleware;
+using Wondarr.Api.Requests;
 using Wondarr.Api.SignalR;
 using Wondarr.Api.YouTube;
 using Wondarr.Core;
@@ -104,6 +105,7 @@ app.UseSerilogRequestLogging(options =>
 app.UsePathBase(new PathString(urlBase));
 app.UseMiddleware<FrameProtectionMiddleware>();
 app.UseRateLimiter();
+app.UseMiddleware<RequestPageMiddleware>();
 app.UseWondarrFrontend();
 app.UseRouting();
 app.UseAuthentication();
@@ -124,6 +126,7 @@ app.MapScalarApiReference("/docs", options => options
         .WithOpenApiRoutePattern("/docs/{documentName}/openapi.json"))
     .AllowAnonymous();
 
+app.MapWondarrRequestPage();
 app.MapWondarrSpa();
 
 app.Run();
