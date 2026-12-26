@@ -187,9 +187,12 @@ public sealed class RequesterServiceTests : IDisposable
         await RefusedAsync(context, new RequestSettings { QualityProfileId = 999 }, "qualityProfileId");
         await RefusedAsync(context, new RequestSettings { LibraryId = 999 }, "libraryId");
 
-        Connection(null);
         await RefusedAsync(context, new RequestSettings { Enabled = true }, "enabled");
         (await Settings(context).GetAsync(Token)).Enabled.Should().BeFalse();
+
+        await new SettingsRepository(context).SetAsync(
+            PlexConnectionService.SettingKey, new PlexConnectionSettings { MachineIdentifier = Machine }, Token);
+        (await Settings(context).UpdateAsync(new RequestSettings { Enabled = true }, Token)).Enabled.Should().BeTrue();
     }
 
     [Theory]
@@ -209,7 +212,7 @@ public sealed class RequesterServiceTests : IDisposable
         (await new RequestPageAccessHealthCheck(settings, server).CheckAsync(Token)).Type.Should().Be(expected);
     }
 
-    private async Task RefusedAsync(WondarrDbContext context, RequestSettings settings, string field)
+    private static async Task RefusedAsync(WondarrDbContext context, RequestSettings settings, string field)
     {
         var act = () => Settings(context).UpdateAsync(settings, Token);
 
@@ -229,8 +232,8 @@ public sealed class RequesterServiceTests : IDisposable
     private RequesterService Service(WondarrDbContext context) =>
         new(context, _tv, _plex, Settings(context), _secrets, _time);
 
-    private RequestSettingsService Settings(WondarrDbContext context) =>
-        new(new SettingsRepository(context), context, _plex);
+    private static RequestSettingsService Settings(WondarrDbContext context) =>
+        new(new SettingsRepository(context), context);
 
     private async Task<WondarrDbContext> OpenAsync()
     {

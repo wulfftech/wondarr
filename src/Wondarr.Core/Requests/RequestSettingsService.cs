@@ -65,24 +65,17 @@ public sealed class RequestSettingsService : IRequestSettingsService
 
     private readonly ISettingsRepository _repository;
     private readonly WondarrDbContext _database;
-    private readonly IPlexConnectionService _plex;
 
     /// <summary>Initialises a new instance of the <see cref="RequestSettingsService"/> class.</summary>
     /// <param name="repository">Where the settings live.</param>
     /// <param name="database">Checks the profile and the library.</param>
-    /// <param name="plex">Says whether a Plex server is selected.</param>
-    public RequestSettingsService(
-        ISettingsRepository repository,
-        WondarrDbContext database,
-        IPlexConnectionService plex)
+    public RequestSettingsService(ISettingsRepository repository, WondarrDbContext database)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(plex);
 
         _repository = repository;
         _database = database;
-        _plex = plex;
     }
 
     /// <inheritdoc />
@@ -109,11 +102,18 @@ public sealed class RequestSettingsService : IRequestSettingsService
             throw new RequestSettingsException("libraryId", "That library does not exist.");
         }
 
-        // Without a selected server there is nothing to check a requester's access against.
-        if (settings.Enabled
-            && string.IsNullOrEmpty((await _plex.GetStateAsync(cancellationToken).ConfigureAwait(false)).MachineIdentifier))
+        if (settings.Enabled)
         {
-            throw new RequestSettingsException("enabled", "Select a Plex server in Settings → Plex first.");
+            // Without a selected server there is nothing to check a requester's access against. Read from the
+            // stored row: the connection service would come along into every request that reads these settings.
+            var plex = await _repository
+                .GetAsync<PlexConnectionSettings>(PlexConnectionService.SettingKey, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (string.IsNullOrEmpty(plex?.MachineIdentifier))
+            {
+                throw new RequestSettingsException("enabled", "Select a Plex server in Settings → Plex first.");
+            }
         }
 
         await _repository.SetAsync(SettingKey, settings, cancellationToken).ConfigureAwait(false);
