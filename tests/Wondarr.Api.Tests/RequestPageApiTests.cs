@@ -407,6 +407,29 @@ public sealed class RequestPageApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Turning_the_page_on_warns_at_once_while_the_app_opens_without_a_login()
+    {
+        await TurnOnAsync();
+        using var owner = Owner();
+        (await owner.GetStringAsync(Path("/ping"))).Should().NotBeNull();
+
+        using var saved = await owner.PutAsJsonAsync(
+            Path("/api/v1/request/settings"),
+            new { enabled = true, newRequesterApproval = "ask", newRequesterWeeklySongLimit = 20 });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await WaitAsync(async () =>
+        {
+            using var response = await owner.GetAsync(Path("/api/v1/health"));
+            var checks = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+            return checks.EnumerateArray().Any(check =>
+                check.GetProperty("source").GetString() == "RequestPageAccessHealthCheck"
+                && check.GetProperty("type").GetString() == "warning");
+        });
+    }
+
+    [Fact]
     public async Task The_owners_endpoints_need_the_api_key_and_name_a_bad_field()
     {
         using var anonymous = Browser();

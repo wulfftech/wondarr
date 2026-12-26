@@ -1,4 +1,5 @@
 using Wondarr.Api.Paging;
+using Wondarr.Core.Jobs;
 using Wondarr.Core.Requests;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,23 +15,28 @@ public sealed class MusicRequestController : ControllerBase
     private readonly IMusicRequestService _requests;
     private readonly IRequesterService _requesters;
     private readonly IRequestSettingsService _settings;
+    private readonly ICommandQueue _commands;
 
     /// <summary>Initialises a new instance of the <see cref="MusicRequestController"/> class.</summary>
     /// <param name="requests">The requests.</param>
     /// <param name="requesters">The people.</param>
     /// <param name="settings">The settings.</param>
+    /// <param name="commands">Runs the health checks again when the settings change.</param>
     public MusicRequestController(
         IMusicRequestService requests,
         IRequesterService requesters,
-        IRequestSettingsService settings)
+        IRequestSettingsService settings,
+        ICommandQueue commands)
     {
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(requesters);
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(commands);
 
         _requests = requests;
         _requesters = requesters;
         _settings = settings;
+        _commands = commands;
     }
 
     /// <summary>Lists requests, newest first.</summary>
@@ -99,6 +105,11 @@ public sealed class MusicRequestController : ControllerBase
         try
         {
             var saved = await _settings.UpdateAsync(resource.ToSettings(), cancellationToken).ConfigureAwait(false);
+
+            // The warning about an open main app belongs beside the switch that causes it, not 15 minutes later.
+            await _commands
+                .EnqueueAsync(CheckHealthCommandHandler.CommandName, null, CommandTrigger.Manual, cancellationToken)
+                .ConfigureAwait(false);
 
             return Ok(RequestSettingsResource.From(saved));
         }
