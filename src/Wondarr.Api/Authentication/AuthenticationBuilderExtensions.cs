@@ -2,6 +2,7 @@
 // Adapted for Wondarr: the cookie is always named WondarrAuth, so the Diacritical dependency
 // and the instance-name mangling are gone.
 
+using Wondarr.Api.Requests;
 using Wondarr.Core.Configuration;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -48,10 +49,13 @@ public static class AuthenticationBuilderExtensions
                 options.Events.OnValidatePrincipal = FormsSession.ValidateAsync;
             });
 
+        services.AddOptions<CookieAuthenticationOptions>(RequesterSession.SchemeName).Configure(RequesterSession.Configure);
+
         return services.AddAuthentication()
             .AddNone(nameof(AuthenticationMethod.None))
             .AddExternal(nameof(AuthenticationMethod.External))
             .AddCookie(nameof(AuthenticationMethod.Forms))
+            .AddCookie(RequesterSession.SchemeName)
             .AddApiKey("API", options =>
             {
                 options.HeaderName = "X-Api-Key";

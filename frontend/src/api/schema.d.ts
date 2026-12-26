@@ -1990,6 +1990,284 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    pending?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagingResourceOfMusicRequestResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/request/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MusicRequestStatusResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/request/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/request/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/request/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequestSettingsResource"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestSettingsResource"];
+                    "application/*+json": components["schemas"]["RequestSettingsResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequestSettingsResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequesterResource"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requester/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequesterInputResource"];
+                    "application/*+json": components["schemas"]["RequesterInputResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequesterResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/release": {
         parameters: {
             query?: never;
@@ -8136,6 +8414,32 @@ export interface components {
             acoustIdClientKey?: null | string;
             lastFmApiKey?: null | string;
         };
+        /** @enum {string} */
+        MusicRequestKind: "song" | "album" | "artist";
+        MusicRequestResource: {
+            /** Format: int64 */
+            id: number | string;
+            kind: components["schemas"]["MusicRequestKind"];
+            title: string;
+            artist: null | string;
+            coverUrl: null | string;
+            /** Format: int32 */
+            songCount: number | string;
+            requesterName: string;
+            status: components["schemas"]["RequestStatus"];
+            /** Format: int32 */
+            have: number | string;
+            /** Format: int32 */
+            total: number | string;
+            message: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MusicRequestStatusResource: {
+            enabled: boolean;
+            /** Format: int32 */
+            pending: number | string;
+        };
         MusicVideoBulkSearchAcceptedResource: {
             /** Format: int32 */
             queued: number | string;
@@ -8487,6 +8791,17 @@ export interface components {
             /** Format: int32 */
             totalRecords: number | string;
             records: components["schemas"]["MatchQueueItemResource"][];
+        };
+        PagingResourceOfMusicRequestResource: {
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            sortKey: string;
+            sortDirection: string;
+            /** Format: int32 */
+            totalRecords: number | string;
+            records: components["schemas"]["MusicRequestResource"][];
         };
         PagingResourceOfMusicVideoMatchRowResource: {
             /** Format: int32 */
@@ -8857,6 +9172,39 @@ export interface components {
             /** Format: date-time */
             libraryFileSince: string;
             libraryCopyRatesLower: boolean;
+        };
+        /** @enum {string} */
+        RequestApproval: "ask" | "auto";
+        RequestSettingsResource: {
+            enabled: boolean;
+            /** Format: int64 */
+            qualityProfileId: null | number | string;
+            /** Format: int64 */
+            libraryId: null | number | string;
+            newRequesterApproval: components["schemas"]["RequestApproval"];
+            /** Format: int32 */
+            newRequesterWeeklySongLimit: number | string;
+        };
+        /** @enum {string} */
+        RequestStatus: "requested" | "approved" | "searching" | "available" | "declined" | "removed";
+        RequesterInputResource: {
+            approval: components["schemas"]["RequestApproval"];
+            /** Format: int32 */
+            weeklySongLimit: number | string;
+            enabled: boolean;
+        };
+        RequesterResource: {
+            /** Format: int64 */
+            id: number | string;
+            name: string;
+            approval: components["schemas"]["RequestApproval"];
+            /** Format: int32 */
+            weeklySongLimit: number | string;
+            /** Format: int32 */
+            songsThisWeek: number | string;
+            enabled: boolean;
+            /** Format: date-time */
+            lastSeenAt: null | string;
         };
         RestoreResource: {
             restartRequired: boolean;

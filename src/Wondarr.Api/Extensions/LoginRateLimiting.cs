@@ -71,7 +71,7 @@ public static class LoginRateLimiting
         (path.Value ?? string.Empty).TrimEnd('/').ToLowerInvariant();
 
     /// <summary>One window per IPv4 address, and per /64 for IPv6 (a client usually holds a whole /64).</summary>
-    private static string PartitionKey(IPAddress? address)
+    internal static string PartitionKey(IPAddress? address)
     {
         if (address is null)
         {

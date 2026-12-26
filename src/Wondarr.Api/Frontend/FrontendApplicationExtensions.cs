@@ -14,6 +14,7 @@ namespace Wondarr.Api.Frontend;
 public static class FrontendApplicationExtensions
 {
     private const string AssetsPath = "/assets";
+    private const string RequestAssetsPath = "/request/assets";
 
     /// <summary>
     /// Serves the web root's static files. They are anonymous (they hold no data) and the hashed
@@ -31,7 +32,8 @@ public static class FrontendApplicationExtensions
             FileProvider = new IndexHtmlHidingFileProvider(webRoot),
             OnPrepareResponse = context =>
             {
-                if (context.Context.Request.Path.StartsWithSegments(AssetsPath))
+                if (context.Context.Request.Path.StartsWithSegments(AssetsPath) ||
+                    context.Context.Request.Path.StartsWithSegments(RequestAssetsPath))
                 {
                     context.Context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
                 }
@@ -58,6 +60,28 @@ public static class FrontendApplicationExtensions
         // are rejected inside HandleAsync.
         app.MapFallback("{*path:nonfile}", context => HandleAsync(context, indexHtml))
             .RequireAuthorization(UiAuthorizationPolicyProvider.PolicyName);
+
+        return app;
+    }
+
+    /// <summary>
+    /// Maps the request page (ADR-0015). It is anonymous: the page holds no data and shows the sign-in
+    /// itself. It never falls through to the main app's page, and an unknown <c>/request/api</c> path is a 404.
+    /// </summary>
+    public static WebApplication MapWondarrRequestPage(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        var indexHtml = app.Services.GetRequiredKeyedService<IndexHtmlProvider>(IndexHtmlProvider.RequestPage);
+
+        // "nonfile" for the same reason as the fallback above: a route that claims a script keeps the static
+        // files from serving it.
+        app.Map("/request/{*path:nonfile}", context =>
+                context.Request.Path.StartsWithSegments(Requests.RequestPageMiddleware.ApiPath)
+                    ? WriteNotFoundProblemAsync(context)
+                    : HandleAsync(context, indexHtml))
+            .AllowAnonymous()
+            .ExcludeFromDescription();
 
         return app;
     }

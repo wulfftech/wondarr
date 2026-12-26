@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Wondarr.Api.Authentication;
 using Wondarr.Api.Frontend;
+using Wondarr.Api.Requests;
 using Wondarr.Api.SignalR;
 using Wondarr.Core.Configuration;
 using Wondarr.Core.HealthCheck;
@@ -10,6 +11,7 @@ using Wondarr.Core.Importing;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Organizer;
+using Wondarr.Core.Requests;
 using Wondarr.Core.Updates;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.OpenApi;
@@ -57,6 +59,14 @@ public static class ServiceCollectionExtensions
                 policy.RequireAuthenticatedUser();
             });
 
+            // The request page's own people. No other policy names this scheme, and this one names no other:
+            // a requester's cookie opens nothing but /request/api, and the API key does not open that.
+            options.AddPolicy(RequesterSession.PolicyName, policy =>
+            {
+                policy.AddAuthenticationSchemes(RequesterSession.SchemeName);
+                policy.RequireAuthenticatedUser();
+            });
+
             // Require authentication on everything except the actions marked [AllowAnonymous].
             options.FallbackPolicy = new AuthorizationPolicyBuilder("API")
                 .RequireAuthenticatedUser()
@@ -66,6 +76,7 @@ public static class ServiceCollectionExtensions
         services.AddAppAuthentication();
         services.AddSingleton<DownloadTokenService>();
         services.AddLoginRateLimiting();
+        services.AddSingleton<RequestPageLimits>();
 
         // Scoped, resolved by a factory: the process environment is a plain IDictionary rather than a service.
         services.AddScoped<IImportSettingsService>(provider => new ImportSettingsService(
@@ -113,5 +124,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHandle<QueueItemChangedEvent>, QueueEventsRelay>();
         services.AddSingleton<IHandle<SongImportedEvent>, QueueEventsRelay>();
         services.AddSingleton<IHandle<UpdateCheckedEvent>, UpdateEventsRelay>();
+        services.AddSingleton<IHandle<MusicRequestsChangedEvent>, RequestEventsRelay>();
     }
 }

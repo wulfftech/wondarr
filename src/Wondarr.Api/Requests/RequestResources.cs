@@ -1,0 +1,114 @@
+using Wondarr.Core.Domain;
+using Wondarr.Core.Requests;
+
+namespace Wondarr.Api.Requests;
+
+/// <summary>A request as the owner sees it.</summary>
+/// <param name="Id">The request.</param>
+/// <param name="Kind">What was asked for.</param>
+/// <param name="Title">The title, or the artist's name.</param>
+/// <param name="Artist">The credit; <see langword="null"/> for an artist.</param>
+/// <param name="CoverUrl">The cover or picture at the provider.</param>
+/// <param name="SongCount">How many songs it adds.</param>
+/// <param name="RequesterName">Who asked.</param>
+/// <param name="Status">What it reads as.</param>
+/// <param name="Have">Songs with a file.</param>
+/// <param name="Total">Songs in Wondarr.</param>
+/// <param name="Message">What went wrong with the add, or <see langword="null"/>.</param>
+/// <param name="CreatedAt">When it was made.</param>
+public sealed record MusicRequestResource(
+    long Id,
+    MusicRequestKind Kind,
+    string Title,
+    string? Artist,
+    string? CoverUrl,
+    int SongCount,
+    string RequesterName,
+    RequestStatus Status,
+    int Have,
+    int Total,
+    string? Message,
+    DateTime CreatedAt)
+{
+    internal static MusicRequestResource From(RequestView view) => new(
+        view.Request.Id,
+        view.Request.Kind,
+        view.Request.Title,
+        view.Request.ArtistCredit,
+        view.Request.CoverUrl,
+        view.Request.SongCount,
+        view.RequesterName,
+        view.Status,
+        view.Have,
+        view.Total,
+        view.Request.Message,
+        view.Request.CreatedAt);
+}
+
+/// <summary>What the navigation needs to know.</summary>
+/// <param name="Enabled">Whether the request page is on.</param>
+/// <param name="Pending">How many requests wait.</param>
+public sealed record MusicRequestStatusResource(bool Enabled, int Pending);
+
+/// <summary>A person who may use the request page.</summary>
+/// <param name="Id">The requester.</param>
+/// <param name="Name">Their Plex name.</param>
+/// <param name="Approval">Whether their requests wait for the owner.</param>
+/// <param name="WeeklySongLimit">Songs in seven days; 0 is no limit.</param>
+/// <param name="SongsThisWeek">Songs requested in the last seven days.</param>
+/// <param name="Enabled">Whether they may use the page.</param>
+/// <param name="LastSeenAt">When they last used it.</param>
+public sealed record RequesterResource(
+    long Id,
+    string Name,
+    RequestApproval Approval,
+    int WeeklySongLimit,
+    int SongsThisWeek,
+    bool Enabled,
+    DateTime? LastSeenAt)
+{
+    internal static RequesterResource From(RequesterView view) => new(
+        view.Requester.Id,
+        view.Requester.Name,
+        view.Requester.Approval,
+        view.Requester.WeeklySongLimit,
+        view.SongsThisWeek,
+        view.Requester.Enabled,
+        view.Requester.LastSeenAt);
+}
+
+/// <summary>The settings of one requester.</summary>
+/// <param name="Approval">Whether their requests wait for the owner.</param>
+/// <param name="WeeklySongLimit">Songs in seven days, 0 to 500; 0 is no limit.</param>
+/// <param name="Enabled">Whether they may use the page.</param>
+public sealed record RequesterInputResource(RequestApproval Approval, int WeeklySongLimit, bool Enabled);
+
+/// <summary>The request page's settings.</summary>
+/// <param name="Enabled">Whether the page is on.</param>
+/// <param name="QualityProfileId">The profile requested songs get, or <see langword="null"/> for the standard one.</param>
+/// <param name="LibraryId">The library requested songs are filed in, or <see langword="null"/> for the default one.</param>
+/// <param name="NewRequesterApproval">The approval a new requester starts with.</param>
+/// <param name="NewRequesterWeeklySongLimit">The weekly limit a new requester starts with, 0 to 500; 0 is no limit.</param>
+public sealed record RequestSettingsResource(
+    bool Enabled,
+    long? QualityProfileId,
+    long? LibraryId,
+    RequestApproval NewRequesterApproval,
+    int NewRequesterWeeklySongLimit)
+{
+    internal static RequestSettingsResource From(RequestSettings settings) => new(
+        settings.Enabled,
+        settings.QualityProfileId,
+        settings.LibraryId,
+        settings.NewRequesterApproval,
+        settings.NewRequesterWeeklySongLimit);
+
+    internal RequestSettings ToSettings() => new()
+    {
+        Enabled = Enabled,
+        QualityProfileId = QualityProfileId,
+        LibraryId = LibraryId,
+        NewRequesterApproval = NewRequesterApproval,
+        NewRequesterWeeklySongLimit = NewRequesterWeeklySongLimit,
+    };
+}

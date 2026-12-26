@@ -10,8 +10,6 @@ namespace Wondarr.Api.Frontend;
 /// </summary>
 internal sealed class IndexHtmlHidingFileProvider : IFileProvider
 {
-    private const string IndexHtmlPath = "index.html";
-
     private readonly IFileProvider _inner;
 
     /// <summary>Initialises a new instance of the <see cref="IndexHtmlHidingFileProvider"/> class.</summary>
@@ -22,11 +20,16 @@ internal sealed class IndexHtmlHidingFileProvider : IFileProvider
 
     /// <inheritdoc />
     public IFileInfo GetFileInfo(string subpath) =>
-        IsIndexHtml(subpath) ? new NotFoundFileInfo(IndexHtmlPath) : _inner.GetFileInfo(subpath);
+        IsIndexHtml(subpath) ? new NotFoundFileInfo(IndexHtmlProvider.MainPage) : _inner.GetFileInfo(subpath);
 
     /// <inheritdoc />
     public IChangeToken Watch(string filter) => _inner.Watch(filter);
 
-    private static bool IsIndexHtml(string subpath) =>
-        subpath.AsSpan().TrimStart('/').Equals(IndexHtmlPath, StringComparison.OrdinalIgnoreCase);
+    private static bool IsIndexHtml(string subpath)
+    {
+        var path = subpath.AsSpan().TrimStart('/');
+
+        return path.Equals(IndexHtmlProvider.MainPage, StringComparison.OrdinalIgnoreCase)
+            || path.Equals(IndexHtmlProvider.RequestPage, StringComparison.OrdinalIgnoreCase);
+    }
 }
