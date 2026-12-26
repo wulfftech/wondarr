@@ -390,6 +390,8 @@ public sealed class IndexerServiceTests : IDisposable
     /// <summary>Remembers what it was asked to redact, so a test can assert on the registrations.</summary>
     private sealed class RecordingSecretRegistry : ISecretRegistry
     {
+        public IDisposable Hold(string? secret) => new MemoryStream();
+
         /// <summary>Every value registered, in order.</summary>
         public List<string> Registered { get; } = [];
 

@@ -95,6 +95,18 @@ public sealed class DeezerClientTests
     }
 
     [Fact]
+    public async Task An_isrc_cannot_reach_another_deezer_path()
+    {
+        var (client, handler, _) = CreateClient(_ => DeezerFixtures.Json(DeezerFixtures.Read("track-unknown.json")));
+
+        await client.GetTrackByIsrcAsync("AB/../../x?#");
+
+        var uri = handler.Requests.Should().ContainSingle().Subject;
+        uri.AbsolutePath.Should().StartWith("/track/isrc:AB%2F");
+        uri.Query.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_playlist_page_parses_its_tracks_and_total()
     {
         var (client, handler, _) = CreateClient(_ =>

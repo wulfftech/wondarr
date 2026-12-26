@@ -215,7 +215,7 @@ public sealed class DeezerClient : IDeezerClient
 
         var normalized = isrc.Trim().ToUpperInvariant();
 
-        return GetTrackAsync($"track/isrc:{normalized}", TrackTtl, cancellationToken);
+        return GetTrackAsync($"track/isrc:{Uri.EscapeDataString(normalized)}", TrackTtl, cancellationToken);
     }
 
     /// <inheritdoc />
