@@ -8,6 +8,7 @@ import { INTERACTIVE_SEARCH_QUERY_KEY, QUEUE_QUERY_KEY } from '../api/queue';
 import { MATCH_QUEUE_QUERY_KEY } from '../api/references';
 import { COMMANDS_QUERY_KEY, invalidateLibrary, isFinished, SONGS_QUERY_KEY } from '../api/songs';
 import { asHealthEntries } from '../api/types';
+import { REQUESTS_QUERY_KEY } from '../api/requests';
 import { UPDATE_QUERY_KEY } from '../api/update';
 import { HISTORY_QUERY_KEY, WANTED_QUERY_KEY } from '../api/wanted';
 
@@ -67,6 +68,7 @@ const SONG_CHANGING_COMMANDS: ReadonlySet<string> = new Set([
   'CompactLibrary',
   'ApplyReplayGain',
   'AddAlbum',
+  'AddRequest',
   'BulkAddSongs',
   'ImportListSync',
   'ReferenceAdopt',
@@ -140,7 +142,7 @@ function applyCommandOutcome(queryClient: QueryClient, resource: unknown): void 
 
 /**
  * Folds one server push into the query cache: a `health` message becomes the `['health']` data, a
- * `command` message invalidates `['tasks']`, an `update` message invalidates the update status, a `queue` message invalidates the queue list and its
+ * `command` message invalidates `['tasks']`, an `update` message invalidates the update status, a `request` message invalidates the requests, a `queue` message invalidates the queue list and its
  * status, and a `song` message invalidates the lists an import changes.
  *
  * Pure, and separate from the connection, so the mapping can be tested without a hub: the push
@@ -170,6 +172,9 @@ export function applyEventMessage(queryClient: QueryClient, message: unknown): v
   } else if (message.name === 'update') {
     // A check found something (or failed): the badge and the Updates page read the status again.
     void queryClient.invalidateQueries({ queryKey: UPDATE_QUERY_KEY });
+  } else if (message.name === 'request') {
+    // The list, the badge and the people's weekly counts all hang off one key.
+    void queryClient.invalidateQueries({ queryKey: REQUESTS_QUERY_KEY });
   } else if (message.name === 'song') {
     void queryClient.invalidateQueries({ queryKey: SONGS_QUERY_KEY });
     void queryClient.invalidateQueries({ queryKey: WANTED_QUERY_KEY });

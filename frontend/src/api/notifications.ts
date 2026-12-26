@@ -40,6 +40,7 @@ export const NOTIFICATION_EVENTS: readonly { value: string; label: string }[] = 
   { value: 'failure', label: 'On download failure' },
   { value: 'health', label: 'On health issue' },
   { value: 'update', label: 'On update available' },
+  { value: 'request', label: 'On request' },
 ];
 
 /** What a field's `type` tells the form to render. */

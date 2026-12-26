@@ -11,6 +11,7 @@ import { AddSongsPage } from '../pages/AddSongsPage';
 import { LibraryPage } from '../pages/LibraryPage';
 import { MatchQueuePage } from '../pages/MatchQueuePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { RequestsPage } from '../pages/RequestsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { SongPage } from '../pages/SongPage';
 import { BackupPage } from '../pages/system/BackupPage';
@@ -39,6 +40,8 @@ const ROUTES: RouteObject[] = [
       { path: 'match', element: <MatchQueuePage /> },
       { path: 'wanted', element: <WantedPage /> },
       { path: 'wanted/:tab', element: <WantedPage /> },
+      { path: 'requests', element: <RequestsPage /> },
+      { path: 'requests/:tab', element: <RequestsPage /> },
       { path: 'activity', element: <ActivityPage /> },
       { path: 'activity/:tab', element: <ActivityPage /> },
       { path: 'settings', element: <SettingsPage /> },

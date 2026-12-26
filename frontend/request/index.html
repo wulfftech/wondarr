@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="robots" content="noindex" />
+        <!-- The API host replaces the placeholder with the configured URL base; see ../index.html. -->
+        <base href="__URL_BASE__/request/" />
+        <title>Wondarr</title>
+        <link rel="icon" type="image/svg+xml" href="../public/icon.svg" />
+        <script>
+            // Vite's dev server serves this file verbatim, so the placeholder survives there.
+            (function () {
+                var base = document.querySelector('base');
+                if (base && base.getAttribute('href').indexOf('__URL' + '_BASE__') === 0) {
+                    base.setAttribute('href', '/request/');
+                }
+            })();
+        </script>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="../src/request/main.tsx"></script>
+    </body>
+</html>

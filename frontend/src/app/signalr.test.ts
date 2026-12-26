@@ -135,6 +135,16 @@ describe('applyEventMessage', () => {
     expect(isInvalidated(queryClient, ['songs', { page: 1 }])).toBe(false);
   });
 
+  it('invalidates the requests and their badge when one changes', () => {
+    const queryClient = cacheWithEntries();
+    queryClient.setQueryData(['requests', 'status'], { enabled: true, pending: 1 });
+
+    applyEventMessage(queryClient, serverMessage('request', 'updated', {}));
+
+    expect(isInvalidated(queryClient, ['requests', 'status'])).toBe(true);
+    expect(isInvalidated(queryClient, ['songs', { page: 1 }])).toBe(false);
+  });
+
   it('ignores a message it does not know and one that is not a message at all', () => {
     const queryClient = cacheWithEntries();
 
