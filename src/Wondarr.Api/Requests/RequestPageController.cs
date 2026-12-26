@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Wondarr.Api.Authentication;
 using Wondarr.Api.Middleware;
 using Wondarr.Api.Songs;
@@ -26,7 +27,7 @@ namespace Wondarr.Api.Requests;
 [MetadataUnavailableFilter]
 [Authorize(Policy = RequesterSession.PolicyName)]
 [Route("request/api")]
-public sealed class RequestPageController : ControllerBase
+public sealed partial class RequestPageController : ControllerBase
 {
     /// <summary>The cookie that ties a sign-in to the browser that started it.</summary>
     internal const string PinCookieName = "WondarrRequestSignIn";
@@ -177,7 +178,7 @@ public sealed class RequestPageController : ControllerBase
         [FromServices] IDeezerClient deezer,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(term) || term.Length > MaxTermLength)
+        if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(term) || term.Length > MaxTermLength)
         {
             return Problem(
                 title: "Invalid search",
@@ -229,7 +230,7 @@ public sealed class RequestPageController : ControllerBase
         [FromServices] IDeezerClient deezer,
         CancellationToken cancellationToken)
     {
-        if (deezerId is null or <= 0 && isrc is not { Length: 12 })
+        if (deezerId is null or <= 0 && (isrc is null || !IsrcPattern().IsMatch(isrc)))
         {
             return NotFound();
         }
@@ -271,6 +272,12 @@ public sealed class RequestPageController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(resource);
 
+        // The JSON reader takes any integer for an enum.
+        if (!Enum.IsDefined(resource.Kind))
+        {
+            return Problem(title: "Invalid request", statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (_limits.Request(HttpContext) is { } refused)
         {
             return refused;
@@ -294,6 +301,7 @@ public sealed class RequestPageController : ControllerBase
             {
                 RequestOutcome.Accepted accepted => Ok(new RequestAnswerResource(accepted.View.Status)),
                 RequestOutcome.AlreadyHeld held => Ok(new RequestAnswerResource(held.Status)),
+                RequestOutcome.Refused => Unauthorized(),
                 RequestOutcome.OverLimit over => Problem(
                     title: "Over the weekly limit",
                     detail: $"{Songs(over.Songs)}, {over.Left} left this week",
@@ -326,6 +334,9 @@ public sealed class RequestPageController : ControllerBase
 
         return [.. found.Data.Where(artist => artist.Id > 0).Select(SearchResultResource.From)];
     }
+
+    [GeneratedRegex("^[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}$", RegexOptions.CultureInvariant)]
+    private static partial Regex IsrcPattern();
 
     private static string Songs(int count) => count == 1 ? "1 song" : $"{count} songs";
 
