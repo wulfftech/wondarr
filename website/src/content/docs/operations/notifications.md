@@ -16,7 +16,7 @@ Notifications are under **Settings → Notifications**. Press **Add notification
 | On download failure | A grab or an import failed. |
 | On health issue | A health check started failing (a new warning or error under **System**). The first check after start-up sets the baseline and does not notify. |
 | On update available | A newer Wondarr release exists: "Wondarr 0.2.0 is available (you have 0.1.0)", with the release's address. Sent once per new version (a restart does not repeat it) and never by a development build. See [Upgrading](/wondarr/getting-started/install/#upgrading). |
-| On request | Somebody asked for music on the [request page](/wondarr/guides/request-page/) and it waits for you. Not sent for a person whose requests are approved automatically. |
+| On request | Somebody asked for music on the [request page](/wondarr/guides/request-page/) and it waits for you. Not sent for a person whose requests are approved automatically, and at most five times an hour per person. |
 
 ## Types
 

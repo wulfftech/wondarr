@@ -25,11 +25,11 @@ server:
   auth_required: enabled
 ```
 
-With `auth: external`, your proxy has to ask for a login on every path except `/request`.
+With `auth: external`, your proxy has to ask for a login on every path except `/request`, and requesters must not be able to reach Wondarr's own port. Wondarr trusts everyone who arrives with `auth: external`, so `http://your-server:1077/` opened directly is the whole app, without a login. Health cannot see this and reads OK. Block the port in your firewall for everything but the proxy, and give people the proxy's address.
 
 ## Who gets in
 
-A Plex account gets in when your Plex server is shared with it, or owned by it. The first sign-in is enough; there is nothing to set up per person. Wondarr keeps the account's id and name, not its Plex token. A sign-in lasts 30 days.
+A Plex account gets in when your Plex server is shared with it, or owned by it. The server has to be running: Wondarr asks it too. The first sign-in is enough; there is nothing to set up per person. Wondarr keeps the account's id and name, not its Plex token. A sign-in lasts 30 days.
 
 A managed Plex Home profile without its own Plex login cannot sign in.
 
@@ -55,7 +55,7 @@ Each person can request a number of songs in seven days: 20 to start with, 0 for
 
 An approved song is searched for like any other. If nothing could be added, the request returns to **Pending** with the reason.
 
-To be told about new requests, tick **On request** on a [notification](/wondarr/operations/notifications/).
+To be told about new requests, tick **On request** on a [notification](/wondarr/operations/notifications/). One person causes at most five an hour.
 
 ## What each status means
 
@@ -65,6 +65,7 @@ To be told about new requests, tick **On request** on a [notification](/wondarr/
 | Approved | Being added. |
 | Searching | In Wondarr, and at least one song has no file yet. |
 | Available | Every song has a file. |
+| Partial | What could be added has a file, and at least one song could not be added. It can be requested again. |
 | Declined | Turned down. It can be requested again. |
 | Removed | Added, and all its songs were deleted since. Only you see this. |
 
