@@ -13,7 +13,7 @@ namespace Wondarr.Api.Requests;
 /// <param name="RequesterName">Who asked.</param>
 /// <param name="Status">What it reads as.</param>
 /// <param name="Have">Songs with a file.</param>
-/// <param name="Total">Songs in Wondarr.</param>
+/// <param name="Total">Songs asked for, those that could not be added included.</param>
 /// <param name="Message">What went wrong with the add, or <see langword="null"/>.</param>
 /// <param name="CreatedAt">When it was made.</param>
 public sealed record MusicRequestResource(

@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Wondarr.Core.Albums;
 using Wondarr.Core.Domain;
@@ -78,6 +80,7 @@ public sealed class AddRequestCommandHandlerTests : IDisposable
         var saved = await ReadAsync(request.Id);
         saved.Items.OrderBy(item => item.Position).Select(item => item.SongId).Should().Equal(held.Id, added.Id, null);
         saved.Message.Should().Be("1 song could not be added");
+        saved.SongCount.Should().Be(1, "the week counts what was added");
     }
 
     [Fact]
@@ -146,6 +149,60 @@ public sealed class AddRequestCommandHandlerTests : IDisposable
         (saved.State, saved.Message).Should().Be((MusicRequestState.Requested, "no answer"));
     }
 
+    [Fact]
+    public async Task A_provider_that_does_not_answer_in_time_puts_it_back_as_well()
+    {
+        await using var context = await OpenAsync();
+        var request = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
+        _identities.GetIdentityAsync(default, default, default)
+            .ReturnsForAnyArgs(Task.FromException<SongIdentity?>(new TaskCanceledException("musicbrainz did not answer")));
+
+        var act = () => RunAsync(context, request.Id);
+
+        await act.Should().ThrowAsync<TaskCanceledException>();
+        var saved = await ReadAsync(request.Id);
+        (saved.State, saved.DecidedAt, saved.Message)
+            .Should().Be((MusicRequestState.Requested, null, "A music service did not answer in time"));
+    }
+
+    [Fact]
+    public async Task A_failure_after_the_songs_were_added_puts_it_back_with_nothing_linked()
+    {
+        await using var context = await OpenAsync();
+        var request = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
+        var song = await AddSongAsync(context, "Glasshouse", monitored: false);
+        _identities.GetIdentityAsync(Mbid, null, Token).ReturnsForAnyArgs(Identity("Glasshouse"));
+        Adds(song);
+        _songs.UpdateAsync(default, default, default, default)
+            .ReturnsForAnyArgs(Task.FromException<Song?>(new InvalidOperationException("the database is locked")));
+
+        var act = () => RunAsync(context, request.Id);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        var saved = await ReadAsync(request.Id);
+        (saved.State, saved.AddedAt, saved.Message).Should().Be((MusicRequestState.Requested, null, "the database is locked"));
+        saved.Items.Should().OnlyContain(item => item.SongId == null);
+    }
+
+    [Fact]
+    public async Task Wondarr_stopping_leaves_it_approved_for_the_next_start()
+    {
+        await using var context = await OpenAsync();
+        var request = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
+        using var stopping = new CancellationTokenSource();
+        _identities.GetIdentityAsync(default, default, default).ReturnsForAnyArgs(_ =>
+        {
+            stopping.Cancel();
+
+            return Task.FromCanceled<SongIdentity?>(stopping.Token);
+        });
+
+        var act = () => RunAsync(context, request.Id, stopping.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        (await ReadAsync(request.Id)).State.Should().Be(MusicRequestState.Approved);
+    }
+
     [Theory]
     [InlineData(MusicRequestState.Requested)]
     [InlineData(MusicRequestState.Declined)]
@@ -161,29 +218,52 @@ public sealed class AddRequestCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_start_queues_the_adds_a_restart_interrupted_and_nothing_else()
+    public async Task An_approved_request_with_no_add_behind_it_is_queued_at_the_start_and_again_later()
     {
         await using var context = await OpenAsync();
-        var unfinished = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
+        var first = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
         var done = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
         await context.MusicRequests.Where(row => row.Id == done.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.AddedAt, (DateTime?)DateTime.UnixEpoch));
-        var commands = Commands();
+        var queued = new ConcurrentQueue<string>();
+        var commands = Substitute.For<ICommandQueue>();
+        commands.EnqueueAsync(default!, default, default, default).ReturnsForAnyArgs(call =>
+        {
+            queued.Enqueue(call.ArgAt<string>(1));
+
+            return new CommandRecord();
+        });
         await using var services = new ServiceCollection()
             .AddScoped(_ => _database.CreateContext(TimeProvider.System))
             .AddSingleton(commands)
             .BuildServiceProvider();
+        var time = new FakeTimeProvider();
+        using var sweep = new RequestSweepService(
+            services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<RequestSweepService>.Instance);
 
-        await new RequestResumeHostedService(
-            services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<RequestResumeHostedService>.Instance).StartAsync(Token);
+        await sweep.StartAsync(Token);
+        await WaitForAsync(() => queued.Count == 1);
+        queued.Should().OnlyContain(body => body.Contains($"\"requestId\":{first.Id}}}", StringComparison.Ordinal));
 
-        commands.ReceivedCalls().Should().ContainSingle();
-        await commands.Received(1).EnqueueAsync(
-            AddRequestCommandHandler.CommandName,
-            Arg.Is<string?>(body => body!.Contains($"\"requestId\":{unfinished.Id}", StringComparison.Ordinal)),
-            CommandTrigger.Scheduled,
-            Arg.Any<CancellationToken>());
+        // Stuck while Wondarr runs: a crash between storing the approval and queueing the add.
+        var stuck = await ApprovedAsync(context, MusicRequestKind.Song, Item(0, mbid: Mbid));
+        await WaitForAsync(() =>
+        {
+            time.Advance(RequestSweepService.Interval);
+
+            return queued.Any(body => body.Contains($"\"requestId\":{stuck.Id}}}", StringComparison.Ordinal));
+        });
+        await sweep.StopAsync(Token);
+    }
+
+    private static async Task WaitForAsync(Func<bool> done)
+    {
+        for (var attempt = 0; attempt < 200 && !done(); attempt++)
+        {
+            await Task.Delay(50);
+        }
+
+        done().Should().BeTrue("it should happen within ten seconds");
     }
 
     private void Adds(params Song[] songs) =>
@@ -192,11 +272,12 @@ public sealed class AddRequestCommandHandlerTests : IDisposable
                 .Zip(songs, (identity, song) => new SongAddResult(identity, SongAddOutcome.Added, song))
                 .ToList());
 
-    private Task<string?> RunAsync(WondarrDbContext context, long requestId) =>
-        new AddRequestCommandHandler(context, _identities, _songs, _albums, _settings, _events, TimeProvider.System)
+    private Task<string?> RunAsync(WondarrDbContext context, long requestId, CancellationToken token = default) =>
+        new AddRequestCommandHandler(
+            context, _identities, _songs, _albums, _settings, _events, new RequestNotifier(_events, TimeProvider.System), TimeProvider.System)
             .ExecuteAsync(
                 new CommandContext(1, $$"""{"name":"AddRequest","requestId":{{requestId}}}""", CommandTrigger.Manual, _ => Task.CompletedTask),
-                Token);
+                token);
 
     private async Task<MusicRequest> ReadAsync(long id)
     {

@@ -22,7 +22,7 @@ import { useState, type ReactNode } from 'react';
 import iconUrl from '../../public/icon.svg';
 import { formatAge } from '../components/age';
 import { EmptyState, LoadingState } from '../components/DataState';
-import { RequestStatusBadge } from '../components/RequestStatusBadge';
+import { RequestStatusBadge, showsProgress } from '../components/RequestStatusBadge';
 import { formatDuration } from '../components/SongCells';
 import { initCaps } from '../components/text';
 import {
@@ -198,7 +198,7 @@ function OwnRequestCard({ request }: { request: OwnRequest }) {
             <Dimmed>
               {KIND_LABELS[request.kind]} · {formatAge(request.createdAt)}
             </Dimmed>
-            {request.status === 'searching' && request.total > 1 && (
+            {showsProgress(request) && (
               <Group gap="xs" wrap="nowrap" mt={4}>
                 <Progress
                   flex={1}

@@ -22,8 +22,11 @@ public enum RequestStatus
     /// <summary>In Wondarr, with songs still without a file.</summary>
     Searching,
 
-    /// <summary>Every song has a file.</summary>
+    /// <summary>Every song of the request has a file.</summary>
     Available,
+
+    /// <summary>Every song that could be added has a file, and at least one is not in Wondarr.</summary>
+    Partial,
 
     /// <summary>Turned down.</summary>
     Declined,
@@ -37,8 +40,15 @@ public enum RequestStatus
 /// <param name="RequesterName">Who asked.</param>
 /// <param name="Status">What it reads as.</param>
 /// <param name="Have">How many of its songs have a file.</param>
-/// <param name="Total">How many of its songs are in Wondarr.</param>
-public sealed record RequestView(MusicRequest Request, string RequesterName, RequestStatus Status, int Have, int Total);
+/// <param name="Total">How many songs it asks for, those that could not be added included.</param>
+/// <param name="Incomplete">Whether the add is over and a song is not in Wondarr, so it can be asked for again.</param>
+public sealed record RequestView(
+    MusicRequest Request,
+    string RequesterName,
+    RequestStatus Status,
+    int Have,
+    int Total,
+    bool Incomplete);
 
 /// <summary>How asking for something ended.</summary>
 public abstract record RequestOutcome
@@ -59,6 +69,9 @@ public abstract record RequestOutcome
 
     /// <summary>The provider does not know it, or it has no songs.</summary>
     public sealed record NotFound : RequestOutcome;
+
+    /// <summary>The owner turned the requester's access off while the request was being looked up.</summary>
+    public sealed record Refused : RequestOutcome;
 }
 
 /// <summary>Something to look up the status of: one search result.</summary>
@@ -148,6 +161,7 @@ public sealed class MusicRequestService : IMusicRequestService
     private readonly IRequestTargetResolver _targets;
     private readonly ICommandQueue _commands;
     private readonly IEventAggregator _events;
+    private readonly RequestNotifier _notifier;
     private readonly RequestGate _gate;
     private readonly TimeProvider _time;
 
@@ -155,7 +169,8 @@ public sealed class MusicRequestService : IMusicRequestService
     /// <param name="database">The Wondarr database.</param>
     /// <param name="targets">Looks up what a request names.</param>
     /// <param name="commands">Runs the add once a request is approved.</param>
-    /// <param name="events">Tells the owner's page and the notifications.</param>
+    /// <param name="events">Tells the owner's page.</param>
+    /// <param name="notifier">Tells the notifications, within reason.</param>
     /// <param name="gate">Makes the limit check and the insert one step.</param>
     /// <param name="time">The clock.</param>
     public MusicRequestService(
@@ -163,6 +178,7 @@ public sealed class MusicRequestService : IMusicRequestService
         IRequestTargetResolver targets,
         ICommandQueue commands,
         IEventAggregator events,
+        RequestNotifier notifier,
         RequestGate gate,
         TimeProvider time)
     {
@@ -170,6 +186,7 @@ public sealed class MusicRequestService : IMusicRequestService
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(notifier);
         ArgumentNullException.ThrowIfNull(gate);
         ArgumentNullException.ThrowIfNull(time);
 
@@ -177,6 +194,7 @@ public sealed class MusicRequestService : IMusicRequestService
         _targets = targets;
         _commands = commands;
         _events = events;
+        _notifier = notifier;
         _gate = gate;
         _time = time;
     }
@@ -230,6 +248,11 @@ public sealed class MusicRequestService : IMusicRequestService
                 .FirstAsync(row => row.Id == requesterId, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (!requester.Enabled)
+            {
+                return new RequestOutcome.Refused();
+            }
+
             var allowance = await GetAllowanceAsync(requesterId, cancellationToken).ConfigureAwait(false);
 
             if (allowance.Left is { } left && songs > left)
@@ -265,7 +288,9 @@ public sealed class MusicRequestService : IMusicRequestService
             };
 
             _database.MusicRequests.Add(request);
-            await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            // From here on the caller may go away: the request is made, and what follows from it must happen.
+            await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -274,16 +299,24 @@ public sealed class MusicRequestService : IMusicRequestService
 
         if (request.State == MusicRequestState.Approved)
         {
-            await EnqueueAddAsync(_commands, request.Id, CommandTrigger.Manual, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await QueueAddAsync(request.Id).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // It waits for the owner now, which is an answer; the requester has nothing to do about it.
+                await _notifier.SubmittedAsync(requesterId, request.Id).ConfigureAwait(false);
+            }
         }
         else
         {
-            await _events.PublishAsync(new MusicRequestSubmittedEvent(request.Id), cancellationToken).ConfigureAwait(false);
+            await _notifier.SubmittedAsync(requesterId, request.Id).ConfigureAwait(false);
         }
 
-        await _events.PublishAsync(new MusicRequestsChangedEvent(), cancellationToken).ConfigureAwait(false);
+        await ChangedAsync().ConfigureAwait(false);
 
-        var views = await ViewAsync(_database.MusicRequests.Where(row => row.Id == request.Id), cancellationToken)
+        var views = await ViewAsync(_database.MusicRequests.Where(row => row.Id == request.Id), CancellationToken.None)
             .ConfigureAwait(false);
 
         return new RequestOutcome.Accepted(views[0], IsNew: true);
@@ -299,7 +332,17 @@ public sealed class MusicRequestService : IMusicRequestService
                 .ThenByDescending(request => request.Id),
             cancellationToken).ConfigureAwait(false);
 
-        return [.. views.Where(view => view.Status != RequestStatus.Removed)];
+        // One that was asked for again, because some songs could not be added, is shown as the newer request.
+        return
+        [
+            .. views
+                .Where(view => view.Status != RequestStatus.Removed)
+                .Where(view => !view.Incomplete || !views.Any(newer => newer.Request.Id > view.Request.Id
+                    && newer.Status != RequestStatus.Declined
+                    && newer.Request.Kind == view.Request.Kind
+                    && newer.Request.Source == view.Request.Source
+                    && newer.Request.SourceId == view.Request.SourceId)),
+        ];
     }
 
     /// <inheritdoc />
@@ -329,7 +372,7 @@ public sealed class MusicRequestService : IMusicRequestService
 
         if (removed > 0)
         {
-            await _events.PublishAsync(new MusicRequestsChangedEvent(), cancellationToken).ConfigureAwait(false);
+            await ChangedAsync().ConfigureAwait(false);
         }
 
         return removed > 0;
@@ -357,7 +400,7 @@ public sealed class MusicRequestService : IMusicRequestService
                 && ids.Contains(request.SourceId)),
             cancellationToken).ConfigureAwait(false);
 
-        foreach (var view in own.Where(view => view.Status != RequestStatus.Removed))
+        foreach (var view in own.Where(view => view.Status != RequestStatus.Removed && !view.Incomplete))
         {
             foreach (var result in results.Where(result => result.Kind == view.Request.Kind
                 && result.Source == view.Request.Source
@@ -452,6 +495,7 @@ public sealed class MusicRequestService : IMusicRequestService
         var now = _time.GetUtcNow().UtcDateTime;
         var settled = false;
 
+        // The caller may go away from here on: a settled request without its add would wait for ever.
         foreach (var row in same)
         {
             // Conditional, so two clicks (or a cancel) settle each request once.
@@ -463,7 +507,7 @@ public sealed class MusicRequestService : IMusicRequestService
                         .SetProperty(candidate => candidate.DecidedAt, (DateTime?)now)
                         .SetProperty(candidate => candidate.Message, (string?)null)
                         .SetProperty(candidate => candidate.UpdatedAt, now),
-                    cancellationToken)
+                    CancellationToken.None)
                 .ConfigureAwait(false);
 
             if (changed == 0)
@@ -475,14 +519,50 @@ public sealed class MusicRequestService : IMusicRequestService
 
             if (approve)
             {
-                await EnqueueAddAsync(_commands, row, CommandTrigger.Manual, cancellationToken).ConfigureAwait(false);
+                await QueueAddAsync(row).ConfigureAwait(false);
             }
         }
 
-        await _events.PublishAsync(new MusicRequestsChangedEvent(), cancellationToken).ConfigureAwait(false);
+        await ChangedAsync().ConfigureAwait(false);
 
         return settled;
     }
+
+    /// <summary>
+    /// Queues the add of a request that was just approved. When that fails the request waits for the owner
+    /// again, so nothing stays approved with nothing behind it.
+    /// </summary>
+    private async Task QueueAddAsync(long id)
+    {
+        try
+        {
+            await EnqueueAddAsync(_commands, id, CommandTrigger.Manual, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            await ReturnToOwnerAsync(_database, id, "The add could not be queued", _time).ConfigureAwait(false);
+            await ChangedAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Puts an approved request that was not added back in front of the owner, with the reason.</summary>
+    internal static Task<int> ReturnToOwnerAsync(WondarrDbContext database, long id, string message, TimeProvider time)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+
+        return database.MusicRequests
+            .Where(row => row.Id == id && row.State == MusicRequestState.Approved && row.AddedAt == null)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(row => row.State, MusicRequestState.Requested)
+                    .SetProperty(row => row.DecidedAt, (DateTime?)null)
+                    .SetProperty(row => row.Message, message)
+                    .SetProperty(row => row.UpdatedAt, now),
+                CancellationToken.None);
+    }
+
+    private Task ChangedAsync() => _events.PublishAsync(new MusicRequestsChangedEvent(), CancellationToken.None);
 
     /// <summary>Queues the add of an approved request.</summary>
     internal static Task<CommandRecord> EnqueueAddAsync(
@@ -519,7 +599,10 @@ public sealed class MusicRequestService : IMusicRequestService
             ? id
             : song.DeezerId;
 
-    /// <summary>The requester's own live request for this, if any: not declined, and its songs not all deleted.</summary>
+    /// <summary>
+    /// The requester's own live request for this, if any: not declined, its songs not all deleted, and none of
+    /// them left out. One with songs left out can be asked for again.
+    /// </summary>
     private async Task<RequestView?> FindOwnAsync(
         long requesterId,
         MusicRequestKind kind,
@@ -535,7 +618,7 @@ public sealed class MusicRequestService : IMusicRequestService
                 && request.SourceId == sourceId),
             cancellationToken).ConfigureAwait(false);
 
-        return views.FirstOrDefault(view => view.Status != RequestStatus.Removed);
+        return views.FirstOrDefault(view => view.Status != RequestStatus.Removed && !view.Incomplete);
     }
 
     /// <summary>Reads requests with what they read as, in the query's order.</summary>
@@ -549,7 +632,8 @@ public sealed class MusicRequestService : IMusicRequestService
             {
                 Request = request,
                 request.Requester.Name,
-                Total = request.Items.Count(item => item.SongId != null),
+                Total = request.Items.Count,
+                Linked = request.Items.Count(item => item.SongId != null),
                 Have = request.Items.Count(item => item.Song != null && item.Song.File != null),
             })
             .ToListAsync(cancellationToken)
@@ -560,18 +644,20 @@ public sealed class MusicRequestService : IMusicRequestService
             .. rows.Select(row => new RequestView(
                 row.Request,
                 row.Name,
-                StatusOf(row.Request, row.Have, row.Total),
+                StatusOf(row.Request, row.Have, row.Linked, row.Total),
                 row.Have,
-                row.Total)),
+                row.Total,
+                row.Request is { State: MusicRequestState.Approved, AddedAt: not null } && row.Linked < row.Total)),
         ];
     }
 
-    private static RequestStatus StatusOf(MusicRequest request, int have, int total) => request.State switch
+    private static RequestStatus StatusOf(MusicRequest request, int have, int linked, int total) => request.State switch
     {
         MusicRequestState.Requested => RequestStatus.Requested,
         MusicRequestState.Declined => RequestStatus.Declined,
         _ when request.AddedAt is null => RequestStatus.Approved,
-        _ when total == 0 => RequestStatus.Removed,
-        _ => have == total ? RequestStatus.Available : RequestStatus.Searching,
+        _ when linked == 0 => RequestStatus.Removed,
+        _ when have < linked => RequestStatus.Searching,
+        _ => linked == total ? RequestStatus.Available : RequestStatus.Partial,
     };
 }

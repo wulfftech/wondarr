@@ -16,7 +16,7 @@ import { formatAge } from '../components/age';
 import { ApprovalControl } from '../components/ApprovalControl';
 import { EmptyState, ErrorState, LoadingState } from '../components/DataState';
 import { PagedTable, type PagedColumn } from '../components/PagedTable';
-import { RequestStatusBadge } from '../components/RequestStatusBadge';
+import { RequestStatusBadge, showsProgress } from '../components/RequestStatusBadge';
 import { CoverThumb } from '../components/SongCells';
 
 /** The owner's side of the request page (ADR-0015): what waits, what was settled, and who may ask. */
@@ -113,7 +113,7 @@ function RequestList({ pending }: { pending: boolean }) {
           render: (request) => (
             <Group gap="xs" wrap="nowrap">
               <RequestStatusBadge status={request.status} />
-              {request.status === 'searching' && Number(request.total) > 1 && (
+              {showsProgress(request) && (
                 <Text size="xs" c="dimmed">
                   {String(request.have)} / {String(request.total)}
                 </Text>

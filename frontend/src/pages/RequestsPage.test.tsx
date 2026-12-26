@@ -76,7 +76,10 @@ function open(path: string): void {
         paged(
           url.includes('pending=true')
             ? pending
-            : [{ ...REQUEST, id: 8, status: 'searching', have: 3, total: 11, message: '1 song could not be added' }],
+            : [
+                { ...REQUEST, id: 8, status: 'searching', have: 3, total: 11, message: '1 song could not be added' },
+                { ...REQUEST, id: 9, status: 'partial', have: 7, total: 10, message: '3 songs could not be added' },
+              ],
         ),
       );
     }
@@ -144,6 +147,9 @@ describe('RequestsPage', () => {
     expect(await screen.findByText('Searching')).toBeInTheDocument();
     expect(screen.getByText('3 / 11')).toBeInTheDocument();
     expect(screen.getByText('1 song could not be added')).toBeInTheDocument();
+    expect(screen.getByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('7 / 10')).toBeInTheDocument();
+    expect(screen.getByText('3 songs could not be added')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
 

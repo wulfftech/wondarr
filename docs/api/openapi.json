@@ -14384,6 +14384,7 @@
           "approved",
           "searching",
           "available",
+          "partial",
           "declined",
           "removed"
         ],

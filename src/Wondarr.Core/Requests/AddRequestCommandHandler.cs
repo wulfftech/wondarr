@@ -27,6 +27,7 @@ public sealed class AddRequestCommandHandler : ICommandHandler
     private readonly IAlbumService _albums;
     private readonly IRequestSettingsService _settings;
     private readonly IEventAggregator _events;
+    private readonly RequestNotifier _notifier;
     private readonly TimeProvider _time;
 
     /// <summary>Initialises a new instance of the <see cref="AddRequestCommandHandler"/> class.</summary>
@@ -35,7 +36,8 @@ public sealed class AddRequestCommandHandler : ICommandHandler
     /// <param name="songs">Adds songs.</param>
     /// <param name="albums">Adds an album's songs.</param>
     /// <param name="settings">The profile and library requested songs get.</param>
-    /// <param name="events">Tells the owner's page, and the notifications when the request comes back.</param>
+    /// <param name="events">Tells the owner's page.</param>
+    /// <param name="notifier">Tells the notifications when the request comes back.</param>
     /// <param name="time">The clock.</param>
     public AddRequestCommandHandler(
         WondarrDbContext database,
@@ -44,6 +46,7 @@ public sealed class AddRequestCommandHandler : ICommandHandler
         IAlbumService albums,
         IRequestSettingsService settings,
         IEventAggregator events,
+        RequestNotifier notifier,
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(database);
@@ -52,6 +55,7 @@ public sealed class AddRequestCommandHandler : ICommandHandler
         ArgumentNullException.ThrowIfNull(albums);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(notifier);
         ArgumentNullException.ThrowIfNull(time);
 
         _database = database;
@@ -60,6 +64,7 @@ public sealed class AddRequestCommandHandler : ICommandHandler
         _albums = albums;
         _settings = settings;
         _events = events;
+        _notifier = notifier;
         _time = time;
     }
 
@@ -83,29 +88,48 @@ public sealed class AddRequestCommandHandler : ICommandHandler
             return "Nothing to add";
         }
 
-        var missing = request.Items.Where(item => item.SongId is null).OrderBy(item => item.Position).ToList();
-        IReadOnlyDictionary<long, long> links;
-
         try
         {
-            links = request.Kind == MusicRequestKind.Album
+            var missing = request.Items.Where(item => item.SongId is null).OrderBy(item => item.Position).ToList();
+            var links = request.Kind == MusicRequestKind.Album
                 ? await AddAlbumAsync(request, missing, context, cancellationToken).ConfigureAwait(false)
                 : await AddSongsAsync(request, missing, cancellationToken).ConfigureAwait(false);
+
+            if (links.Count == 0)
+            {
+                const string nothing = "No song could be added";
+                await ReturnAsync(request, nothing).ConfigureAwait(false);
+
+                return nothing;
+            }
+
+            await LinkAsync(requestId, links, missing.Count - links.Count, cancellationToken).ConfigureAwait(false);
+            await _events.PublishAsync(new MusicRequestsChangedEvent(), cancellationToken).ConfigureAwait(false);
+
+            return links.Count == 1 ? "Added 1 song" : $"Added {links.Count} songs";
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            await ReturnAsync(requestId, exception.Message).ConfigureAwait(false);
+            // A provider's own timeout is a cancellation too, so only this command's token tells them apart. When
+            // that one fired Wondarr is stopping, and the next start (or the sweep) queues the add again.
+            await ReturnAsync(
+                request,
+                exception is OperationCanceledException ? "A music service did not answer in time" : exception.Message)
+                .ConfigureAwait(false);
             throw;
         }
+    }
 
-        if (links.Count == 0)
-        {
-            const string nothing = "No song could be added";
-            await ReturnAsync(requestId, nothing).ConfigureAwait(false);
-
-            return nothing;
-        }
-
+    /// <summary>
+    /// Links the request to its songs and closes it, all or nothing: a request that comes back after a failure
+    /// here still has every song to link, and finds them already added.
+    /// </summary>
+    private async Task LinkAsync(
+        long requestId,
+        IReadOnlyDictionary<long, long> links,
+        int failed,
+        CancellationToken cancellationToken)
+    {
         foreach (var songId in links.Values.Distinct())
         {
             // A song that was here but not wanted is what somebody asked for now.
@@ -117,31 +141,34 @@ public sealed class AddRequestCommandHandler : ICommandHandler
             }
         }
 
-        var failed = missing.Count - links.Count;
         var message = failed == 0 ? null : failed == 1 ? "1 song could not be added" : $"{failed} songs could not be added";
         var now = _time.GetUtcNow().UtcDateTime;
+        var transaction = await _database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        foreach (var (itemId, songId) in links)
+        await using (transaction.ConfigureAwait(false))
         {
-            await _database.MusicRequestItems
-                .Where(item => item.Id == itemId)
-                .ExecuteUpdateAsync(set => set.SetProperty(item => item.SongId, (long?)songId), cancellationToken)
+            foreach (var (itemId, songId) in links)
+            {
+                await _database.MusicRequestItems
+                    .Where(item => item.Id == itemId)
+                    .ExecuteUpdateAsync(set => set.SetProperty(item => item.SongId, (long?)songId), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            // The week counts what was added, so asking again for what failed is not counted twice.
+            await _database.MusicRequests
+                .Where(row => row.Id == requestId)
+                .ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(row => row.AddedAt, (DateTime?)now)
+                        .SetProperty(row => row.SongCount, links.Count)
+                        .SetProperty(row => row.Message, message)
+                        .SetProperty(row => row.UpdatedAt, now),
+                    cancellationToken)
                 .ConfigureAwait(false);
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        await _database.MusicRequests
-            .Where(row => row.Id == requestId)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(row => row.AddedAt, (DateTime?)now)
-                    .SetProperty(row => row.Message, message)
-                    .SetProperty(row => row.UpdatedAt, now),
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        await _events.PublishAsync(new MusicRequestsChangedEvent(), cancellationToken).ConfigureAwait(false);
-
-        return links.Count == 1 ? "Added 1 song" : $"Added {links.Count} songs";
     }
 
     /// <summary>Adds the songs of a song or artist request as one batch.</summary>
@@ -249,20 +276,10 @@ public sealed class AddRequestCommandHandler : ICommandHandler
     }
 
     /// <summary>Puts a request nothing came of back in front of the owner.</summary>
-    private async Task ReturnAsync(long requestId, string message)
+    private async Task ReturnAsync(MusicRequest request, string message)
     {
-        // Not cancellable: a request left approved with nothing behind it would wait until the next restart.
-        await _database.MusicRequests
-            .Where(row => row.Id == requestId && row.State == MusicRequestState.Approved)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(row => row.State, MusicRequestState.Requested)
-                    .SetProperty(row => row.DecidedAt, (DateTime?)null)
-                    .SetProperty(row => row.Message, message),
-                CancellationToken.None)
-            .ConfigureAwait(false);
-
-        await _events.PublishAsync(new MusicRequestSubmittedEvent(requestId), CancellationToken.None).ConfigureAwait(false);
+        await MusicRequestService.ReturnToOwnerAsync(_database, request.Id, message, _time).ConfigureAwait(false);
+        await _notifier.SubmittedAsync(request.RequesterId, request.Id).ConfigureAwait(false);
         await _events.PublishAsync(new MusicRequestsChangedEvent(), CancellationToken.None).ConfigureAwait(false);
     }
 

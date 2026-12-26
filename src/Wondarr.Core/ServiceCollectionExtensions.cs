@@ -351,6 +351,7 @@ public static class ServiceCollectionExtensions
 
         // The request page (ADR-0015): who may ask, what they asked for, and the add once it is approved.
         services.AddSingleton<RequestGate>();
+        services.AddSingleton<RequestNotifier>();
         services.AddScoped<IRequestSettingsService, RequestSettingsService>();
         services.AddScoped<IRequesterService, RequesterService>();
         services.AddScoped<IRequestTargetResolver, RequestTargetResolver>();
@@ -431,9 +432,9 @@ public static class ServiceCollectionExtensions
         // so no list shows it as on its way for ever.
         services.AddHostedService<MusicVideoStartupReclaim>();
 
-        // After the executor for the same reason as the compaction: an approved request whose add a restart
-        // interrupted is queued again.
-        services.AddHostedService<RequestResumeHostedService>();
+        // After the executor for the same reason as the compaction: an approved request with no add behind it, from
+        // a restart or a failure between the two, is queued again, now and every few minutes.
+        services.AddHostedService<RequestSweepService>();
 
         return services;
     }

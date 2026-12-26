@@ -223,6 +223,19 @@ describe('RequestApp', () => {
     expect(sent(mock, 'DELETE', 'api/requests/7')).toHaveLength(1);
   });
 
+  it('shows a request some songs are missing from as partial, with the numbers', async () => {
+    server.own = [
+      { ...OWN, kind: 'artist', title: 'Velvet Abacus', artist: null, status: 'partial', have: 7, total: 10 },
+    ];
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: 'My requests' }));
+
+    expect(await screen.findByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('7 / 10')).toBeInTheDocument();
+    expect(screen.queryByText('Available')).not.toBeInTheDocument();
+  });
+
   it.each([
     [12, '12 songs left this week'],
     [1, '1 song left this week'],

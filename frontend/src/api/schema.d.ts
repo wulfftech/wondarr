@@ -9186,7 +9186,7 @@ export interface components {
             newRequesterWeeklySongLimit: number | string;
         };
         /** @enum {string} */
-        RequestStatus: "requested" | "approved" | "searching" | "available" | "declined" | "removed";
+        RequestStatus: "requested" | "approved" | "searching" | "available" | "partial" | "declined" | "removed";
         RequesterInputResource: {
             approval?: null | components["schemas"]["RequestApproval"];
             /** Format: int32 */

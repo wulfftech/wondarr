@@ -133,7 +133,7 @@ public sealed record RequestAnswerResource(RequestStatus Status);
 /// <param name="CoverUrl">The cover or picture at the provider.</param>
 /// <param name="Status">What it reads as.</param>
 /// <param name="Have">Songs with a file.</param>
-/// <param name="Total">Songs being looked for or found.</param>
+/// <param name="Total">Songs asked for, those that could not be added included.</param>
 /// <param name="CreatedAt">When it was made.</param>
 public sealed record OwnRequestResource(
     long Id,
