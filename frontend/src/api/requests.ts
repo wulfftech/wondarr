@@ -23,6 +23,8 @@ export type RequestSettingsResource = components['schemas']['RequestSettingsReso
 /** Everything below hangs off this key, so one `request` push refreshes the list, the badge and the counts. */
 export const REQUESTS_QUERY_KEY = ['requests'] as const;
 
+const REQUESTERS_KEY = [...REQUESTS_QUERY_KEY, 'requesters'] as const;
+
 /** Whether the request page is on, and how many requests wait. */
 export function useRequestStatus(): UseQueryResult<MusicRequestStatusResource, Error> {
   const client = useApiClient();
@@ -88,7 +90,7 @@ export function useRequesters(): UseQueryResult<RequesterResource[], Error> {
   const client = useApiClient();
 
   return useQuery({
-    queryKey: [...REQUESTS_QUERY_KEY, 'requesters'],
+    queryKey: REQUESTERS_KEY,
     queryFn: async (): Promise<RequesterResource[]> => {
       const { data, response } = await client.GET('/api/v1/requester');
 
@@ -101,20 +103,28 @@ export function useRequesters(): UseQueryResult<RequesterResource[], Error> {
   });
 }
 
-/** Saves one requester's approval, limit and access. */
+/** Changes one requester's approval, limit or access; only the change is sent. */
 export function useUpdateRequester(): UseMutationResult<
   RequesterResource,
   Error,
-  { id: number; input: RequesterInputResource }
+  { id: number; change: Partial<RequesterInputResource> }
 > {
   const client = useApiClient();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, input }: { id: number; input: RequesterInputResource }): Promise<RequesterResource> => {
+    // One after the other, so two quick changes of the same field end on the later one.
+    scope: { id: 'requester' },
+    // Shown at once; the list is read again when the save is over, which also undoes one that failed.
+    onMutate: ({ id, change }) => {
+      queryClient.setQueryData<RequesterResource[]>(REQUESTERS_KEY, (rows) =>
+        rows?.map((row) => (Number(row.id) === id ? ({ ...row, ...change } as RequesterResource) : row)),
+      );
+    },
+    mutationFn: async ({ id, change }): Promise<RequesterResource> => {
       const { data, error, response } = await client.PUT('/api/v1/requester/{id}', {
         params: { path: { id } },
-        body: input,
+        body: change,
       });
 
       if (!response.ok || data === undefined) {
@@ -123,7 +133,7 @@ export function useUpdateRequester(): UseMutationResult<
 
       return data;
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: REQUESTS_QUERY_KEY }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: REQUESTERS_KEY }),
   });
 }
 

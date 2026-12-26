@@ -73,6 +73,8 @@ export function SettingsPage() {
           void navigate(`/settings/${value}`);
         }}
         data={SECTIONS}
+        // Every section stays in reach: on one line the last ones are cut off below about 1700 px.
+        style={{ flexWrap: 'wrap', alignSelf: 'flex-start' }}
       />
 
       {active === 'general' && <GeneralSettingsPage />}

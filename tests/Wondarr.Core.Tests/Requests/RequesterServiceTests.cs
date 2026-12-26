@@ -137,6 +137,20 @@ public sealed class RequesterServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_change_leaves_what_it_does_not_name_alone()
+    {
+        await using var context = await OpenAsync();
+        var requester = await AddRequesterAsync(context, limit: 5);
+        var service = Service(context);
+
+        await service.UpdateAsync(requester.Id, RequestApproval.Auto, null, null, Token);
+        await service.UpdateAsync(requester.Id, null, 9, null, Token);
+
+        var saved = await context.Requesters.AsNoTracking().SingleAsync();
+        (saved.Approval, saved.WeeklySongLimit, saved.Enabled).Should().Be((RequestApproval.Auto, 9, true));
+    }
+
+    [Fact]
     public async Task The_list_counts_each_persons_week()
     {
         await using var context = await OpenAsync();

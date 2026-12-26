@@ -272,7 +272,7 @@ public sealed class RequestPageApiTests : IDisposable
         var id = (await owner.GetFromJsonAsync<JsonElement>(Path("/api/v1/requester")))[0].GetProperty("id").GetInt64();
 
         using var saved = await owner.PutAsJsonAsync(
-            Path($"/api/v1/requester/{id}"), new { approval = "ask", weeklySongLimit = 20, enabled = false });
+            Path($"/api/v1/requester/{id}"), new { enabled = false });
 
         saved.StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.GetAsync(Path("/request/api/me"))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);

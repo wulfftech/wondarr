@@ -14390,26 +14390,32 @@
         "type": "string"
       },
       "RequesterInputResource": {
-        "required": [
-          "approval",
-          "weeklySongLimit",
-          "enabled"
-        ],
         "type": "object",
         "properties": {
           "approval": {
-            "$ref": "#/components/schemas/RequestApproval"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequestApproval"
+              }
+            ]
           },
           "weeklySongLimit": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
+              "null",
               "integer",
               "string"
             ],
             "format": "int32"
           },
           "enabled": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

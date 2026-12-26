@@ -9188,10 +9188,10 @@ export interface components {
         /** @enum {string} */
         RequestStatus: "requested" | "approved" | "searching" | "available" | "declined" | "removed";
         RequesterInputResource: {
-            approval: components["schemas"]["RequestApproval"];
+            approval?: null | components["schemas"]["RequestApproval"];
             /** Format: int32 */
-            weeklySongLimit: number | string;
-            enabled: boolean;
+            weeklySongLimit?: null | number | string;
+            enabled?: null | boolean;
         };
         RequesterResource: {
             /** Format: int64 */

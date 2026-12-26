@@ -41,9 +41,18 @@ const SETTINGS: RequestSettingsResource = {
 let enabled: boolean;
 let pending: MusicRequestResource[];
 let refuse: Response | null;
+let requester: RequesterResource;
 
 /** Every write the page made: the method, the path and the parsed body. */
 const writes: { method: string; path: string; body: unknown }[] = [];
+
+/** Answers a save of the person with the row as it is now, which the list then shows too. */
+function saved(): Response {
+  const input = writes.filter((write) => write.path.startsWith('/api/v1/requester/')).at(-1)?.body;
+  requester = { ...requester, ...(input as Partial<RequesterResource>) };
+
+  return jsonResponse(requester);
+}
 
 function open(path: string): void {
   resetLocation(path);
@@ -59,8 +68,9 @@ function open(path: string): void {
 
       return new Response(null, { status: 204 });
     }
-    if (url.includes('/api/v1/requester/')) return refuse ?? jsonResponse(REQUESTER);
-    if (url.includes('/api/v1/requester')) return jsonResponse([REQUESTER]);
+    if (url.includes('/api/v1/requester/'))
+      return refuse ?? new Promise<Response>((done) => setTimeout(() => done(saved()), 50));
+    if (url.includes('/api/v1/requester')) return jsonResponse([requester]);
     if (url.includes('/api/v1/request')) {
       return jsonResponse(
         paged(
@@ -97,6 +107,7 @@ beforeEach(() => {
   enabled = true;
   pending = [REQUEST];
   refuse = null;
+  requester = REQUESTER;
   writes.length = 0;
 });
 
@@ -136,27 +147,36 @@ describe('RequestsPage', () => {
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
 
-  it('saves a requesters approval, limit and access one at a time', async () => {
+  it('saves quick changes to a person one after the other and loses none', async () => {
     open('/requests/requesters');
     const user = userEvent.setup();
     const approval = await screen.findByRole('radiogroup', { name: 'Approval, User 1' });
 
     await user.click(within(approval).getByText('Auto'));
-    await waitFor(() => expect(writes).toHaveLength(1));
-
     const limit = screen.getByRole('textbox', { name: 'Songs per week, User 1' });
     await user.clear(limit);
     await user.type(limit, '35{Enter}');
-    await waitFor(() => expect(writes).toHaveLength(2));
-
     await user.click(screen.getByRole('switch', { name: 'Access, User 1' }));
-    await waitFor(() => expect(writes).toHaveLength(3));
 
+    await waitFor(() => expect(writes).toHaveLength(3));
     expect(writes.map((write) => write.body)).toEqual([
-      { approval: 'auto', weeklySongLimit: 20, enabled: true },
-      { approval: 'ask', weeklySongLimit: 35, enabled: true },
-      { approval: 'ask', weeklySongLimit: 20, enabled: false },
+      { approval: 'auto' },
+      { weeklySongLimit: 35 },
+      { enabled: false },
     ]);
+    expect(within(approval).getByRole('radio', { name: 'Auto' })).toBeChecked();
+  });
+
+  it('shows the stored value again when a save fails', async () => {
+    refuse = jsonResponse({ detail: 'The database is busy' }, 500);
+    open('/requests/requesters');
+    const user = userEvent.setup();
+    const access = await screen.findByRole('switch', { name: 'Access, User 1' });
+
+    await user.click(access);
+
+    expect(await screen.findByText('The database is busy')).toBeInTheDocument();
+    await waitFor(() => expect(access).toBeChecked());
   });
 
   it('is not in the navigation while the page is off', async () => {

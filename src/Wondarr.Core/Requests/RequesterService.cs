@@ -60,7 +60,10 @@ public interface IRequesterService
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<IReadOnlyList<RequesterView>> ListAsync(CancellationToken cancellationToken);
 
-    /// <summary>Changes a requester's approval, limit and access. Turning access off ends their sessions.</summary>
+    /// <summary>
+    /// Changes a requester's approval, limit and access; <see langword="null"/> leaves one alone. Turning
+    /// access off ends their sessions.
+    /// </summary>
     /// <param name="id">The requester.</param>
     /// <param name="approval">Whether their requests wait for the owner.</param>
     /// <param name="weeklySongLimit">Songs in seven days; 0 is no limit.</param>
@@ -70,9 +73,9 @@ public interface IRequesterService
     /// <exception cref="RequestSettingsException">The limit is out of range.</exception>
     Task<RequesterView?> UpdateAsync(
         long id,
-        RequestApproval approval,
-        int weeklySongLimit,
-        bool enabled,
+        RequestApproval? approval,
+        int? weeklySongLimit,
+        bool? enabled,
         CancellationToken cancellationToken);
 }
 
@@ -217,12 +220,12 @@ public sealed class RequesterService : IRequesterService
     /// <inheritdoc />
     public async Task<RequesterView?> UpdateAsync(
         long id,
-        RequestApproval approval,
-        int weeklySongLimit,
-        bool enabled,
+        RequestApproval? approval,
+        int? weeklySongLimit,
+        bool? enabled,
         CancellationToken cancellationToken)
     {
-        RequestSettingsService.CheckLimit(weeklySongLimit, "weeklySongLimit");
+        RequestSettingsService.CheckLimit(weeklySongLimit ?? 0, "weeklySongLimit");
 
         var requester = await _database.Requesters
             .FirstOrDefaultAsync(row => row.Id == id, cancellationToken)
@@ -233,16 +236,16 @@ public sealed class RequesterService : IRequesterService
             return null;
         }
 
-        requester.Approval = approval;
-        requester.WeeklySongLimit = weeklySongLimit;
+        requester.Approval = approval ?? requester.Approval;
+        requester.WeeklySongLimit = weeklySongLimit ?? requester.WeeklySongLimit;
 
-        if (requester.Enabled && !enabled)
+        if (requester.Enabled && enabled == false)
         {
             // A session from before must not come back to life when access is turned on again.
             requester.SessionStamp = NewStamp();
         }
 
-        requester.Enabled = enabled;
+        requester.Enabled = enabled ?? requester.Enabled;
         await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var used = await RequestAllowance.UsedAsync(_database, id, _time, cancellationToken).ConfigureAwait(false);

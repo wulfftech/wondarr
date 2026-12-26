@@ -121,7 +121,7 @@ public sealed class MusicRequestController : ControllerBase
 
     /// <summary>Changes a requester's approval, limit and access.</summary>
     /// <param name="id">The requester.</param>
-    /// <param name="resource">The new values.</param>
+    /// <param name="resource">The fields to change; a missing one is left alone.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     [HttpPut("requester/{id:long}")]
     [Consumes("application/json")]

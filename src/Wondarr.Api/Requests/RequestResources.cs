@@ -77,11 +77,14 @@ public sealed record RequesterResource(
         view.Requester.LastSeenAt);
 }
 
-/// <summary>The settings of one requester.</summary>
+/// <summary>A change to one requester; a missing field is left alone.</summary>
 /// <param name="Approval">Whether their requests wait for the owner.</param>
 /// <param name="WeeklySongLimit">Songs in seven days, 0 to 500; 0 is no limit.</param>
 /// <param name="Enabled">Whether they may use the page.</param>
-public sealed record RequesterInputResource(RequestApproval Approval, int WeeklySongLimit, bool Enabled);
+public sealed record RequesterInputResource(
+    RequestApproval? Approval = null,
+    int? WeeklySongLimit = null,
+    bool? Enabled = null);
 
 /// <summary>The request page's settings.</summary>
 /// <param name="Enabled">Whether the page is on.</param>

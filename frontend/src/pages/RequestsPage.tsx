@@ -234,9 +234,6 @@ function RequestersTab() {
     return <EmptyState message="No requesters" />;
   }
 
-  // The row shows what is being saved, so a switch never jumps back while the save is on its way.
-  const saving = update.isPending ? update.variables : null;
-
   return (
     <Stack gap="md">
       {update.error !== null && (
@@ -259,28 +256,13 @@ function RequestersTab() {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {requesters.data.map((stored) => {
-                const id = Number(stored.id);
-                const requester = saving?.id === id ? { ...stored, ...saving.input } : stored;
-
-                return (
-                  <RequesterRow
-                    key={id}
-                    requester={requester}
-                    onSave={(change) =>
-                      update.mutate({
-                        id,
-                        input: {
-                          approval: requester.approval,
-                          weeklySongLimit: Number(requester.weeklySongLimit),
-                          enabled: requester.enabled,
-                          ...change,
-                        },
-                      })
-                    }
-                  />
-                );
-              })}
+              {requesters.data.map((requester) => (
+                <RequesterRow
+                  key={String(requester.id)}
+                  requester={requester}
+                  onSave={(change) => update.mutate({ id: Number(requester.id), change })}
+                />
+              ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
