@@ -32,7 +32,7 @@ wondarr/
 ├── packaging/                     # catalogue entries for TrueNAS, Cosmos and DockSTARTer (see its README)
 ├── unraid/ · ca_profile.xml       # the Unraid template and Community Applications profile
 ├── .github/workflows/             # ci.yml, release.yml, mirror-dockerhub.yml, docs.yml, record-gate-metadata.yml
-└── docs/                          # adr/, architecture/, build/, api/openapi.json, screenshots/
+└── docs/                          # adr/, architecture/, build/, api/openapi.json, screenshots/, mockups/
 ```
 
 Solution-wide conventions are in `docs/build/CODING_STANDARDS.md`.

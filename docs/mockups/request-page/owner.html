@@ -1,0 +1,2377 @@
+<!doctype html>
+<html lang="en" data-mantine-color-scheme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wondarr</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="mantine.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body>
+    <style data-mantine-styles="inline">
+      :root {
+        --app-shell-navbar-width: calc(13.75rem * var(--mantine-scale));
+        --app-shell-navbar-offset: calc(13.75rem * var(--mantine-scale));
+        --app-shell-header-height: calc(3.5rem * var(--mantine-scale));
+        --app-shell-header-offset: calc(3.5rem * var(--mantine-scale));
+        --app-shell-padding: var(--mantine-spacing-md);
+      }
+      @media (max-width: 47.99375em) {
+        :root {
+          --app-shell-navbar-width: 100%;
+          --app-shell-navbar-offset: 0px;
+          --app-shell-navbar-transform: translateX(calc(var(--app-shell-navbar-width) * -1));
+          --app-shell-navbar-transform-rtl: translateX(var(--app-shell-navbar-width));
+        }
+      }
+    </style>
+    <div
+      style="--app-shell-transition-duration: 200ms; --app-shell-transition-timing-function: ease"
+      class="m_89ab340 mantine-AppShell-root"
+      data-resizing="true"
+      data-mode="fixed"
+      id="mantine-_R_3_"
+    >
+      <header style="--app-shell-header-z-index: 100" class="m_3b16f56b mantine-AppShell-header right-scroll-bar-position" data-with-border="true">
+        <div
+          style="
+            --group-gap: var(--mantine-spacing-md);
+            --group-align: center;
+            --group-justify: space-between;
+            --group-wrap: nowrap;
+            padding-inline: var(--mantine-spacing-md);
+            height: 100%;
+          "
+          class="m_4081bf90 mantine-Group-root"
+        >
+          <div
+            style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+            class="m_4081bf90 mantine-Group-root"
+          >
+            <button
+              style="--burger-size: var(--burger-size-sm)"
+              class="mantine-focus-auto m_fea6bf1a mantine-Burger-root m_87cf2631 mantine-UnstyledButton-root mantine-hidden-from-sm"
+              data-size="sm"
+              type="button"
+              aria-label="Toggle navigation"
+              data-burger="true"
+            >
+              <div class="m_d4fb9cad mantine-Burger-burger" data-reduce-motion="true"></div>
+            </button>
+            <p style="font-weight: 600" class="mantine-focus-auto m_b6d8b162 mantine-Text-root">Wondarr</p>
+          </div>
+          <div
+            style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+            class="m_4081bf90 mantine-Group-root"
+          >
+            <div
+              style="
+                text-transform: none;
+                --badge-bg: var(--mantine-color-green-light);
+                --badge-color: var(--mantine-color-green-light-color);
+                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+              "
+              class="m_347db0ec mantine-Badge-root"
+              data-variant="light"
+              aria-label="0 health issues"
+            >
+              <span class="m_5add502a mantine-Badge-label">0</span>
+            </div>
+            <button
+              style="
+                --ai-size: var(--ai-size-lg);
+                --ai-bg: var(--mantine-color-default);
+                --ai-hover: var(--mantine-color-default-hover);
+                --ai-color: var(--mantine-color-default-color);
+                --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+              "
+              class="mantine-focus-auto mantine-active m_8d3f4000 mantine-ActionIcon-root m_87cf2631 mantine-UnstyledButton-root"
+              data-variant="default"
+              data-size="lg"
+              type="button"
+              aria-label="Toggle the colour scheme"
+              data-theme="true"
+            >
+              <span class="m_8d3afb97 mantine-ActionIcon-icon"
+                ><span class="to-light"
+                  ><svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-sun"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2"></path>
+                    <path d="M12 20v2"></path>
+                    <path d="m4.93 4.93 1.41 1.41"></path>
+                    <path d="m17.66 17.66 1.41 1.41"></path>
+                    <path d="M2 12h2"></path>
+                    <path d="M20 12h2"></path>
+                    <path d="m6.34 17.66-1.41 1.41"></path>
+                    <path d="m19.07 4.93-1.41 1.41"></path></svg></span
+                ><span class="to-dark"
+                  ><svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-moon"
+                    aria-hidden="true"
+                  >
+                    <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></svg></span
+              ></span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <nav
+        style="--app-shell-navbar-z-index: calc(100 + 1); padding: var(--mantine-spacing-xs)"
+        class="m_45252eee mantine-AppShell-navbar"
+        data-with-border="true"
+      >
+        <button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Library">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-library"
+              aria-hidden="true"
+            >
+              <path d="m16 6 4 14"></path>
+              <path d="M12 6v14"></path>
+              <path d="M8 8v12"></path>
+              <path d="M4 4v16"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Library</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Add songs">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-plus"
+              aria-hidden="true"
+            >
+              <path d="M5 12h14"></path>
+              <path d="M12 5v14"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Add songs</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Wanted">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-star"
+              aria-hidden="true"
+            >
+              <path
+                d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+              ></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Wanted</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Discover">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-radio"
+              aria-hidden="true"
+            >
+              <path d="M16.247 7.761a6 6 0 0 1 0 8.478"></path>
+              <path d="M19.075 4.933a10 10 0 0 1 0 14.134"></path>
+              <path d="M4.925 19.067a10 10 0 0 1 0-14.134"></path>
+              <path d="M7.753 16.239a6 6 0 0 1 0-8.478"></path>
+              <circle cx="12" cy="12" r="2"></circle></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Discover</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Match">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-git-merge"
+              aria-hidden="true"
+            >
+              <circle cx="18" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <path d="M6 21V9a9 9 0 0 0 9 9"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Match</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button
+          class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root"
+          data-active="true"
+          type="button"
+          data-nav="Requests"
+        >
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-inbox"
+              aria-hidden="true"
+            >
+              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
+              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Requests</span><span class="m_57492dcc mantine-NavLink-description" data-active="true"></span>
+          </div>
+          <span class="m_690090b5 mantine-NavLink-section" data-position="right"
+            ><div
+              style="
+                text-transform: none;
+                --badge-bg: var(--mantine-color-yellow-light);
+                --badge-color: var(--mantine-color-yellow-light-color);
+                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+              "
+              class="m_347db0ec mantine-Badge-root"
+              data-variant="light"
+              data-count="true"
+              aria-label="5 pending requests"
+            >
+              <span class="m_5add502a mantine-Badge-label">5</span>
+            </div></span
+          ></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Activity">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-activity"
+              aria-hidden="true"
+            >
+              <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Activity</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Settings">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-settings"
+              aria-hidden="true"
+            >
+              <path
+                d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+              ></path>
+              <circle cx="12" cy="12" r="3"></circle></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Settings</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="System">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-heart-pulse"
+              aria-hidden="true"
+            >
+              <path
+                d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+              ></path>
+              <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">System</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Updates">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-download"
+              aria-hidden="true"
+            >
+              <path d="M12 15V3"></path>
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <path d="m7 10 5 5 5-5"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Updates</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Tasks">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-timer"
+              aria-hidden="true"
+            >
+              <line x1="10" x2="14" y1="2" y2="2"></line>
+              <line x1="12" x2="15" y1="14" y2="11"></line>
+              <circle cx="12" cy="14" r="8"></circle></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Tasks</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Backup">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-archive"
+              aria-hidden="true"
+            >
+              <rect width="20" height="5" x="2" y="3" rx="1"></rect>
+              <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path>
+              <path d="M10 12h4"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Backup</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div></button
+        ><button class="mantine-focus-auto m_f0824112 mantine-NavLink-root m_87cf2631 mantine-UnstyledButton-root" type="button" data-nav="Logs">
+          <span class="m_690090b5 mantine-NavLink-section" data-position="left"
+            ><svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-scroll-text"
+              aria-hidden="true"
+            >
+              <path d="M15 12h-5"></path>
+              <path d="M15 8h-5"></path>
+              <path d="M19 17V5a2 2 0 0 0-2-2H4"></path>
+              <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg
+          ></span>
+          <div class="m_f07af9d2 mantine-NavLink-body">
+            <span class="m_1f6ac4c4 mantine-NavLink-label">Logs</span><span class="m_57492dcc mantine-NavLink-description"></span>
+          </div>
+        </button>
+      </nav>
+      <main class="m_8983817 mantine-AppShell-main">
+        <div
+          style="--stack-gap: var(--mantine-spacing-lg); --stack-align: stretch; --stack-justify: flex-start"
+          class="m_6d731127 mantine-Stack-root"
+          data-page="Requests"
+        >
+          <h2
+            style="--title-fw: var(--mantine-h2-font-weight); --title-lh: var(--mantine-h2-line-height); --title-fz: var(--mantine-h2-font-size)"
+            class="m_8a5d1357 mantine-Title-root"
+            data-order="2"
+          >
+            Requests
+          </h2>
+          <div
+            style="--tabs-radius: var(--mantine-radius-default); --tabs-color: var(--mantine-color-indigo-filled)"
+            class="m_89d60db1 mantine-Tabs-root"
+            data-variant="default"
+            data-orientation="horizontal"
+            id="t"
+          >
+            <div
+              class="m_576c9d4 m_89d33d6d mantine-Tabs-list"
+              data-variant="default"
+              data-orientation="horizontal"
+              role="tablist"
+              aria-orientation="horizontal"
+            >
+              <button
+                class="mantine-focus-auto m_539e827b m_4ec4dce6 mantine-Tabs-tab m_87cf2631 mantine-UnstyledButton-root"
+                data-variant="default"
+                data-active="true"
+                data-orientation="horizontal"
+                type="button"
+                role="tab"
+                id="t-tab-pending"
+                aria-selected="true"
+                tabindex="0"
+              >
+                <span class="m_42bbd1ae mantine-Tabs-tabLabel">Pending</span></button
+              ><button
+                class="mantine-focus-auto m_539e827b m_4ec4dce6 mantine-Tabs-tab m_87cf2631 mantine-UnstyledButton-root"
+                data-variant="default"
+                data-orientation="horizontal"
+                type="button"
+                role="tab"
+                id="t-tab-history"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="m_42bbd1ae mantine-Tabs-tabLabel">History</span></button
+              ><button
+                class="mantine-focus-auto m_539e827b m_4ec4dce6 mantine-Tabs-tab m_87cf2631 mantine-UnstyledButton-root"
+                data-variant="default"
+                data-orientation="horizontal"
+                type="button"
+                role="tab"
+                id="t-tab-requesters"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="m_42bbd1ae mantine-Tabs-tabLabel">Requesters</span>
+              </button>
+            </div>
+            <div
+              style="padding-top: var(--mantine-spacing-md)"
+              class="m_b0c91715 mantine-Tabs-panel"
+              data-orientation="horizontal"
+              role="tabpanel"
+              id="t-panel-pending"
+              aria-labelledby="t-tab-pending"
+            >
+              <div
+                style="--card-padding: var(--mantine-spacing-md)"
+                class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                data-with-border="true"
+                data-orientation="vertical"
+              >
+                <div
+                  style="--table-min-width: calc(45rem * var(--mantine-scale)); --table-overflow: auto"
+                  class="m_a100c15 mantine-TableScrollContainer-scrollContainer"
+                >
+                  <div class="m_62259741 mantine-TableScrollContainer-scrollContainerInner">
+                    <table style="--table-vertical-spacing: var(--mantine-spacing-xs)" class="m_b23fa0ef mantine-Table-table">
+                      <thead class="m_b242d975 mantine-Table-thead">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <th class="m_4e7aa4f3 mantine-Table-th">Request</th>
+                          <th style="width: calc(9.375rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Type</th>
+                          <th style="width: calc(8.125rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Requester</th>
+                          <th style="width: calc(5rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Age</th>
+                          <th style="width: calc(11.25rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody class="m_b2404537 mantine-Table-tbody">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true" data-pending="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#efe6d8"></rect>
+                                <path d="M14 50 50 14v36z" fill="#d1495b"></path>
+                                <path d="M14 50 32 32v18z" fill="#30638e"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Glasshouse (Acoustic)
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  The Tin Meridians
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">4m</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-xs); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-color: var(--mantine-color-white);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Approved"
+                                aria-label="Approve Glasshouse (Acoustic)"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Approve</span></span></button
+                              ><button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-bg: var(--mantine-color-default);
+                                  --button-hover: var(--mantine-color-default-hover);
+                                  --button-color: var(--mantine-color-default-color);
+                                  --button-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-variant="default"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Declined"
+                                aria-label="Decline Glasshouse (Acoustic)"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Decline</span></span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true" data-pending="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#23301f"></rect>
+                                <path d="M50 8Q18 16 16 54 44 46 50 8z" fill="#cfe0a7"></path>
+                                <path d="M50 8 12 60" stroke="#23301f" stroke-width="2"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Letters Home
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Nina Quillfeather
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Album · 12 songs</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 2</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">38m</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-xs); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-color: var(--mantine-color-white);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Approved"
+                                aria-label="Approve Letters Home"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Approve</span></span></button
+                              ><button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-bg: var(--mantine-color-default);
+                                  --button-hover: var(--mantine-color-default-hover);
+                                  --button-color: var(--mantine-color-default-color);
+                                  --button-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-variant="default"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Declined"
+                                aria-label="Decline Letters Home"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Decline</span></span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true" data-pending="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#f2b366"></rect>
+                                <path d="M0 34q8-7 16 0t16 0 16 0 16 0v30H0z" fill="#1d5c6b"></path>
+                                <path d="M0 47q8-7 16 0t16 0 16 0 16 0v17H0z" fill="#12404d"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Harbour Lights Out
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Marlow &amp; the Slow Tide
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">3h</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-xs); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-color: var(--mantine-color-white);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Approved"
+                                aria-label="Approve Harbour Lights Out"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Approve</span></span></button
+                              ><button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-bg: var(--mantine-color-default);
+                                  --button-hover: var(--mantine-color-default-hover);
+                                  --button-color: var(--mantine-color-default-color);
+                                  --button-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-variant="default"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Declined"
+                                aria-label="Decline Harbour Lights Out"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Decline</span></span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true" data-pending="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#3b1c32"></rect>
+                                <path d="M8 18h48M8 32h48M8 46h48" stroke="#a64d79" stroke-width="2"></path>
+                                <g fill="#f4d9d0">
+                                  <circle cx="16" cy="18" r="5"></circle>
+                                  <circle cx="27" cy="18" r="5"></circle>
+                                  <circle cx="46" cy="32" r="5"></circle>
+                                  <circle cx="20" cy="46" r="5"></circle>
+                                  <circle cx="31" cy="46" r="5"></circle>
+                                  <circle cx="42" cy="46" r="5"></circle>
+                                </g>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Carry the One
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Velvet Abacus
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Album · 9 songs</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 4</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">1d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-xs); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-color: var(--mantine-color-white);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Approved"
+                                aria-label="Approve Carry the One"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Approve</span></span></button
+                              ><button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-bg: var(--mantine-color-default);
+                                  --button-hover: var(--mantine-color-default-hover);
+                                  --button-color: var(--mantine-color-default-color);
+                                  --button-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-variant="default"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Declined"
+                                aria-label="Decline Carry the One"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Decline</span></span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true" data-pending="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="40"
+                                height="40"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                class="lucide lucide-disc-3"
+                                aria-hidden="true"
+                                style="flex: none"
+                              >
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <path d="M6 12c0-1.7.7-3.2 1.8-4.2"></path>
+                                <circle cx="12" cy="12" r="2"></circle>
+                                <path d="M18 12c0 1.7-.7 3.2-1.8 4.2"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Under the Glasshouse Roof, Where Nothing Ever Grows
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Nina Quillfeather feat. Marlow &amp; the Slow Tide
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 2</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">2d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-xs); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-color: var(--mantine-color-white);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Approved"
+                                aria-label="Approve Under the Glasshouse Roof, Where Nothing Ever Grows"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Approve</span></span></button
+                              ><button
+                                style="
+                                  --button-height: var(--button-height-compact-sm);
+                                  --button-padding-x: var(--button-padding-x-compact-sm);
+                                  --button-fz: var(--mantine-font-size-sm);
+                                  --button-bg: var(--mantine-color-default);
+                                  --button-hover: var(--mantine-color-default-hover);
+                                  --button-color: var(--mantine-color-default-color);
+                                  --button-bd: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+                                "
+                                class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                                data-variant="default"
+                                data-size="compact-sm"
+                                type="button"
+                                data-done="Declined"
+                                aria-label="Decline Under the Glasshouse Roof, Where Nothing Ever Grows"
+                              >
+                                <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Decline</span></span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              style="display: none; padding-top: var(--mantine-spacing-md)"
+              class="m_b0c91715 mantine-Tabs-panel"
+              data-orientation="horizontal"
+              role="tabpanel"
+              id="t-panel-history"
+              aria-labelledby="t-tab-history"
+            >
+              <div
+                style="--card-padding: var(--mantine-spacing-md)"
+                class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                data-with-border="true"
+                data-orientation="vertical"
+              >
+                <div
+                  style="--table-min-width: calc(45rem * var(--mantine-scale)); --table-overflow: auto"
+                  class="m_a100c15 mantine-TableScrollContainer-scrollContainer"
+                >
+                  <div class="m_62259741 mantine-TableScrollContainer-scrollContainerInner">
+                    <table style="--table-vertical-spacing: var(--mantine-spacing-xs)" class="m_b23fa0ef mantine-Table-table">
+                      <thead class="m_b242d975 mantine-Table-thead">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <th class="m_4e7aa4f3 mantine-Table-th">Request</th>
+                          <th style="width: calc(9.375rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Type</th>
+                          <th style="width: calc(8.125rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Requester</th>
+                          <th style="width: calc(5rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Age</th>
+                          <th style="width: calc(11.25rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody class="m_b2404537 mantine-Table-tbody">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#f2b366"></rect>
+                                <path d="M0 34q8-7 16 0t16 0 16 0 16 0v30H0z" fill="#1d5c6b"></path>
+                                <path d="M0 47q8-7 16 0t16 0 16 0 16 0v17H0z" fill="#12404d"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Low Water
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Marlow &amp; the Slow Tide
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">2h</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="
+                                text-transform: none;
+                                --badge-bg: var(--mantine-color-blue-light);
+                                --badge-color: var(--mantine-color-blue-light-color);
+                                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                              "
+                              class="m_347db0ec mantine-Badge-root"
+                              data-variant="light"
+                            >
+                              <span class="m_5add502a mantine-Badge-label">Approved</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#7cb7d8"></rect>
+                                <path d="M34 6 50 24 30 46 20 22z" fill="#fff4d6"></path>
+                                <path d="M34 6 30 46M20 22l30 2" stroke="#23527c" stroke-width="2"></path>
+                                <path d="M30 46q-10 6-4 14" stroke="#23527c" stroke-width="2" fill="none"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Glasshouse Weather
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Ostrava Kite Club
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Album · 5 songs</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">1d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="
+                                text-transform: none;
+                                --badge-bg: var(--mantine-color-cyan-light);
+                                --badge-color: var(--mantine-color-cyan-light-color);
+                                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                              "
+                              class="m_347db0ec mantine-Badge-root"
+                              data-variant="light"
+                            >
+                              <span class="m_5add502a mantine-Badge-label">Searching</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#23301f"></rect>
+                                <path d="M50 8Q18 16 16 54 44 46 50 8z" fill="#cfe0a7"></path>
+                                <path d="M50 8 12 60" stroke="#23301f" stroke-width="2"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Inkwell
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Nina Quillfeather
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">3d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="
+                                text-transform: none;
+                                --badge-bg: var(--mantine-color-green-light);
+                                --badge-color: var(--mantine-color-green-light-color);
+                                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                              "
+                              class="m_347db0ec mantine-Badge-root"
+                              data-variant="light"
+                            >
+                              <span class="m_5add502a mantine-Badge-label">Available</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="40"
+                                height="40"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                class="lucide lucide-disc-3"
+                                aria-hidden="true"
+                                style="flex: none"
+                              >
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <path d="M6 12c0-1.7.7-3.2 1.8-4.2"></path>
+                                <circle cx="12" cy="12" r="2"></circle>
+                                <path d="M18 12c0 1.7-.7 3.2-1.8 4.2"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Counting House (Karaoke Version)
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  Velvet Abacus
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Song</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 1</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">5d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="
+                                text-transform: none;
+                                --badge-bg: var(--mantine-color-red-light);
+                                --badge-color: var(--mantine-color-red-light-color);
+                                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                              "
+                              class="m_347db0ec mantine-Badge-root"
+                              data-variant="light"
+                            >
+                              <span class="m_5add502a mantine-Badge-label">Declined</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--group-gap: var(--mantine-spacing-sm); --group-align: center; --group-justify: flex-start; --group-wrap: nowrap"
+                              class="m_4081bf90 mantine-Group-root"
+                            >
+                              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true" class="cover">
+                                <rect width="64" height="64" fill="#0f3d3e"></rect>
+                                <path d="M8 56V26L32 8l24 18v30z" fill="#e2dcc8"></path>
+                                <path d="M32 8v48M8 26h48M8 41h48M20 17v39M44 17v39" stroke="#0f3d3e" stroke-width="2"></path>
+                              </svg>
+                              <div style="--stack-gap: 0rem; --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="sm"
+                                >
+                                  Glasshouse
+                                </p>
+                                <p
+                                  style="--text-fz: var(--mantine-font-size-xs); --text-lh: var(--mantine-line-height-xs); color: var(--mantine-color-dimmed)"
+                                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                                  data-size="xs"
+                                >
+                                  The Tin Meridians
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">Album · 11 songs</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">User 3</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">6d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="
+                                text-transform: none;
+                                --badge-bg: var(--mantine-color-green-light);
+                                --badge-color: var(--mantine-color-green-light-color);
+                                --badge-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;
+                              "
+                              class="m_347db0ec mantine-Badge-root"
+                              data-variant="light"
+                            >
+                              <span class="m_5add502a mantine-Badge-label">Available</span>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              style="display: none; padding-top: var(--mantine-spacing-md)"
+              class="m_b0c91715 mantine-Tabs-panel"
+              data-orientation="horizontal"
+              role="tabpanel"
+              id="t-panel-requesters"
+              aria-labelledby="t-tab-requesters"
+            >
+              <div
+                style="--card-padding: var(--mantine-spacing-md)"
+                class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+                data-with-border="true"
+                data-orientation="vertical"
+              >
+                <div
+                  style="--table-min-width: calc(45rem * var(--mantine-scale)); --table-overflow: auto"
+                  class="m_a100c15 mantine-TableScrollContainer-scrollContainer"
+                >
+                  <div class="m_62259741 mantine-TableScrollContainer-scrollContainerInner">
+                    <table style="--table-vertical-spacing: var(--mantine-spacing-xs)" class="m_b23fa0ef mantine-Table-table">
+                      <thead class="m_b242d975 mantine-Table-thead">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <th class="m_4e7aa4f3 mantine-Table-th">Requester</th>
+                          <th style="width: calc(9.375rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Approval</th>
+                          <th style="width: calc(9.375rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Songs per week</th>
+                          <th style="width: calc(6.875rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">This week</th>
+                          <th style="width: calc(6.875rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Last seen</th>
+                          <th style="width: calc(5.625rem * var(--mantine-scale))" class="m_4e7aa4f3 mantine-Table-th">Access</th>
+                        </tr>
+                      </thead>
+                      <tbody class="m_b2404537 mantine-Table-tbody">
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <p
+                              style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                              class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                              data-size="sm"
+                            >
+                              User 1
+                            </p>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                              class="m_cf365364 mantine-SegmentedControl-root"
+                              data-size="xs"
+                              data-with-items-borders="true"
+                              aria-label="Approval, User 1"
+                              role="radiogroup"
+                            >
+                              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-1-ask"
+                                  data-focus-ring="auto"
+                                  name="approval-1"
+                                  checked=""
+                                  value="ask"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-1-ask"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                                >
+                              </div>
+                              <div class="m_69686b9b mantine-SegmentedControl-control">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-1-auto"
+                                  data-focus-ring="auto"
+                                  name="approval-1"
+                                  value="auto"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-1-auto"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                                >
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="width: calc(5.25rem * var(--mantine-scale))"
+                              class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                              data-size="xs"
+                            >
+                              <div
+                                style="
+                                  --input-height: var(--input-height-xs);
+                                  --input-fz: var(--mantine-font-size-xs);
+                                  --input-right-section-width: var(--ni-right-section-width-xs);
+                                "
+                                class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                                data-variant="default"
+                                data-size="xs"
+                                data-with-right-section="true"
+                              >
+                                <input
+                                  inputmode="decimal"
+                                  class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                                  data-variant="default"
+                                  aria-label="Songs per week, User 1"
+                                  id="mantine-_R_2n9mmtmbldtn_"
+                                  type="text"
+                                  value="20"
+                                />
+                                <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                                  <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-xs)">
+                                    <button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="up"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg></button
+                                    ><button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="down"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">8</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">4m</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                              <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_2t9mmtmbldtn_"
+                                ><input
+                                  aria-label="Access, User 1"
+                                  id="mantine-_R_2t9mmtmbldtn_"
+                                  type="checkbox"
+                                  role="switch"
+                                  class="m_926b4011 mantine-Switch-input"
+                                  checked="" /><span
+                                  class="m_9307d992 mantine-Switch-track"
+                                  data-label-position="right"
+                                  data-without-labels="true"
+                                  aria-hidden="true"
+                                  ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                                  ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                                ></span>
+                                <div class="m_d3ea56bb mantine-Switch-labelWrapper"></div
+                              ></label>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <p
+                              style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                              class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                              data-size="sm"
+                            >
+                              User 2
+                            </p>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                              class="m_cf365364 mantine-SegmentedControl-root"
+                              data-size="xs"
+                              data-with-items-borders="true"
+                              aria-label="Approval, User 2"
+                              role="radiogroup"
+                            >
+                              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-2-ask"
+                                  data-focus-ring="auto"
+                                  name="approval-2"
+                                  checked=""
+                                  value="ask"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-2-ask"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                                >
+                              </div>
+                              <div class="m_69686b9b mantine-SegmentedControl-control">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-2-auto"
+                                  data-focus-ring="auto"
+                                  name="approval-2"
+                                  value="auto"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-2-auto"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                                >
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="width: calc(5.25rem * var(--mantine-scale))"
+                              class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                              data-size="xs"
+                            >
+                              <div
+                                style="
+                                  --input-height: var(--input-height-xs);
+                                  --input-fz: var(--mantine-font-size-xs);
+                                  --input-right-section-width: var(--ni-right-section-width-xs);
+                                "
+                                class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                                data-variant="default"
+                                data-size="xs"
+                                data-with-right-section="true"
+                              >
+                                <input
+                                  inputmode="decimal"
+                                  class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                                  data-variant="default"
+                                  aria-label="Songs per week, User 2"
+                                  id="mantine-_R_2nammtmbldtn_"
+                                  type="text"
+                                  value="20"
+                                />
+                                <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                                  <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-xs)">
+                                    <button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="up"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg></button
+                                    ><button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="down"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">13</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">38m</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                              <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_2tammtmbldtn_"
+                                ><input
+                                  aria-label="Access, User 2"
+                                  id="mantine-_R_2tammtmbldtn_"
+                                  type="checkbox"
+                                  role="switch"
+                                  class="m_926b4011 mantine-Switch-input"
+                                  checked="" /><span
+                                  class="m_9307d992 mantine-Switch-track"
+                                  data-label-position="right"
+                                  data-without-labels="true"
+                                  aria-hidden="true"
+                                  ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                                  ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                                ></span>
+                                <div class="m_d3ea56bb mantine-Switch-labelWrapper"></div
+                              ></label>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <p
+                              style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                              class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                              data-size="sm"
+                            >
+                              User 3
+                            </p>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                              class="m_cf365364 mantine-SegmentedControl-root"
+                              data-size="xs"
+                              data-with-items-borders="true"
+                              aria-label="Approval, User 3"
+                              role="radiogroup"
+                            >
+                              <div class="m_69686b9b mantine-SegmentedControl-control">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-3-ask"
+                                  data-focus-ring="auto"
+                                  name="approval-3"
+                                  value="ask"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-3-ask"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                                >
+                              </div>
+                              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-3-auto"
+                                  data-focus-ring="auto"
+                                  name="approval-3"
+                                  checked=""
+                                  value="auto"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-3-auto"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                                >
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="width: calc(5.25rem * var(--mantine-scale))"
+                              class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                              data-size="xs"
+                            >
+                              <div
+                                style="
+                                  --input-height: var(--input-height-xs);
+                                  --input-fz: var(--mantine-font-size-xs);
+                                  --input-right-section-width: var(--ni-right-section-width-xs);
+                                "
+                                class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                                data-variant="default"
+                                data-size="xs"
+                                data-with-right-section="true"
+                              >
+                                <input
+                                  inputmode="decimal"
+                                  class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                                  data-variant="default"
+                                  aria-label="Songs per week, User 3"
+                                  id="mantine-_R_2nbmmtmbldtn_"
+                                  type="text"
+                                  value="50"
+                                />
+                                <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                                  <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-xs)">
+                                    <button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="up"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg></button
+                                    ><button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="down"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">11</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">6d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                              <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_2tbmmtmbldtn_"
+                                ><input
+                                  aria-label="Access, User 3"
+                                  id="mantine-_R_2tbmmtmbldtn_"
+                                  type="checkbox"
+                                  role="switch"
+                                  class="m_926b4011 mantine-Switch-input"
+                                  checked="" /><span
+                                  class="m_9307d992 mantine-Switch-track"
+                                  data-label-position="right"
+                                  data-without-labels="true"
+                                  aria-hidden="true"
+                                  ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                                  ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                                ></span>
+                                <div class="m_d3ea56bb mantine-Switch-labelWrapper"></div
+                              ></label>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <p
+                              style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                              class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                              data-size="sm"
+                            >
+                              User 4
+                            </p>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                              class="m_cf365364 mantine-SegmentedControl-root"
+                              data-size="xs"
+                              data-with-items-borders="true"
+                              aria-label="Approval, User 4"
+                              role="radiogroup"
+                            >
+                              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-4-ask"
+                                  data-focus-ring="auto"
+                                  name="approval-4"
+                                  checked=""
+                                  value="ask"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-4-ask"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                                >
+                              </div>
+                              <div class="m_69686b9b mantine-SegmentedControl-control">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-4-auto"
+                                  data-focus-ring="auto"
+                                  name="approval-4"
+                                  value="auto"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-4-auto"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                                >
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="width: calc(5.25rem * var(--mantine-scale))"
+                              class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                              data-size="xs"
+                            >
+                              <div
+                                style="
+                                  --input-height: var(--input-height-xs);
+                                  --input-fz: var(--mantine-font-size-xs);
+                                  --input-right-section-width: var(--ni-right-section-width-xs);
+                                "
+                                class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                                data-variant="default"
+                                data-size="xs"
+                                data-with-right-section="true"
+                              >
+                                <input
+                                  inputmode="decimal"
+                                  class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                                  data-variant="default"
+                                  aria-label="Songs per week, User 4"
+                                  id="mantine-_R_2ncmmtmbldtn_"
+                                  type="text"
+                                  value="10"
+                                />
+                                <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                                  <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-xs)">
+                                    <button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="up"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg></button
+                                    ><button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="down"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">9</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">1d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                              <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_2tcmmtmbldtn_"
+                                ><input
+                                  aria-label="Access, User 4"
+                                  id="mantine-_R_2tcmmtmbldtn_"
+                                  type="checkbox"
+                                  role="switch"
+                                  class="m_926b4011 mantine-Switch-input"
+                                  checked="" /><span
+                                  class="m_9307d992 mantine-Switch-track"
+                                  data-label-position="right"
+                                  data-without-labels="true"
+                                  aria-hidden="true"
+                                  ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                                  ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                                ></span>
+                                <div class="m_d3ea56bb mantine-Switch-labelWrapper"></div
+                              ></label>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr class="m_4e7aa4fd mantine-Table-tr" data-with-row-border="true">
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <p
+                              style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                              class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                              data-size="sm"
+                            >
+                              User 5
+                            </p>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                              class="m_cf365364 mantine-SegmentedControl-root"
+                              data-size="xs"
+                              data-with-items-borders="true"
+                              aria-label="Approval, User 5"
+                              role="radiogroup"
+                            >
+                              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-5-ask"
+                                  data-focus-ring="auto"
+                                  name="approval-5"
+                                  checked=""
+                                  value="ask"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-5-ask"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                                >
+                              </div>
+                              <div class="m_69686b9b mantine-SegmentedControl-control">
+                                <input
+                                  class="m_1714d588 mantine-SegmentedControl-input"
+                                  type="radio"
+                                  id="approval-5-auto"
+                                  data-focus-ring="auto"
+                                  name="approval-5"
+                                  value="auto"
+                                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-5-auto"
+                                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                                >
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div
+                              style="width: calc(5.25rem * var(--mantine-scale))"
+                              class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                              data-size="xs"
+                            >
+                              <div
+                                style="
+                                  --input-height: var(--input-height-xs);
+                                  --input-fz: var(--mantine-font-size-xs);
+                                  --input-right-section-width: var(--ni-right-section-width-xs);
+                                "
+                                class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                                data-variant="default"
+                                data-size="xs"
+                                data-with-right-section="true"
+                              >
+                                <input
+                                  inputmode="decimal"
+                                  class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                                  data-variant="default"
+                                  aria-label="Songs per week, User 5"
+                                  id="mantine-_R_2ndmmtmbldtn_"
+                                  type="text"
+                                  value="20"
+                                />
+                                <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                                  <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-xs)">
+                                    <button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="up"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg></button
+                                    ><button
+                                      class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                                      data-direction="down"
+                                      type="button"
+                                      tabindex="-1"
+                                      aria-hidden="true"
+                                    >
+                                      <svg
+                                        style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                                        viewBox="0 0 15 15"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                      >
+                                        <path
+                                          d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                                          fill="currentColor"
+                                          fill-rule="evenodd"
+                                          clip-rule="evenodd"
+                                        ></path>
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td class="m_4e7aa4ef mantine-Table-td">0</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">21d</td>
+                          <td class="m_4e7aa4ef mantine-Table-td">
+                            <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                              <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_2tdmmtmbldtn_"
+                                ><input
+                                  aria-label="Access, User 5"
+                                  id="mantine-_R_2tdmmtmbldtn_"
+                                  type="checkbox"
+                                  role="switch"
+                                  class="m_926b4011 mantine-Switch-input" /><span
+                                  class="m_9307d992 mantine-Switch-track"
+                                  data-label-position="right"
+                                  data-without-labels="true"
+                                  aria-hidden="true"
+                                  ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                                  ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                                ></span>
+                                <div class="m_d3ea56bb mantine-Switch-labelWrapper"></div
+                              ></label>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          style="--stack-gap: var(--mantine-spacing-lg); --stack-align: stretch; --stack-justify: flex-start"
+          class="m_6d731127 mantine-Stack-root"
+          data-page="Settings"
+          hidden=""
+        >
+          <h2
+            style="--title-fw: var(--mantine-h2-font-weight); --title-lh: var(--mantine-h2-line-height); --title-fz: var(--mantine-h2-font-size)"
+            class="m_8a5d1357 mantine-Title-root"
+            data-order="2"
+          >
+            Settings
+          </h2>
+          <div class="sections">
+            <div
+              style="--sc-shadow: var(--mantine-shadow-xs)"
+              class="m_cf365364 mantine-SegmentedControl-root"
+              data-with-items-borders="true"
+              role="radiogroup"
+            >
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-general"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="general"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-general"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">General</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-quality profiles"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="quality profiles"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-quality profiles"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Quality profiles</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-library"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="library"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-library"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Library</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-plex"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="plex"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-plex"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Plex</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-import lists"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="import lists"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-import lists"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Import lists</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-notifications"
+                  data-focus-ring="auto"
+                  name="section"
+                  value="notifications"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="section-notifications"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Notifications</span></label
+                >
+              </div>
+              <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                <input
+                  class="m_1714d588 mantine-SegmentedControl-input"
+                  type="radio"
+                  id="section-requests"
+                  data-focus-ring="auto"
+                  name="section"
+                  checked=""
+                  value="requests"
+                /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="section-requests"
+                  ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Requests</span></label
+                >
+              </div>
+            </div>
+          </div>
+          <div
+            style="--card-padding: var(--mantine-spacing-md); max-width: calc(35rem * var(--mantine-scale))"
+            class="m_e615b15f mantine-Card-root m_1b7284a3 mantine-Paper-root"
+            data-with-border="true"
+            data-orientation="vertical"
+          >
+            <div style="--stack-gap: var(--mantine-spacing-md); --stack-align: stretch; --stack-justify: flex-start" class="m_6d731127 mantine-Stack-root">
+              <div class="m_5f93f3bb mantine-Switch-root m_5f75b09e mantine-Switch-root" data-label-position="right">
+                <label class="m_5f6e695e mantine-Switch-body" for="mantine-_R_6ttltn_"
+                  ><input id="mantine-_R_6ttltn_" type="checkbox" role="switch" class="m_926b4011 mantine-Switch-input" checked="" /><span
+                    class="m_9307d992 mantine-Switch-track"
+                    data-label-position="right"
+                    data-without-labels="true"
+                    aria-hidden="true"
+                    ><span class="m_93039a1d mantine-Switch-thumb" data-reduce-motion="true" data-with-thumb-indicator="true"></span
+                    ><span class="m_8277e082 mantine-Switch-trackLabel"></span
+                  ></span>
+                  <div class="m_d3ea56bb mantine-Switch-labelWrapper"><span class="m_8ee546b8 mantine-Switch-label">Request page</span></div></label
+                >
+              </div>
+              <div class="m_46b77525 mantine-InputWrapper-root mantine-Select-root" data-size="sm">
+                <label
+                  style="--input-label-size: var(--mantine-font-size-sm)"
+                  class="m_8fdc1311 mantine-InputWrapper-label mantine-Select-label"
+                  data-size="sm"
+                  for="mantine-_R_attltn_"
+                  id="mantine-_R_attltn_-label"
+                  >Quality profile</label
+                >
+                <div
+                  style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none"
+                  class="m_6c018570 mantine-Input-wrapper mantine-Select-wrapper"
+                  data-variant="default"
+                  data-size="sm"
+                  data-pointer="true"
+                  data-with-right-section="true"
+                >
+                  <input
+                    class="m_8fb7ebe7 mantine-Input-input mantine-Select-input"
+                    data-variant="default"
+                    readonly=""
+                    role="combobox"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    autocomplete="off"
+                    id="mantine-_R_attltn_"
+                    value="Standard"
+                  />
+                  <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-Select-section">
+                    <svg
+                      style="--combobox-chevron-size: var(--combobox-chevron-size-sm)"
+                      class="m_2943220b mantine-ComboboxChevron-chevron"
+                      data-size="sm"
+                      data-combobox-chevron="true"
+                      viewBox="0 0 15 15"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M4.93179 5.43179C4.75605 5.60753 4.75605 5.89245 4.93179 6.06819C5.10753 6.24392 5.39245 6.24392 5.56819 6.06819L7.49999 4.13638L9.43179 6.06819C9.60753 6.24392 9.89245 6.24392 10.0682 6.06819C10.2439 5.89245 10.2439 5.60753 10.0682 5.43179L7.81819 3.18179C7.73379 3.0974 7.61933 3.04999 7.49999 3.04999C7.38064 3.04999 7.26618 3.0974 7.18179 3.18179L4.93179 5.43179ZM10.0682 9.56819C10.2439 9.39245 10.2439 9.10753 10.0682 8.93179C9.89245 8.75606 9.60753 8.75606 9.43179 8.93179L7.49999 10.8636L5.56819 8.93179C5.39245 8.75606 5.10753 8.75606 4.93179 8.93179C4.75605 9.10753 4.75605 9.39245 4.93179 9.56819L7.18179 11.8182C7.35753 11.9939 7.64245 11.9939 7.81819 11.8182L10.0682 9.56819Z"
+                        fill="currentColor"
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                      ></path>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <input type="hidden" value="Standard" />
+              <div class="m_46b77525 mantine-InputWrapper-root mantine-Select-root" data-size="sm">
+                <label
+                  style="--input-label-size: var(--mantine-font-size-sm)"
+                  class="m_8fdc1311 mantine-InputWrapper-label mantine-Select-label"
+                  data-size="sm"
+                  for="mantine-_R_ettltn_"
+                  id="mantine-_R_ettltn_-label"
+                  >Library</label
+                >
+                <div
+                  style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none"
+                  class="m_6c018570 mantine-Input-wrapper mantine-Select-wrapper"
+                  data-variant="default"
+                  data-size="sm"
+                  data-pointer="true"
+                  data-with-right-section="true"
+                >
+                  <input
+                    class="m_8fb7ebe7 mantine-Input-input mantine-Select-input"
+                    data-variant="default"
+                    readonly=""
+                    role="combobox"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    autocomplete="off"
+                    id="mantine-_R_ettltn_"
+                    value="Music"
+                  />
+                  <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-Select-section">
+                    <svg
+                      style="--combobox-chevron-size: var(--combobox-chevron-size-sm)"
+                      class="m_2943220b mantine-ComboboxChevron-chevron"
+                      data-size="sm"
+                      data-combobox-chevron="true"
+                      viewBox="0 0 15 15"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M4.93179 5.43179C4.75605 5.60753 4.75605 5.89245 4.93179 6.06819C5.10753 6.24392 5.39245 6.24392 5.56819 6.06819L7.49999 4.13638L9.43179 6.06819C9.60753 6.24392 9.89245 6.24392 10.0682 6.06819C10.2439 5.89245 10.2439 5.60753 10.0682 5.43179L7.81819 3.18179C7.73379 3.0974 7.61933 3.04999 7.49999 3.04999C7.38064 3.04999 7.26618 3.0974 7.18179 3.18179L4.93179 5.43179ZM10.0682 9.56819C10.2439 9.39245 10.2439 9.10753 10.0682 8.93179C9.89245 8.75606 9.60753 8.75606 9.43179 8.93179L7.49999 10.8636L5.56819 8.93179C5.39245 8.75606 5.10753 8.75606 4.93179 8.93179C4.75605 9.10753 4.75605 9.39245 4.93179 9.56819L7.18179 11.8182C7.35753 11.9939 7.64245 11.9939 7.81819 11.8182L10.0682 9.56819Z"
+                        fill="currentColor"
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                      ></path>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <input type="hidden" value="Music" />
+              <h3
+                style="
+                  --title-fw: var(--mantine-h4-font-weight);
+                  --title-lh: var(--mantine-h4-line-height);
+                  --title-fz: var(--mantine-h4-font-size);
+                  margin-top: var(--mantine-spacing-xs);
+                "
+                class="m_8a5d1357 mantine-Title-root"
+                data-size="h4"
+                data-order="3"
+              >
+                New requesters
+              </h3>
+              <div
+                style="--stack-gap: calc(0.25rem * var(--mantine-scale)); --stack-align: flex-start; --stack-justify: flex-start"
+                class="m_6d731127 mantine-Stack-root"
+              >
+                <p
+                  style="--text-fz: var(--mantine-font-size-sm); --text-lh: var(--mantine-line-height-sm); font-weight: 500"
+                  class="mantine-focus-auto m_b6d8b162 mantine-Text-root"
+                  data-size="sm"
+                >
+                  Approval
+                </p>
+                <div
+                  style="--sc-shadow: var(--mantine-shadow-xs); --sc-padding: var(--sc-padding-xs); --sc-font-size: var(--mantine-font-size-xs)"
+                  class="m_cf365364 mantine-SegmentedControl-root"
+                  data-size="xs"
+                  data-with-items-borders="true"
+                  aria-label="Approval, new requesters"
+                  role="radiogroup"
+                >
+                  <div class="m_69686b9b mantine-SegmentedControl-control" data-active="true">
+                    <input
+                      class="m_1714d588 mantine-SegmentedControl-input"
+                      type="radio"
+                      id="approval-new-ask"
+                      data-focus-ring="auto"
+                      name="approval-new"
+                      checked=""
+                      value="ask"
+                    /><label class="m_1738fcb2 mantine-SegmentedControl-label" data-active="true" for="approval-new-ask"
+                      ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Ask</span></label
+                    >
+                  </div>
+                  <div class="m_69686b9b mantine-SegmentedControl-control">
+                    <input
+                      class="m_1714d588 mantine-SegmentedControl-input"
+                      type="radio"
+                      id="approval-new-auto"
+                      data-focus-ring="auto"
+                      name="approval-new"
+                      value="auto"
+                    /><label class="m_1738fcb2 mantine-SegmentedControl-label" for="approval-new-auto"
+                      ><span class="m_78882f40 mantine-SegmentedControl-innerLabel">Auto</span></label
+                    >
+                  </div>
+                </div>
+              </div>
+              <div
+                style="width: calc(12.5rem * var(--mantine-scale))"
+                class="m_e2f5cd4e m_46b77525 mantine-InputWrapper-root mantine-NumberInput-root"
+                data-size="sm"
+              >
+                <label
+                  style="--input-label-size: var(--mantine-font-size-sm)"
+                  class="m_8fdc1311 mantine-InputWrapper-label mantine-NumberInput-label"
+                  data-size="sm"
+                  for="mantine-_R_qttltn_"
+                  id="mantine-_R_qttltn_-label"
+                  >Songs per week</label
+                >
+                <p
+                  style="--input-description-size: calc(var(--mantine-font-size-sm) - calc(0.125rem * var(--mantine-scale)))"
+                  class="m_fe47ce59 mantine-InputWrapper-description mantine-NumberInput-description"
+                  data-size="sm"
+                  id="mantine-_R_qttltn_-description"
+                >
+                  0 to 500, 0 = no limit
+                </p>
+                <div
+                  style="
+                    --input-margin-top: calc(var(--mantine-spacing-xs) / 2);
+                    --input-height: var(--input-height-sm);
+                    --input-fz: var(--mantine-font-size-sm);
+                    --input-right-section-width: var(--ni-right-section-width-sm);
+                  "
+                  class="m_6c018570 mantine-Input-wrapper mantine-NumberInput-wrapper"
+                  data-variant="default"
+                  data-size="sm"
+                  data-with-right-section="true"
+                >
+                  <input
+                    inputmode="decimal"
+                    class="m_8fb7ebe7 mantine-Input-input mantine-NumberInput-input"
+                    data-variant="default"
+                    aria-describedby="mantine-_R_qttltn_-description"
+                    id="mantine-_R_qttltn_"
+                    type="text"
+                    value="20"
+                  />
+                  <div data-position="right" class="m_82577fc2 mantine-Input-section mantine-NumberInput-section">
+                    <div class="m_95e17d22 mantine-NumberInput-controls" style="--ni-chevron-size: var(--ni-chevron-size-sm)">
+                      <button
+                        class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                        data-direction="up"
+                        type="button"
+                        tabindex="-1"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          style="width: var(--ni-chevron-size); height: var(--ni-chevron-size); transform: rotate(180deg)"
+                          viewBox="0 0 15 15"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                            fill="currentColor"
+                            fill-rule="evenodd"
+                            clip-rule="evenodd"
+                          ></path>
+                        </svg></button
+                      ><button
+                        class="mantine-focus-auto m_80b4b171 mantine-NumberInput-control m_87cf2631 mantine-UnstyledButton-root"
+                        data-direction="down"
+                        type="button"
+                        tabindex="-1"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          style="width: var(--ni-chevron-size); height: var(--ni-chevron-size)"
+                          viewBox="0 0 15 15"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M3.13523 6.15803C3.3241 5.95657 3.64052 5.94637 3.84197 6.13523L7.5 9.56464L11.158 6.13523C11.3595 5.94637 11.6759 5.95657 11.8648 6.15803C12.0536 6.35949 12.0434 6.67591 11.842 6.86477L7.84197 10.6148C7.64964 10.7951 7.35036 10.7951 7.15803 10.6148L3.15803 6.86477C2.95657 6.67591 2.94637 6.35949 3.13523 6.15803Z"
+                            fill="currentColor"
+                            fill-rule="evenodd"
+                            clip-rule="evenodd"
+                          ></path>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div
+                style="--group-gap: var(--mantine-spacing-md); --group-align: center; --group-justify: flex-end; --group-wrap: wrap"
+                class="m_4081bf90 mantine-Group-root"
+              >
+                <button
+                  style="--button-color: var(--mantine-color-white)"
+                  class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
+                  type="button"
+                >
+                  <span class="m_80f1301b mantine-Button-inner"><span class="m_811560b9 mantine-Button-label">Save</span></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script src="mockup.js"></script>
+  </body>
+</html>

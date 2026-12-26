@@ -1,0 +1,20 @@
+/* What the mockups add to Mantine: the requester's shell, the cover preview and the theme icons. */
+[hidden] { display: none !important; }
+.cover { display: block; flex: none; border-radius: var(--mantine-radius-sm); }
+.bar { height: 56px; border-bottom: 1px solid var(--mantine-color-default-border); background: var(--mantine-color-body); }
+.tabs { position: sticky; top: 0; z-index: 10; background: var(--mantine-color-body); }
+.tabs button { min-height: 48px; }
+.tap { min-height: 44px; }
+.preview { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--mantine-radius-sm); color: inherit; background: none; cursor: pointer; }
+.preview-icon { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: rgb(0 0 0 / 72%); }
+.preview[aria-pressed='true'] .preview-icon { background: var(--mantine-primary-color-filled); }
+:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
+.to-light, .to-dark { display: grid; }
+[data-mantine-color-scheme='light'] .to-light, [data-mantine-color-scheme='dark'] .to-dark { display: none; }
+.sections { overflow-x: auto; }
+.nav-open .mantine-AppShell-navbar { transform: none; visibility: visible; }
+td { font-variant-numeric: tabular-nums; }
+.no-cover { display: grid; place-items: center; width: 56px; height: 56px; background: var(--mantine-color-default-hover); }
+/* The app's dimmed text is below 4.5:1 at this size; the requester page takes the next step of the same scale. */
+[data-mantine-color-scheme='light'] .requester { --mantine-color-dimmed: var(--mantine-color-gray-7); }
+[data-mantine-color-scheme='dark'] .requester { --mantine-color-dimmed: var(--mantine-color-dark-1); }

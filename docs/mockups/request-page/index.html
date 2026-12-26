@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-mantine-color-scheme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Request page</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="mantine.css" />
+    <style>
+      body { margin: 0; padding: 24px 16px; }
+      nav { display: flex; gap: 16px; align-items: center; margin-bottom: 24px; }
+      h1 { margin: 0; font-size: 26px; }
+      h2 { margin: 40px 0 16px; font-size: 20px; }
+      .phones { display: flex; flex-wrap: wrap; gap: 24px; }
+      .desktops { display: grid; gap: 32px; }
+      figure { margin: 0; min-width: 0; }
+      figcaption { margin-bottom: 8px; font-size: 14px; }
+      a, button { color: var(--mantine-color-anchor); font: inherit; }
+      button { padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+      iframe { display: block; box-sizing: border-box; border: 1px solid var(--mantine-color-default-border); border-radius: 8px; }
+      .phones iframe { width: 377px; max-width: 100%; height: 814px; }
+      .desktops iframe { width: 100%; max-width: 1282px; height: 730px; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <h1>Request page</h1>
+      <button type="button" data-scheme="light">Light</button>
+      <button type="button" data-scheme="dark">Dark</button>
+    </nav>
+    <h2>Requester</h2>
+    <div class="phones">
+      <figure><figcaption><a href="requester.html#signin">Sign in</a></figcaption><iframe title="Sign in" src="requester.html#signin"></iframe></figure>
+      <figure><figcaption><a href="requester.html#search">Songs</a></figcaption><iframe title="Songs" src="requester.html#search"></iframe></figure>
+      <figure><figcaption><a href="requester.html#albums">Albums</a></figcaption><iframe title="Albums" src="requester.html#albums"></iframe></figure>
+      <figure><figcaption><a href="requester.html#mine">My requests</a></figcaption><iframe title="My requests" src="requester.html#mine"></iframe></figure>
+    </div>
+    <h2>Owner</h2>
+    <div class="desktops">
+      <figure><figcaption><a href="owner.html#pending">Pending</a></figcaption><iframe title="Pending" src="owner.html#pending"></iframe></figure>
+      <figure><figcaption><a href="owner.html#history">History</a></figcaption><iframe title="History" src="owner.html#history"></iframe></figure>
+      <figure><figcaption><a href="owner.html#requesters">Requesters</a></figcaption><iframe title="Requesters" src="owner.html#requesters"></iframe></figure>
+      <figure><figcaption><a href="owner.html#settings">Settings</a></figcaption><iframe title="Settings" src="owner.html#settings"></iframe></figure>
+    </div>
+    <script>
+      // The scheme reaches the framed pages and their links through ?theme=.
+      const pages = [...document.querySelectorAll('iframe, figcaption a')];
+      function setScheme(scheme) {
+        document.documentElement.dataset.mantineColorScheme = scheme;
+        for (const page of pages) {
+          const attribute = page.tagName === 'A' ? 'href' : 'src';
+          const [, file, hash] = page.getAttribute(attribute).match(/^([\w.]+)[^#]*(#.*)$/);
+          page.setAttribute(attribute, `${file}?theme=${scheme}${hash}`);
+        }
+      }
+      document.querySelectorAll('[data-scheme]').forEach((button) => button.addEventListener('click', () => setScheme(button.dataset.scheme)));
+      setScheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
+  </body>
+</html>
