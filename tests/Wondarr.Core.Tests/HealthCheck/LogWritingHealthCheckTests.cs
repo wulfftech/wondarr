@@ -81,8 +81,9 @@ public sealed class LogWritingHealthCheckTests : IDisposable
     [InlineData("Fatal")]
     public async Task Is_ok_when_nothing_else_is_logged_at_the_configured_level(string level)
     {
-        // The sink stamps the file with the real clock, so the check reads it too.
+        // The sink stamps the file with the real clock and this machine's date, so the check reads both too.
         _time.SetUtcNow(DateTimeOffset.UtcNow);
+        _time.SetLocalTimeZone(TimeZoneInfo.Local);
         Directory.CreateDirectory(_directory.Paths.LogsDir);
         await using var logger = LoggingSetup
             .Configure(new LoggerConfiguration(), new LogOptions { Level = level }, _directory.Paths, new SecretRegistry())
