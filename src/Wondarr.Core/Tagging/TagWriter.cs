@@ -237,7 +237,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         new(path, new ReadWriteOptions
         {
             ID3v2_tagSubVersion = 4,
-            DisplayValueSeparator = ValueSeparator,
+            DisplayValueSeparator = KeysForExtension(Path.GetExtension(path))?.ArtistsSeparator ?? ValueSeparator,
             UseFileNameWhenNoTitle = false,
         });
 
@@ -675,7 +675,7 @@ public sealed partial class TagWriter(ILogger<TagWriter> logger) : ITagWriter
         CoverTagType = MetaDataIOFactory.TagType.ANY,
         CoverNativeCode = "covr",
 
-        // ATL does not split an MP4 freeform value, so the file holds one line of artists.
+        // ATL joins an MP4 field's values when it reads them and writes them back as one line of text.
         ArtistsSeparator = ';',
     };
 
