@@ -98,8 +98,8 @@ public class YouTubeSourceProviderTests
     [Fact]
     public async Task Searches_isrc_then_songs()
     {
-        // The ISRC query answers with the card: the verified result, so the songs query never runs.
-        var card = Card("HzdD8kbDzZA", "Take on Me", ["a-ha"], 226_000);
+        // YouTube Music answers some ISRCs with a card for something else, so the songs query still runs.
+        var card = Card("junkCard000", "Christmas at home", ["Family videos"], 5_363_000);
         var search = new StubInnertubeClient()
             .Respond(InnertubeSearchFilter.None, new InnertubeSearchResult(
                 "USWB19901214",
@@ -108,14 +108,13 @@ public class YouTubeSourceProviderTests
                 [card]))
             .Respond(InnertubeSearchFilter.Songs, Shelf("4D7u5KF7SP8", "Get Lucky", ["Daft Punk"], 370_000));
 
-        var provider = Build(search: search, isrcs: ["USWB19901214"]);
+        var provider = Build(search: search, isrcs: ["USWB19901214", "GBAYE0000001"]);
 
         var result = await provider.SearchAsync(Request(), CancellationToken.None);
 
-        search.Requests.Should().ContainSingle().Which.Filter.Should().Be(InnertubeSearchFilter.None);
-        search.Requests[0].Query.Should().Be("USWB19901214");
-        result.Candidates.Should().ContainSingle().Which.RemotePath.Should().Be("HzdD8kbDzZA");
-        result.Queries.Should().Equal("USWB19901214");
+        // One card is enough: the song's other ISRCs are not asked.
+        search.Requests.Select(request => request.Filter).Should().Equal(InnertubeSearchFilter.None, InnertubeSearchFilter.Songs);
+        result.Candidates.Select(candidate => candidate.RemotePath).Should().Equal("junkCard000", "4D7u5KF7SP8");
     }
 
     [Fact]
