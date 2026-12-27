@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using ATL;
 using FluentAssertions;
@@ -141,6 +142,21 @@ public sealed class TagWriterReplayGainTests
     }
 
     [Fact]
+    public async Task Updating_an_m4a_with_several_artist_values_joins_them_with_a_semicolon()
+    {
+        using var media = new TestMedia();
+        var path = media.Copy("tone-256.m4a");
+        await WriteTwoArtistValuesAsync(path, "Daft Punk", "Pharrell Williams");
+        new Track(path, new ReadWriteOptions { DisplayValueSeparator = '|' }).Artist
+            .Should().Be("Daft Punk|Pharrell Williams", "the file holds two values");
+
+        var result = await Writer.WriteReplayGainAsync(path, -8.52, 1.047129, CancellationToken.None);
+
+        result.Success.Should().BeTrue(result.Error);
+        new Track(path).Artist.Should().Be("Daft Punk;Pharrell Williams");
+    }
+
+    [Fact]
     public async Task Updating_a_file_that_is_not_audio_fails_and_leaves_it_alone()
     {
         using var media = new TestMedia();
@@ -152,6 +168,26 @@ public sealed class TagWriterReplayGainTests
         result.Success.Should().BeFalse();
         TestMedia.Bytes(path).Should().Equal(new byte[256]);
         media.TempFilesLeftBehind().Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Gives an M4A one artist atom with two values, as other taggers write it. ATL writes only one, so its
+    /// value is cut in two: a 16-byte filler between the names becomes the header of a second data atom.
+    /// </summary>
+    private static async Task WriteTwoArtistValuesAsync(string path, string first, string second)
+    {
+        const int HeaderLength = 16;
+        var value = first + new string('#', HeaderLength) + second;
+        (await Writer.WriteAsync(path, Basic with { Artist = value }, CancellationToken.None)).Success.Should().BeTrue();
+
+        var bytes = TestMedia.Bytes(path);
+        var text = bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(value));
+        var firstHeader = bytes.AsSpan(text - HeaderLength, HeaderLength);
+        var secondHeader = bytes.AsSpan(text + first.Length, HeaderLength);
+        firstHeader.CopyTo(secondHeader);
+        BinaryPrimitives.WriteInt32BigEndian(firstHeader, HeaderLength + first.Length);
+        BinaryPrimitives.WriteInt32BigEndian(secondHeader, HeaderLength + second.Length);
+        await File.WriteAllBytesAsync(path, bytes);
     }
 
     private static string? Field(Track track, string key) =>
