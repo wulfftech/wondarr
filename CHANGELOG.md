@@ -17,6 +17,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Fixed
 
+- A download is no longer refused because the recording AcoustID finds for it names a featured artist of the song and not a main one.
 - Every section under **Settings** can be reached in a narrower window; the last ones were cut off.
 - A song with a semicolon in its title, artist or lyrics is filed. In a FLAC or Opus file the text was cut at the semicolon, so the tag read-back failed and the import with it.
 

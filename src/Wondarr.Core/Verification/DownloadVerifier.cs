@@ -46,6 +46,10 @@ public enum VerificationOutcome
 /// The downloaded file, when <paramref name="Path"/> is a converted copy under a temporary name, or
 /// <c>null</c>. Its tags and its name are what may name the artist.
 /// </param>
+/// <param name="CreditedArtists">
+/// Every artist the song credits, featured ones included: a same-titled recording AcoustID names may name any of
+/// them when none names a main artist. <c>null</c> when only <paramref name="MainArtists"/> are known.
+/// </param>
 public sealed record VerificationRequest(
     string Path,
     string? SongMbRecordingId,
@@ -57,7 +61,8 @@ public sealed record VerificationRequest(
     long? SourceQualityId = null,
     long? DeezerId = null,
     IReadOnlyList<string>? Isrcs = null,
-    string? OriginalPath = null);
+    string? OriginalPath = null,
+    IReadOnlyList<string>? CreditedArtists = null);
 
 /// <summary>The verdict on one downloaded file, with the reason the history shows.</summary>
 /// <param name="Outcome">What to do with the file.</param>
@@ -570,7 +575,8 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
 
     /// <summary>
     /// The best result holding a recording that is the same song: same bare title, an overlapping
-    /// artist, the same hard version flags, and a length inside the tolerance.
+    /// artist, the same hard version flags, and a length inside the tolerance. A recording that names a main
+    /// artist wins over one that names only another credited artist, whichever AcoustID lists first.
     /// </summary>
     /// <remarks>
     /// The hard flags are what keep a live take from passing for the studio recording the song wants
@@ -580,12 +586,21 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         VerificationRequest request,
         IReadOnlyList<AcoustIdResult> results,
         double acceptScore,
+        int probedDurationMs) =>
+        SameTitleMatch(request, request.MainArtists, results, acceptScore, probedDurationMs)
+        ?? SameTitleMatch(request, request.CreditedArtists ?? [], results, acceptScore, probedDurationMs);
+
+    private static (AcoustIdResult Result, AcoustIdRecording Recording)? SameTitleMatch(
+        VerificationRequest request,
+        IReadOnlyList<string> artists,
+        IReadOnlyList<AcoustIdResult> results,
+        double acceptScore,
         int probedDurationMs)
     {
         // The song's own flags, not the ones its title would parse to: the song is the authority.
         var songTitle = TextMatching.Normalize(VersionFlagParser.Parse(request.SongTitle).BaseTitle);
         var songHardFlags = request.SongFlags & VersionFlagNames.HardFlags;
-        var songArtists = request.MainArtists
+        var songArtists = artists
             .Select(TextMatching.NormalizeArtist)
             .Where(artist => artist.Length > 0)
             .ToHashSet(StringComparer.Ordinal);
