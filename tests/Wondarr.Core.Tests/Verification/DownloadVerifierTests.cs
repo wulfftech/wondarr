@@ -342,6 +342,28 @@ public sealed class DownloadVerifierTests
     }
 
     [Fact]
+    public async Task Learns_the_main_artists_recording_when_a_featured_artists_is_listed_first()
+    {
+        var lookup = new AcoustIdLookupResult(
+            AcoustIdStatus.Ok,
+            [
+                new AcoustIdResult("acoustid-1", 0.98,
+                [
+                    new AcoustIdRecording("guest-recording", "Get Lucky", 369, ["Pharrell Williams"]),
+                    new AcoustIdRecording("main-recording", "Get Lucky", 369, ["Daft Punk"]),
+                ]),
+            ],
+            null);
+        var (verifier, _, _, _) = Create(lookup: lookup);
+
+        var result = await verifier.VerifyAsync(
+            Request(mbid: null) with { CreditedArtists = ["Daft Punk", "Pharrell Williams"] },
+            CancellationToken.None);
+
+        result.LearnedMbRecordingId.Should().Be("main-recording");
+    }
+
+    [Fact]
     public async Task Learns_the_mbid_for_a_deezer_only_song()
     {
         var (verifier, _, _, _) = Create(lookup: Fixture("lookup-same-title-duplicate.json"));
