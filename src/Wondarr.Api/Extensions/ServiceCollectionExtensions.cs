@@ -12,6 +12,7 @@ using Wondarr.Core.Jobs;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Requests;
+using Wondarr.Core.Searching;
 using Wondarr.Core.Updates;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.OpenApi;
@@ -81,6 +82,11 @@ public static class ServiceCollectionExtensions
         // Scoped, resolved by a factory: the process environment is a plain IDictionary rather than a service.
         services.AddScoped<IImportSettingsService>(provider => new ImportSettingsService(
             provider.GetRequiredService<IOptionsMonitor<ImportOptions>>(),
+            provider.GetRequiredService<IConfigFileWriter>(),
+            Environment.GetEnvironmentVariables()));
+
+        services.AddScoped<ISearchSettingsService>(provider => new SearchSettingsService(
+            provider.GetRequiredService<IOptionsMonitor<SearchOptions>>(),
             provider.GetRequiredService<IConfigFileWriter>(),
             Environment.GetEnvironmentVariables()));
 

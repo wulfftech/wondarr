@@ -36,6 +36,26 @@ public class SourceRankingTests
     }
 
     [Fact]
+    public void With_torrents_before_youtube_the_scores_follow_the_order()
+    {
+        var soulseek = Candidate(SourceTypes.Soulseek, new CandidateAvailability(true, 0));
+        var youtube = Candidate(SourceTypes.YouTube, new CandidateAvailability(true, 0));
+        var torrent = Candidate(SourceTypes.Torznab, new CandidateAvailability(Seeders: 10, Freeleech: true));
+
+        var decisions = Engine.Evaluate(Context(Standard) with { TorrentsBeforeYouTube = true }, [youtube, torrent, soulseek]);
+
+        decisions.Select(decision => decision.Score.SourcePreference).Should().Equal(100, 60, 30);
+        decisions.Select(decision => decision.Candidate.SourceType)
+            .Should().Equal(SourceTypes.Soulseek, SourceTypes.Torznab, SourceTypes.YouTube);
+
+        DecisionEngine.SourceTierOf(SourceTypes.Soulseek, true).Should().Be(1);
+        DecisionEngine.SourceTierOf(SourceTypes.Torznab, true).Should().Be(2);
+        DecisionEngine.SourceTierOf(SourceTypes.Newznab, true).Should().Be(2);
+        DecisionEngine.SourceTierOf(SourceTypes.YouTube, true).Should().Be(3);
+        DecisionEngine.SourceTierOf("something-else", true).Should().Be(3);
+    }
+
+    [Fact]
     public void An_art_track_beats_an_official_video_and_a_user_upload_ranks_last()
     {
         var atv = YouTube("atv", YouTubeVideoKinds.ArtTrack);

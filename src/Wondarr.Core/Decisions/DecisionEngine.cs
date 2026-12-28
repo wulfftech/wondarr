@@ -824,7 +824,7 @@ public sealed class DecisionEngine
         var identity = Math.Max(0, title + artist + duration - pathPenalty);
         var quality = QualityScore(context, candidate.QualityId);
         var availability = AvailabilityScore(candidate);
-        var sourcePreference = SourcePreferenceScore(candidate.SourceType);
+        var sourcePreference = SourcePreferenceScore(candidate.SourceType, context.TorrentsBeforeYouTube);
 
         var adjustments = Adjustments(context, candidate, pathPenalty);
         var adjustmentTotal = Math.Clamp(adjustments.Sum(adjustment => adjustment.Points), -50, 50);
@@ -1034,25 +1034,28 @@ public sealed class DecisionEngine
 
     /// <summary>
     /// The tier a source runs in (MATCHING_ENGINE §6.3–6.4): Soulseek 1, YouTube 2, torrents and usenet 3.
-    /// Wondarr has no configurable source order or per-instance offset, so the default order is the order.
-    /// A source type this does not know scores as tier 3.
+    /// With <paramref name="torrentsBeforeYouTube"/> torrents and usenet are 2 and YouTube is 3; Soulseek is
+    /// always 1. A source type this does not know scores as tier 3.
     /// </summary>
     /// <param name="sourceType">One of <see cref="SourceTypes"/>.</param>
+    /// <param name="torrentsBeforeYouTube"><c>search.torrents_before_youtube</c>.</param>
     /// <returns>1, 2 or 3.</returns>
-    public static int SourceTierOf(string sourceType) => sourceType switch
+    public static int SourceTierOf(string sourceType, bool torrentsBeforeYouTube = false) => sourceType switch
     {
         SourceTypes.Soulseek => 1,
-        SourceTypes.YouTube => 2,
+        SourceTypes.YouTube => torrentsBeforeYouTube ? 3 : 2,
+        SourceTypes.Torznab or SourceTypes.Newznab => torrentsBeforeYouTube ? 2 : 3,
         _ => 3,
     };
 
     /// <summary>Tier 1 = 100, tier 2 = 60, tier 3 = 30.</summary>
-    private static int SourcePreferenceScore(string sourceType) => SourceTierOf(sourceType) switch
-    {
-        1 => 100,
-        2 => 60,
-        _ => 30,
-    };
+    private static int SourcePreferenceScore(string sourceType, bool torrentsBeforeYouTube) =>
+        SourceTierOf(sourceType, torrentsBeforeYouTube) switch
+        {
+            1 => 100,
+            2 => 60,
+            _ => 30,
+        };
 
     /// <summary>Every named adjustment applied to this candidate, including the informational path penalty.</summary>
     private static List<ScoreAdjustment> Adjustments(DecisionContext context, Candidate candidate, int pathPenalty)

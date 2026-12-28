@@ -81,6 +81,7 @@ The `soulseek.search` limits are Soulseek's own, and Wondarr will not accept val
 | Key | Default | Meaning |
 |---|---|---|
 | `search_on_add` | `true` | Search at once when a monitored song is added. |
+| `torrents_before_youtube` | `false` | Ask torrents and usenet before YouTube. Soulseek is always first. Also under **Settings → Indexers**. Environment: `APP__SEARCH__TORRENTS_BEFORE_YOUTUBE`. |
 | `missing_interval_hours` | `6` | How often Missing Search runs (1 to 168). |
 | `missing_batch_size` | `50` | Songs per Missing Search run (1 to 500). |
 | `upgrade_interval_hours` | `24` | How often Upgrade Search runs (1 to 168). |

@@ -17,3 +17,4 @@ Sources implement `ISourceProvider` (availability, `search(song) → candidates`
 
 ## Amendments
 - **Amended 2026-12-25:** the interface members, and the tier order is fixed. There are no source profiles.
+- **Amended 2026-12-28:** the tier order has one option, `search.torrents_before_youtube`, off by default. With it on, an automatic search asks Soulseek, then torrents and usenet, then YouTube, and the source score follows the same order. Soulseek is always first. There are still no source profiles and no other order. The default stays because a torrent or usenet release is usually a whole album and gives only file names and sizes to judge by.

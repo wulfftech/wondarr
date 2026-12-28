@@ -3,7 +3,7 @@ title: Indexers
 description: Torznab, Newznab, Prowlarr and Gazelle indexers, and pushing releases from autobrr.
 ---
 
-Indexers are Wondarr's last resort. For each song it asks Soulseek first, then YouTube, and only then the enabled indexers. Torrent and usenet indexers need a download client: [qBittorrent](/wondarr/sources/qbittorrent/) or [SABnzbd](/wondarr/sources/sabnzbd/).
+For each song Wondarr asks Soulseek first, then YouTube, and only then the enabled indexers. With **Search torrents and usenet before YouTube** on (**Settings → Indexers**, `search.torrents_before_youtube`, off by default), it asks the indexers after Soulseek and YouTube last. An automatic search stops at the first of these with an acceptable result; a manual search asks all of them. Torrent and usenet indexers need a download client: [qBittorrent](/wondarr/sources/qbittorrent/) or [SABnzbd](/wondarr/sources/sabnzbd/).
 
 ## How a song is searched on an indexer
 

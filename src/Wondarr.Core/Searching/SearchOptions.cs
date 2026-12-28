@@ -27,6 +27,12 @@ public sealed class SearchOptions
     /// </summary>
     public bool SearchOnAdd { get; set; } = true;
 
+    /// <summary>
+    /// Whether an automatic search asks torrents and usenet before YouTube (MATCHING_ENGINE §6.4). Off:
+    /// Soulseek, YouTube, then torrents and usenet. Soulseek is always asked first.
+    /// </summary>
+    public bool TorrentsBeforeYouTube { get; set; }
+
     /// <summary>How many candidates one search run may try before giving up on it.</summary>
     public int MaxAutoAttemptsPerSearch { get; set; } = 4;
 

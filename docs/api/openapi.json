@@ -1887,6 +1887,57 @@
         }
       }
     },
+    "/api/v1/config/search": {
+      "get": {
+        "tags": [
+          "SearchSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchSettingsResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "SearchSettings"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchSettingsUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchSettingsUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchSettingsResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/request": {
       "get": {
         "tags": [
@@ -14631,6 +14682,32 @@
         ],
         "type": "string"
       },
+      "SearchSettingsResource": {
+        "required": [
+          "torrentsBeforeYouTube",
+          "torrentsBeforeYouTubeLocked"
+        ],
+        "type": "object",
+        "properties": {
+          "torrentsBeforeYouTube": {
+            "type": "boolean"
+          },
+          "torrentsBeforeYouTubeLocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SearchSettingsUpdateResource": {
+        "type": "object",
+        "properties": {
+          "torrentsBeforeYouTube": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "SecuritySettingsResource": {
         "required": [
           "requireLocalHost",
@@ -17466,6 +17543,9 @@
     },
     {
       "name": "SlskdWebhook"
+    },
+    {
+      "name": "SearchSettings"
     },
     {
       "name": "MusicRequest"

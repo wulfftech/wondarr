@@ -29,9 +29,22 @@ async function lastRequest(method: string, urlPart: string): Promise<Record<stri
   return call === undefined ? null : (JSON.parse(await call.body) as Record<string, unknown>);
 }
 
-function install(options: { test?: () => Response } = {}): FetchMock {
+function install(options: { test?: () => Response; searchLocked?: boolean } = {}): FetchMock {
+  let torrentsFirst = false;
+
   return installFetch((url, init) => {
     const method = init?.method ?? 'GET';
+
+    if (url.includes('/api/v1/config/search')) {
+      if (method === 'PUT') {
+        torrentsFirst = true;
+      }
+
+      return jsonResponse({
+        torrentsBeforeYouTube: torrentsFirst,
+        torrentsBeforeYouTubeLocked: options.searchLocked ?? false,
+      });
+    }
 
     if (url.includes('/api/v1/system/status')) {
       return jsonResponse(SYSTEM_STATUS);
@@ -242,5 +255,31 @@ describe('IndexersSettingsPage', () => {
         true,
       ),
     );
+  });
+});
+
+describe('the source order switch', () => {
+  it('saves torrents and usenet before YouTube', async () => {
+    install();
+    const user = userEvent.setup();
+    renderApp();
+
+    const control = await screen.findByRole('switch', { name: 'Search torrents and usenet before YouTube' });
+    expect(control).not.toBeChecked();
+
+    await user.click(control);
+
+    await waitFor(() => expect(control).toBeChecked());
+    expect(await lastRequest('PUT', '/api/v1/config/search')).toEqual({ torrentsBeforeYouTube: true });
+  });
+
+  it('cannot be changed when the environment sets it', async () => {
+    install({ searchLocked: true });
+    renderApp();
+
+    const control = await screen.findByRole('switch', { name: /Search torrents and usenet before YouTube/ });
+
+    expect(control).toBeDisabled();
+    expect(screen.getByText('Set by APP__SEARCH__TORRENTS_BEFORE_YOUTUBE')).toBeInTheDocument();
   });
 });
