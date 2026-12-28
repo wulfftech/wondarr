@@ -109,7 +109,7 @@ public static class ReleaseNameTags
     {
         ArgumentNullException.ThrowIfNull(title);
 
-        var name = ExtensionRegex.Replace(title.Trim(), string.Empty);
+        var name = ReleaseNameSeparators.Restore(ExtensionRegex.Replace(title.Trim(), string.Empty));
         var album = ReleaseTitleParser.Parse(name)?.Album;
         var targets = new[] { songAlbum, targetAlbum, songTitle is null ? null : VersionFlagParser.Parse(songTitle).BaseTitle }
             .Where(text => !string.IsNullOrWhiteSpace(text))

@@ -39,7 +39,7 @@ public sealed class SearchOptions
     /// <summary>How many downloads may be in flight at once.</summary>
     public int MaxActiveDownloads { get; set; } = 3;
 
-    /// <summary>How many of a run's candidates are stored, best first.</summary>
+    /// <summary>How many of a run's candidates are stored, best first; a fifth of it is kept for each source.</summary>
     public int MaxStoredCandidates { get; set; } = 200;
 
     /// <summary>

@@ -240,7 +240,7 @@ public sealed partial class ReleasePushHandler : IReleasePushHandler
             }
         }
 
-        if (matches.Count == 0 && SingleName(title) is { } single)
+        if (matches.Count == 0 && SingleName(ReleaseNameSeparators.Restore(title)) is { } single)
         {
             matches.AddRange(wanted
                 .Where(song => ArtistOf(song) == single.Artist && TextMatching.Normalize(song.Title) == single.Title)

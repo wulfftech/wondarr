@@ -38,6 +38,8 @@ public class ReleaseTitleParserTests
     [InlineData("(Electronic) [Lossless] Artist - Discography 1990-2020", "Artist", "Discography", null, "")]
     [InlineData("Artist - Album (1899)", "Artist", "Album", null, "")]
     [InlineData("Artist - Album [FLAC].torrent", "Artist", "Album", null, "")]
+    [InlineData("Fleetwood Mac  Fleetwood Mac (1975) [2017 Remastered 24 48] FLAC 88", "Fleetwood Mac", "Fleetwood Mac", 1975, "Remastered")]
+    [InlineData("Fleetwood Mac   The Very Best Of 2002 only1joe FLAC EAC", "Fleetwood Mac", "The Very Best Of", 2002, "")]
     public void Parses_artist_album_year_and_tags(
         string title, string artist, string album, int? year, string tags)
     {

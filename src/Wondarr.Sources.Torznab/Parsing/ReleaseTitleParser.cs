@@ -2,9 +2,11 @@
 // Only the music part is ported: the ReportAlbumTitleRegex family and the cleaning helpers around
 // ParseAlbumTitle/ParseAlbumMatchCollection/ExtractYear. Dropped: TV/episode parsing, release
 // groups and hashes, quality detection (Wondarr has ReleaseQualityParser) and Lidarr's logger.
-// Extended: the bracket classes also accept '{' (indexers report "Artist - Album {Deluxe Edition}").
+// Extended: the bracket classes also accept '{' (indexers report "Artist - Album {Deluxe Edition}"), and
+// a name whose hyphens the indexer dropped gets them back first (ReleaseNameSeparators).
 
 using System.Text.RegularExpressions;
+using Wondarr.Core.Sources;
 
 namespace Wondarr.Sources.Torznab.Parsing;
 
@@ -158,7 +160,7 @@ public static class ReleaseTitleParser
             return null;
         }
 
-        var releaseTitle = FileExtensionRegex.Replace(title.Trim(), string.Empty);
+        var releaseTitle = ReleaseNameSeparators.Restore(FileExtensionRegex.Replace(title.Trim(), string.Empty));
 
         foreach (var regex in ReportAlbumTitleRegex)
         {

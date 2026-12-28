@@ -76,6 +76,8 @@ public sealed class ReleaseNameTagsTests
     [InlineData("Christina Aguilera - Stripped [FLAC]", "Beautiful", "Stripped", VersionFlags.None, VersionFlags.None)]
     [InlineData("Oasis - Live at Knebworth [FLAC]", "Live Forever", "Definitely Maybe", VersionFlags.None, VersionFlags.Live)]
     [InlineData("Foo Fighters - Everlong (Live) [FLAC]", "Everlong", "The Colour and the Shape", VersionFlags.None, VersionFlags.Live)]
+    [InlineData("Oasis  Live at Knebworth [FLAC]", "Live Forever", "Definitely Maybe", VersionFlags.None, VersionFlags.Live)]
+    [InlineData("Christina Aguilera  Stripped [FLAC]", "Beautiful", "Stripped", VersionFlags.None, VersionFlags.None)]
     [InlineData("Foo.Fighters-Everlong-SINGLE-FLAC-1997-LIVE", "Everlong", "The Colour and the Shape", VersionFlags.None, VersionFlags.Live)]
     [InlineData("Foo.Fighters-Live.at.Wembley-2CD-FLAC-2008-GRP", "Everlong", "The Colour and the Shape", VersionFlags.None, VersionFlags.Live)]
     [InlineData("Foo.Fighters-Live.at.Wembley-2CD-FLAC-2008-GRP", "Everlong (Live)", "Live at Wembley", VersionFlags.Live, VersionFlags.Live)]

@@ -141,6 +141,20 @@ public sealed class ReleasePushHandlerTests
         _judged[0].Candidate.Release!.InfoHash.Should().Be("0123456789abcdef0123456789abcdef01234567");
     }
 
+    [Theory]
+    [InlineData("Daft Punk - Digital Love")]
+    [InlineData("Daft Punk  Digital Love")]
+    [InlineData("Daft Punk  Discovery (2001) [FLAC]")]
+    public async Task A_name_whose_hyphens_the_indexer_dropped_matches_the_same_song(string title)
+    {
+        var outcome = await Handler().PushAsync(
+            Push("torrent", null, magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567", title: title),
+            CancellationToken.None);
+
+        outcome.Approved.Should().BeTrue();
+        outcome.SongId.Should().Be(1);
+    }
+
     [Fact]
     public async Task Without_a_client_of_the_protocol_it_is_rejected_with_the_song_it_matched()
     {

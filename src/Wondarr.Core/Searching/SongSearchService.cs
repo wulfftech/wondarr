@@ -1827,6 +1827,33 @@ public sealed partial class SongSearchService : ISongSearchService
     private sealed record HeldSourceReference(long? CandidateId);
 
     /// <summary>
+    /// The decisions to store, best first: all of them up to the limit, and past it the best of the run with
+    /// a fifth of the limit kept for each source. Soulseek alone can answer with hundreds of files that score
+    /// above every torrent, and a source with nothing in the list looks as if it had found nothing.
+    /// </summary>
+    private static IEnumerable<CandidateDecision> StoredShare(IReadOnlyList<CandidateDecision> decisions, int limit)
+    {
+        if (decisions.Count <= limit)
+        {
+            return decisions;
+        }
+
+        var kept = decisions
+            .Select((decision, index) => (decision.Candidate.SourceType, Index: index))
+            .GroupBy(entry => entry.SourceType, StringComparer.Ordinal)
+            .SelectMany(source => source.Take(limit / 5))
+            .Select(entry => entry.Index)
+            .ToHashSet();
+
+        for (var index = 0; index < decisions.Count && kept.Count < limit; index++)
+        {
+            kept.Add(index);
+        }
+
+        return decisions.Where((_, index) => kept.Contains(index));
+    }
+
+    /// <summary>
     /// Stores the best of what the run saw, with the score and every rejection. A container's download
     /// links (they can carry a passkey) are stored only on a candidate that can still be grabbed: an
     /// accepted one, or any of an interactive search's (<paramref name="keepAllLinks"/>), whose results
@@ -1840,8 +1867,7 @@ public sealed partial class SongSearchService : ISongSearchService
         bool keepAllLinks,
         CancellationToken cancellationToken)
     {
-        var stored = decisions
-            .Take(_options.CurrentValue.MaxStoredCandidates)
+        var stored = StoredShare(decisions, _options.CurrentValue.MaxStoredCandidates)
             .Select(decision => new CandidateRecord
             {
                 SongId = song.Id,

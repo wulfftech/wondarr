@@ -340,6 +340,8 @@ public class DecisionEngineTests
     [InlineData("Norah_Jones-Come_Away_With_Me-JAPANESE_RETAIL-2002-pH", "Norah Jones", "Come Away With Me")]
     [InlineData("Norah Jones - Come Away With Me (2002) [FLAC]", "Norah Jones", "Come Away With Me")]
     [InlineData("Norah.Jones-Dont.Know.Why-SINGLE-FLAC-2002-GRP", "Norah Jones", "Dont Know Why")]
+    [InlineData("Norah Jones  Come Away With Me (2002) [2017 Remastered 24 48] FLAC 88", "Norah Jones", "Come Away With Me")]
+    [InlineData("Norah Jones   Come Away With Me 2002 only1joe FLAC EAC", "", "")]
     public void An_unknown_file_list_of_the_songs_artist_and_album_is_accepted(string title, string artist, string album)
     {
         var decision = Judge(NorahContext(), UnlistedContainer(SourceTypes.Newznab, title, artist, album));
@@ -369,6 +371,11 @@ public class DecisionEngineTests
     [InlineData("Norah.Jones-Dont.Know.Why-OST-FLAC-2002-GRP", "Norah Jones", "Dont Know Why", RejectionReason.ArtistMismatch)]
     [InlineData("Norah.Jones-Feels.Like.Home-CD-FLAC-2004-GRP", "Norah Jones", "Feels Like Home", RejectionReason.TitleMismatch)]
     [InlineData("Norah.Jones-Discography-1997-2013-FLAC-GRP", "Norah Jones", "Discography", RejectionReason.TitleMismatch)]
+    [InlineData("Norah Jones  Feels Like Home (2004) [FLAC]", "Norah Jones", "Feels Like Home", RejectionReason.TitleMismatch)]
+    [InlineData("Tom Jones  Come Away With Me (2002) [FLAC]", "Tom Jones", "Come Away With Me", RejectionReason.ArtistMismatch)]
+    [InlineData("Norah Jones and Friends  Come Away With Me (2002) [FLAC]", "Norah Jones and Friends", "Come Away With Me", RejectionReason.ArtistMismatch)]
+    [InlineData("Come Away With Me  Norah Jones  188mb", "Come Away With Me", "Norah Jones", RejectionReason.ArtistMismatch)]
+    [InlineData("Norah Jones Come Away With Me (2002) [FLAC]", "", "", RejectionReason.ArtistMismatch)]
     public void An_unknown_file_list_that_is_not_the_songs_artist_and_album_is_rejected(
         string title,
         string artist,
@@ -379,6 +386,17 @@ public class DecisionEngineTests
 
         decision.Accepted.Should().BeFalse();
         decision.Rejections.Select(rejection => rejection.Reason).Should().Contain(expected);
+    }
+
+    [Fact]
+    public void An_album_named_like_its_artist_is_found_after_an_artist_whose_hyphen_the_indexer_dropped()
+    {
+        var context = NorahContext() with { SongTitle = "Landslide", MainArtists = ["Fleetwood Mac"], AlbumTitle = "Fleetwood Mac" };
+
+        Judge(context, UnlistedContainer(SourceTypes.Torznab, "Fleetwood Mac  Fleetwood Mac (1975) [2017 Remastered 24 48] FLAC 88", "Fleetwood Mac", "Fleetwood Mac"))
+            .Rejections.Should().BeEmpty();
+        Judge(context, UnlistedContainer(SourceTypes.Torznab, "Fleetwood Mac  Mirage (1982) [2016 Remastered 24 48] FLAC 88", "Fleetwood Mac", "Mirage"))
+            .Rejections.Select(rejection => rejection.Reason).Should().Equal(RejectionReason.TitleMismatch);
     }
 
     [Fact]
