@@ -39,6 +39,10 @@ updates:
         patterns: ["@mantine/*"]
       tanstack:
         patterns: ["@tanstack/*"]
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:
