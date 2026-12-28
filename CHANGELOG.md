@@ -14,7 +14,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 ### Fixed
 
 - A manual search shows results from every source. Soulseek could fill the whole list for a well-known song, and torrents that were found were left out.
-- A torrent whose name lost its hyphens at the indexer ("Artist  Album (1975)") is no longer refused as another artist's.
+- A torrent or usenet release whose name lost all its hyphens at the indexer ("Artist  Album (1975)") is no longer refused as another artist's.
 - A FLAC with its track or disc total stored under both common names keeps the total when it is tagged.
 
 ### Changed
