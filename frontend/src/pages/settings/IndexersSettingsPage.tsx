@@ -31,6 +31,7 @@ import {
   type IndexerResource,
   type IndexerSchemaResource,
 } from '../../api/indexers';
+import { useSaveSearchSettings, useSearchSettings } from '../../api/searchSettings';
 import { ValidationError } from '../../api/profiles';
 import { EmptyState, ErrorState, LoadingState } from '../../components/DataState';
 import { initialValues, SettingsField, targetOf, wireValue } from '../../components/SchemaFields';
@@ -268,6 +269,41 @@ function IndexerForm({
   );
 }
 
+/** `search.torrents_before_youtube`: whether torrents and usenet are asked before YouTube. */
+function SearchOrder() {
+  const settings = useSearchSettings();
+  const save = useSaveSearchSettings();
+
+  if (settings.isPending) {
+    return <LoadingState />;
+  }
+
+  if (settings.isError) {
+    return <ErrorState title="The search setting could not be loaded" message={settings.error.message} />;
+  }
+
+  return (
+    <Stack gap="xs">
+      <Switch
+        label="Search torrents and usenet before YouTube"
+        description={
+          settings.data.torrentsBeforeYouTubeLocked ? 'Set by APP__SEARCH__TORRENTS_BEFORE_YOUTUBE' : undefined
+        }
+        checked={settings.data.torrentsBeforeYouTube}
+        disabled={settings.data.torrentsBeforeYouTubeLocked || save.isPending}
+        onChange={(event) => {
+          save.mutate(event.currentTarget.checked);
+        }}
+      />
+      {save.isError && (
+        <Alert color="red" icon={<CircleAlert size={16} />}>
+          {save.error.message}
+        </Alert>
+      )}
+    </Stack>
+  );
+}
+
 /** The list of indexers, and the dialogs that add, edit and delete one. */
 export function IndexersSettingsPage() {
   const list = useIndexers();
@@ -310,9 +346,11 @@ export function IndexersSettingsPage() {
       <Title order={3}>Indexers</Title>
 
       <Text size="sm" c="dimmed">
-        Wondarr searches the enabled indexers for releases that hold a wanted song, after Soulseek and YouTube, and
-        downloads only that song&apos;s file. Secrets are stored server-side: they are never shown again here.
+        Wondarr searches the enabled indexers for releases that hold a wanted song, and downloads only that song&apos;s
+        file. Secrets are stored server-side: they are never shown again here.
       </Text>
+
+      <SearchOrder />
 
       <Group justify="flex-end">
         <Button

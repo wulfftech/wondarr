@@ -88,6 +88,7 @@ search:                                     # the scheduled search loops (§5.5)
   upgrade_interval_hours: 24                # the Cutoff Unmet loop
   upgrade_batch_size: 50                    # songs per run, to be polite to the network
   search_on_add: true                       # queue a SongSearch the moment a song is added
+  torrents_before_youtube: false            # true: Soulseek, then torrents and usenet, then YouTube. Also a switch on Settings > Indexers; env APP__SEARCH__TORRENTS_BEFORE_YOUTUBE
   max_container_size_mb: 1500               # a usenet post that downloads whole larger than this is rejected; a post trimmed to the wanted tracks and a torrent are not held to it
 import:
   fake_lossless_check: reject               # reject | off: refuse a lossless file whose spectrum shows a lossy encoder's low-pass (an MP3 in a FLAC)

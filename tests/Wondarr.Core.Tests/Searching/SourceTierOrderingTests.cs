@@ -88,6 +88,94 @@ public class SourceTierOrderingTests
         host.Soulseek.Requests.Should().ContainSingle();
         host.YouTube.Searches.Should().Be(1, "a manual search shows the user the whole pool");
     }
+
+    [Theory]
+    [InlineData(SourceTypes.Torznab)]
+    [InlineData(SourceTypes.Newznab)]
+    public async Task By_default_youtube_stops_the_search_before_torrents_and_usenet(string indexerType)
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: false, youtubeAccepts: true, indexerType: indexerType, indexerAccepts: true);
+        var songId = await host.SeedSongAsync();
+
+        await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+        host.YouTube.Searches.Should().Be(1);
+        host.Indexer!.Searches.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(SourceTypes.Torznab)]
+    [InlineData(SourceTypes.Newznab)]
+    public async Task With_torrents_first_an_accepted_release_means_youtube_is_never_asked(string indexerType)
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: false,
+            youtubeAccepts: true,
+            indexerType: indexerType,
+            indexerAccepts: true,
+            torrentsBeforeYouTube: true);
+        var songId = await host.SeedSongAsync();
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+        host.Indexer!.Searches.Should().Be(1);
+        host.YouTube.Searches.Should().Be(0);
+        result.Decisions.Single(decision => decision.Accepted).Score.SourcePreference.Should().Be(60);
+    }
+
+    [Fact]
+    public async Task With_torrents_first_youtube_is_asked_when_no_release_is_acceptable()
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: false,
+            youtubeAccepts: true,
+            indexerType: SourceTypes.Torznab,
+            indexerAccepts: false,
+            torrentsBeforeYouTube: true);
+        var songId = await host.SeedSongAsync();
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+        host.Indexer!.Searches.Should().Be(1);
+        host.YouTube.Searches.Should().Be(1);
+        result.Decisions.Single(decision => decision.Accepted).Score.SourcePreference.Should().Be(30);
+    }
+
+    [Fact]
+    public async Task With_torrents_first_an_accepted_soulseek_candidate_stops_before_both()
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: true,
+            youtubeAccepts: true,
+            indexerType: SourceTypes.Torznab,
+            indexerAccepts: true,
+            torrentsBeforeYouTube: true);
+        var songId = await host.SeedSongAsync();
+
+        await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+        host.Indexer!.Searches.Should().Be(0);
+        host.YouTube.Searches.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task With_torrents_first_a_manual_search_still_asks_every_source()
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: true,
+            youtubeAccepts: true,
+            indexerType: SourceTypes.Torznab,
+            indexerAccepts: true,
+            torrentsBeforeYouTube: true);
+        var songId = await host.SeedSongAsync();
+
+        await host.Search.SearchAsync(songId, SearchTrigger.Manual, grab: false, Token);
+
+        host.Soulseek.Requests.Should().ContainSingle();
+        host.Indexer!.Searches.Should().Be(1);
+        host.YouTube.Searches.Should().Be(1);
+    }
 }
 
 /// <summary>
@@ -119,6 +207,8 @@ internal sealed class TierTestHost : IAsyncDisposable
 
     public TierFakeYouTube YouTube { get; }
 
+    public TierFakeIndexer? Indexer { get; private init; }
+
     public ISongSearchService Search => _scope.ServiceProvider.GetRequiredService<ISongSearchService>();
 
     public Task<long> SeedSongAsync() => _inner.SeedSongAsync();
@@ -136,9 +226,16 @@ internal sealed class TierTestHost : IAsyncDisposable
         }
     }
 
-    public static async Task<TierTestHost> CreateAsync(bool soulseekAccepted, bool youtubeAccepts = false)
+    public static async Task<TierTestHost> CreateAsync(
+        bool soulseekAccepted,
+        bool youtubeAccepts = false,
+        string? indexerType = null,
+        bool indexerAccepts = false,
+        bool torrentsBeforeYouTube = false)
     {
         var inner = await SearchTestHost.CreateAsync();
+        inner.Monitor.CurrentValue.TorrentsBeforeYouTube = torrentsBeforeYouTube;
+        var indexer = indexerType is null ? null : new TierFakeIndexer(indexerType, indexerAccepts);
         var soulseek = new TierFakeSoulseek(soulseekAccepted);
         var youtube = new TierFakeYouTube(youtubeAccepts);
 
@@ -151,6 +248,12 @@ internal sealed class TierTestHost : IAsyncDisposable
         services.AddSingleton<DecisionEngine>();
         services.AddSingleton<ISourceProvider>(soulseek);
         services.AddSingleton<ISourceProvider>(youtube);
+
+        if (indexer is not null)
+        {
+            services.AddSingleton<ISourceProvider>(indexer);
+        }
+
         services.AddDbContext<WondarrDbContext>(builder => builder
             .UseSqlite($"Data Source={inner.Database.FilePath}")
             .UseSnakeCaseNamingConvention());
@@ -166,7 +269,7 @@ internal sealed class TierTestHost : IAsyncDisposable
         var built = services.BuildServiceProvider();
         var scope = built.CreateScope();
 
-        return new TierTestHost(inner, built, scope, soulseek, youtube);
+        return new TierTestHost(inner, built, scope, soulseek, youtube) { Indexer = indexer };
     }
 
     public async ValueTask DisposeAsync()
@@ -227,6 +330,38 @@ internal sealed class TierFakeYouTube(bool accepts = false) : ISourceProvider
             : [];
 
         return Task.FromResult(new SourceSearchResult(found, ["aphex twin alpha"]));
+    }
+
+    public Task<GrabHandle> GrabAsync(Candidate candidate, string destination, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The tier tests never grab.");
+
+    public Task<DownloadStatus> GetStatusAsync(GrabHandle handle, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The tier tests never grab.");
+
+    public Task CancelAsync(GrabHandle handle, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>A torrent- or usenet-shaped fake with one accepted or one rejected candidate.</summary>
+internal sealed class TierFakeIndexer(string sourceType, bool accepts) : ISourceProvider
+{
+    public int Searches { get; private set; }
+
+    public string SourceType => sourceType;
+
+    public Task<(bool Available, string? Reason)> GetAvailabilityAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<(bool, string?)>((true, null));
+
+    public Task<SourceSearchResult> SearchAsync(SongSearchRequest request, CancellationToken cancellationToken)
+    {
+        Searches++;
+
+        var candidate = accepts
+            ? SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac", provider: "indexer")
+            : SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha (Live).flac", VersionFlags.Live, provider: "indexer");
+
+        return Task.FromResult(new SourceSearchResult(
+            [candidate with { SourceType = sourceType, BlocklistKey = sourceType + ":alpha" }],
+            ["aphex twin alpha"]));
     }
 
     public Task<GrabHandle> GrabAsync(Candidate candidate, string destination, CancellationToken cancellationToken) =>

@@ -498,10 +498,14 @@ public sealed partial class SongSearchService : ISongSearchService
         var reputationCache = new ReputationCache(_users);
         context = context with { Reputation = reputationCache.Known };
 
-        // The sources run in tier order (MATCHING_ENGINE §6.4): Soulseek first, YouTube only when it
-        // found nothing the engine accepts, torrents last. A manual (interactive) search fans out over
-        // every tier, because the user asked for the whole pool.
-        foreach (var tier in available.GroupBy(SourceTier).OrderBy(group => group.Key))
+        // The sources run in tier order (MATCHING_ENGINE §6.4): Soulseek first, then YouTube and then
+        // torrents and usenet (the other way round with search.torrents_before_youtube), each tier only when
+        // the ones before it found nothing the engine accepts. A manual (interactive) search fans out over
+        // every tier, because the user asked for the whole pool. The order is the context's, so it is
+        // the same one the scores use even if the setting changes while this search runs.
+        foreach (var tier in available
+            .GroupBy(provider => DecisionEngine.SourceTierOf(provider.SourceType, context.TorrentsBeforeYouTube))
+            .OrderBy(group => group.Key))
         {
             foreach (var provider in tier)
             {
@@ -699,9 +703,6 @@ public sealed partial class SongSearchService : ISongSearchService
 
             return _engine.Evaluate(context, pool).Any(_engine.IsGoodEnough);
         };
-
-    /// <summary>The tier a source runs in (MATCHING_ENGINE §6.4): Soulseek, then YouTube, then torrents.</summary>
-    private static int SourceTier(ISourceProvider provider) => DecisionEngine.SourceTierOf(provider.SourceType);
 
     /// <summary>Whether another grab may start: the downloads in flight are below the configured limit.</summary>
     private async Task<bool> HasFreeSlotAsync(CancellationToken cancellationToken)
@@ -1758,6 +1759,7 @@ public sealed partial class SongSearchService : ISongSearchService
             CompilationMisses = BlocklistKeys.CompilationMisses(blockedKeys),
             IgnoredUsers = ignored,
             MaxContainerSizeBytes = _options.CurrentValue.MaxContainerSizeMb * 1024L * 1024L,
+            TorrentsBeforeYouTube = _options.CurrentValue.TorrentsBeforeYouTube,
         };
     }
 

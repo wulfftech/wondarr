@@ -38,7 +38,7 @@ If you would rather have autobrr push releases, point its Lidarr action at `/api
 
 Open **Add songs**. On the **Paste a list** tab, enter one `Artist - Title` per line, choose a **Quality profile**, and press **Add all**. Or use the **Search** tab and press **Add** on the right recording.
 
-Wondarr searches each song at once. It asks Soulseek first, then YouTube (if you turned it on, see [YouTube Music](/wondarr/sources/youtube/)), then your indexers.
+Wondarr searches each song at once. It asks Soulseek first, then YouTube (if you turned it on, see [YouTube Music](/wondarr/sources/youtube/)), then your indexers. To ask your indexers before YouTube, turn on **Search torrents and usenet before YouTube** under **Settings → Indexers**.
 
 ## 6. Watch it work
 

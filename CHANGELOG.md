@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Search torrents and usenet before YouTube.** A switch under **Settings → Indexers** (`search.torrents_before_youtube`), off by default. On, an automatic search asks Soulseek, then torrents and usenet, then YouTube, and candidates are scored in the same order.
+
 ## [0.1.27] — 2026-12-28
 
 A request page for the people at home, and fixes to YouTube searches, tags and the fingerprint check. Update by pulling `:0.1` (or `:0.1.27`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

@@ -188,6 +188,12 @@ public sealed record DecisionContext
     /// </summary>
     public LibraryOutputPolicy? OutputPolicy { get; init; }
 
+    /// <summary>
+    /// Whether torrents and usenet rank above YouTube (<c>search.torrents_before_youtube</c>); it decides
+    /// both the source-preference score and, in the search, the order the tiers are asked in.
+    /// </summary>
+    public bool TorrentsBeforeYouTube { get; init; }
+
     /// <summary>Overrides the profile's duration tolerance when set.</summary>
     public int? DurationToleranceMs { get; init; }
 
