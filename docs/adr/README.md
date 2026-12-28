@@ -12,7 +12,7 @@ One file per decision, numbered; superseded ADRs get a "Superseded by" line. 001
 | 0006 | Every import is verified (ffprobe, duration, AcoustID) and failures auto-retry the next candidate | Accepted (amended 2026-12-25) |
 | 0007 | Library layouts and the Plexamp preset keep an album layer with a sticky "fewest albums" policy | Accepted |
 | 0008 | Quality model derived from Lidarr with Opus tiers; default cutoff 320; transcodes keep source quality | Accepted (amended 2026-10-07, 2026-12-25) |
-| 0009 | Torrent/usenet v1 scope: qBittorrent selective single-file download and SABnzbd whole-post | Accepted |
+| 0009 | Torrent/usenet v1 scope: qBittorrent selective single-file download and SABnzbd whole-post | Accepted (amended 2026-12-28) |
 | 0010 | *arr-compatible API, Docker conventions, port 1077 | Accepted (amended 2026-12-25) |
 | 0012 | Inputs: reference libraries with a match queue, Exportify CSV, playlist and scrobble lists | Accepted (amended 2026-12-25) |
 | 0013 | Discover: song radio from ListenBrainz, Last.fm and Deezer, with previews | Accepted |

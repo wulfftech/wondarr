@@ -14,3 +14,6 @@ v1 supports qBittorrent (add stopped, `stopCondition=MetadataReceived` for magne
 
 ## References
 `docs/architecture/MATCHING_ENGINE.md` §6.4
+
+## Amendments
+- **Amended 2026-12-28:** `import.remove_finished_torrents`, off by default, removes a torrent Wondarr added, with its data, once the client has stopped it at its seeding goal. A torrent whose every grab was given up goes without waiting for a goal, unless a wanted file completed. Torrents Wondarr did not add, and torrents that may share files with another torrent, are never removed.
