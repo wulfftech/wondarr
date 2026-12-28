@@ -11,15 +11,19 @@ import type { components } from './schema';
 import { firstMessage } from './update';
 
 /**
- * The import setting on Settings → Download clients: whether Wondarr removes what a download left behind
- * after an import (`import.clean_leftover_folders` in `config.yml`).
+ * The import settings on Settings → Download clients: whether Wondarr removes what a download left behind
+ * after an import (`import.clean_leftover_folders` in `config.yml`), and whether it removes finished torrents
+ * it added (`import.remove_finished_torrents`).
  */
 
 export type ImportSettings = components['schemas']['ImportSettingsResource'];
 
+/** A change; a field that is left out stays as it is. */
+export type ImportSettingsUpdate = components['schemas']['ImportSettingsUpdateResource'];
+
 export const IMPORT_SETTINGS_QUERY_KEY = ['import-settings'] as const;
 
-/** Whether leftover folders are cleaned up, and whether the environment owns the setting. */
+/** The import settings, and whether the environment owns them. */
 export function useImportSettings(): UseQueryResult<ImportSettings, Error> {
   const client = useApiClient();
 
@@ -45,15 +49,15 @@ export class ImportSettingsError extends ApiError {
   }
 }
 
-/** Switches the cleanup of leftover folders on or off. */
-export function useSaveImportSettings(): UseMutationResult<ImportSettings, Error, boolean> {
+/** Changes the import settings. */
+export function useSaveImportSettings(): UseMutationResult<ImportSettings, Error, ImportSettingsUpdate> {
   const client = useApiClient();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (cleanLeftoverFolders: boolean): Promise<ImportSettings> => {
+    mutationFn: async (update: ImportSettingsUpdate): Promise<ImportSettings> => {
       const { data, error, response } = await client.PUT('/api/v1/config/import', {
-        body: { cleanLeftoverFolders },
+        body: update,
       });
 
       if (!response.ok || data === undefined) {

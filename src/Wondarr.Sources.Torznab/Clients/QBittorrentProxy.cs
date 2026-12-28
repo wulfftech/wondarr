@@ -27,6 +27,18 @@ namespace Wondarr.Sources.Torznab.Clients;
 /// <param name="ContentPath">The content path as qBittorrent sees it.</param>
 /// <param name="HasMetadata">Whether the files are known; <see langword="null"/> when this qBittorrent does not report it.</param>
 /// <param name="DownloadPath">Where the incomplete torrent's files are ("keep incomplete torrents in"); empty or <see langword="null"/> when that option is off or this qBittorrent does not report it.</param>
+/// <param name="AddedOn">When the torrent was added, in Unix seconds.</param>
+/// <param name="Ratio">The share ratio; -1 when it has no end.</param>
+/// <param name="RatioLimit">The torrent's own ratio limit: -2 uses the global one, -1 is none.</param>
+/// <param name="MaxRatio">The ratio limit in force, the global one included; -1 is none.</param>
+/// <param name="SeedingTime">How long the torrent has seeded, in seconds.</param>
+/// <param name="SeedingTimeLimit">The torrent's own seeding time limit in minutes; -2 and -1 as for the ratio.</param>
+/// <param name="MaxSeedingTime">The seeding time limit in force, in minutes.</param>
+/// <param name="InactiveSeedingTimeLimit">The torrent's own inactive seeding time limit in minutes; not reported before qBittorrent 4.6.</param>
+/// <param name="MaxInactiveSeedingTime">The inactive seeding time limit in force, in minutes.</param>
+/// <param name="LastActivity">When data last moved, in Unix seconds.</param>
+/// <param name="TimeActive">How long the torrent has run, in seconds.</param>
+/// <param name="ShareLimitsMode"><c>MatchAny</c>, <c>MatchAll</c> or <c>Default</c>; not reported before qBittorrent 5.3.</param>
 [method: JsonConstructor]
 public sealed record QBittorrentTorrent(
     string Hash,
@@ -36,7 +48,27 @@ public sealed record QBittorrentTorrent(
     string SavePath,
     string ContentPath,
     bool? HasMetadata,
-    string? DownloadPath = null);
+    string? DownloadPath = null,
+    double? AddedOn = null,
+    double? Ratio = null,
+    double? RatioLimit = null,
+    double? MaxRatio = null,
+    double? SeedingTime = null,
+    double? SeedingTimeLimit = null,
+    double? MaxSeedingTime = null,
+    double? InactiveSeedingTimeLimit = null,
+    double? MaxInactiveSeedingTime = null,
+    double? LastActivity = null,
+    double? TimeActive = null,
+    string? ShareLimitsMode = null);
+
+/// <summary>Where one torrent of qBittorrent's whole <c>torrents/info</c> list keeps its files.</summary>
+/// <param name="Hash">The infohash.</param>
+/// <param name="ContentPath">The content path as qBittorrent sees it; empty until a magnet's files are known.</param>
+/// <param name="State">The raw state name.</param>
+/// <param name="HasMetadata">Whether the files are known; <see langword="null"/> when this qBittorrent does not report it.</param>
+[method: JsonConstructor]
+public sealed record QBittorrentContentPath(string? Hash, string? ContentPath, string? State, bool? HasMetadata);
 
 /// <summary>One file as qBittorrent's <c>torrents/files</c> reports it.</summary>
 /// <param name="Index">The file's index; what the priority call names it by.</param>
@@ -195,6 +227,26 @@ public sealed partial class QBittorrentProxy
         var body = await ReadSuccessAsync(response, "the torrent list", cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Deserialize<List<QBittorrentTorrent>>(body, Json) ?? [];
+    }
+
+    /// <summary>Reads the content path of every torrent the client has; throws when the answer is not a list.</summary>
+    public async Task<IReadOnlyList<QBittorrentContentPath>> GetContentPathsAsync(QBittorrentSession session, QBittorrentSettings settings, CancellationToken cancellationToken)
+    {
+        await RequireApiVersionAsync(session, settings, cancellationToken).ConfigureAwait(false);
+
+        using var response = await SendAsync(session, settings, () => Get(settings, InfoPath), cancellationToken).ConfigureAwait(false);
+
+        var body = await ReadSuccessAsync(response, "the torrent list", cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<QBittorrentContentPath>>(body, Json)
+                ?? throw new DownloadClientException("qBittorrent answered nothing where its torrent list was expected.");
+        }
+        catch (JsonException exception)
+        {
+            throw new DownloadClientException("qBittorrent's torrent list could not be read.", exception);
+        }
     }
 
     /// <summary>Lists one torrent's files; empty while a magnet's metadata is still fetching.</summary>
@@ -383,6 +435,24 @@ public sealed partial class QBittorrentProxy
         return categories;
     }
 
+    /// <summary>Whether any category asks for every share limit to be reached (<c>MatchAll</c>, qBittorrent 5.3).</summary>
+    public async Task<bool> AnyCategoryNeedsAllLimitsAsync(QBittorrentSession session, QBittorrentSettings settings, CancellationToken cancellationToken)
+    {
+        await RequireApiVersionAsync(session, settings, cancellationToken).ConfigureAwait(false);
+
+        using var response = await SendAsync(session, settings, () => Get(settings, CategoriesPath), cancellationToken).ConfigureAwait(false);
+
+        var body = await ReadSuccessAsync(response, "the category list", cancellationToken).ConfigureAwait(false);
+
+        using var document = JsonDocument.Parse(body);
+
+        return document.RootElement.EnumerateObject().Any(entry =>
+            entry.Value.ValueKind == JsonValueKind.Object
+            && entry.Value.TryGetProperty("share_limits_mode", out var mode)
+            && mode.ValueKind == JsonValueKind.String
+            && mode.GetString() is not ("Default" or "MatchAny"));
+    }
+
     /// <summary>Creates a category; qBittorrent keeps it from then on.</summary>
     public async Task CreateCategoryAsync(QBittorrentSession session, QBittorrentSettings settings, string name, CancellationToken cancellationToken)
     {
@@ -412,6 +482,18 @@ public sealed partial class QBittorrentProxy
             value.ValueKind == JsonValueKind.String
                 ? value.GetString() ?? string.Empty
                 : string.Empty;
+    }
+
+    /// <summary>Reads the global share limits from qBittorrent's preferences.</summary>
+    public async Task<QBittorrentPreferences> GetPreferencesAsync(QBittorrentSession session, QBittorrentSettings settings, CancellationToken cancellationToken)
+    {
+        await RequireApiVersionAsync(session, settings, cancellationToken).ConfigureAwait(false);
+
+        using var response = await SendAsync(session, settings, () => Get(settings, PreferencesPath), cancellationToken).ConfigureAwait(false);
+
+        var body = await ReadSuccessAsync(response, "the preferences", cancellationToken).ConfigureAwait(false);
+
+        return JsonSerializer.Deserialize<QBittorrentPreferences>(body, Json) ?? new QBittorrentPreferences();
     }
 
     /// <summary>Reads the version once and refuses anything older than qBittorrent 4.5.</summary>

@@ -66,6 +66,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
     private readonly NzbCooldowns _nzbCooldowns;
     private readonly ISecretRegistry? _secrets;
     private readonly IOptionsMonitor<SearchOptions>? _search;
+    private readonly AddedTorrentStore _addedTorrents;
     private readonly Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?> _build;
 
     /// <summary>Initialises a new instance of the <see cref="IndexerSourceProvider"/> class.</summary>
@@ -102,6 +103,14 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
     /// Matches a container's files to the song; <see cref="ContainerCandidates.Build"/> when null. A seam
     /// for tests that need the matching to fail.
     /// </param>
+    /// <param name="torrentListings">
+    /// The file lists of the <c>.torrent</c> files the search downloaded; the host shares one across the
+    /// sources. A private one when null.
+    /// </param>
+    /// <param name="addedTorrents">
+    /// Where a grab writes down the torrents it adds, and the lock it shares with the task that removes
+    /// finished ones; the host shares one. A private one when null.
+    /// </param>
     public IndexerSourceProvider(
         DownloadProtocol protocol,
         IServiceScopeFactory scopes,
@@ -118,7 +127,8 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         IOptionsMonitor<SearchOptions>? search = null,
         NzbCooldowns? nzbCooldowns = null,
         Func<DownloadProtocol, ContainerListing, ContainerMatchRequest, string, DateTimeOffset, Candidate?>? buildCandidate = null,
-        TorrentListingCache? torrentListings = null)
+        TorrentListingCache? torrentListings = null,
+        AddedTorrentStore? addedTorrents = null)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(clients);
@@ -142,6 +152,7 @@ public sealed partial class IndexerSourceProvider : ISourceProvider
         _budget = budget ?? DefaultBudget;
         _nzbCache = nzbCache ?? new NzbCache(time);
         _torrentListings = torrentListings ?? new TorrentListingCache(time);
+        _addedTorrents = addedTorrents ?? new AddedTorrentStore(scopes, time, logger);
         _nzbCooldowns = nzbCooldowns ?? new NzbCooldowns(time);
         _secrets = secrets;
         _search = search;

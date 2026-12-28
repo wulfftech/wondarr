@@ -21,8 +21,9 @@ namespace Wondarr.Sources.Torznab.Searching;
 /// torrent file is hard-linked into the grab's staging folder (the torrent keeps seeding, its data is
 /// never moved or deleted), a finished usenet file is moved there and the job deleted once no queue
 /// item needs it any more — and, with <c>import.clean_leftover_folders</c> on, the folder the post
-/// finished in goes with it (SABnzbd never deletes a completed job's folder). A torrent's data is never
-/// cleaned up: it stays for as long as the client has the torrent.
+/// finished in goes with it (SABnzbd never deletes a completed job's folder). A torrent's data stays for
+/// as long as the client has the torrent; each torrent a grab adds is written down, so that
+/// <see cref="RemoveFinishedTorrentsCommandHandler"/> can remove it later when the user asks for that.
 /// </summary>
 public sealed partial class IndexerSourceProvider
 {
@@ -202,7 +203,7 @@ public sealed partial class IndexerSourceProvider
 
         // In the client already: a bundle partner's grab, an earlier grab of this release, or the
         // user's own torrent. Only the wanted files are switched on; nothing else of it is touched.
-        if (hash is not null && await _torrents.GetAsync(client, hash, cancellationToken).ConfigureAwait(false) is not null)
+        if (hash is not null && await FindForReuseAsync(client, hash, cancellationToken).ConfigureAwait(false))
         {
             var owned = AddedByPartner(partners, hash);
 
@@ -266,6 +267,11 @@ public sealed partial class IndexerSourceProvider
             throw new DownloadClientException($"'{release.Title}' has neither a .torrent nor a magnet link.");
         }
 
+        if (added)
+        {
+            await RecordClientTimeAsync(client, hash, cancellationToken).ConfigureAwait(false);
+        }
+
         return new ContainerGrab(client.Id, indexer.Id, release.ReleaseId, hash, null, filePath, staging, release.Song, added || AddedByPartner(partners, hash));
     }
 
@@ -273,17 +279,64 @@ public sealed partial class IndexerSourceProvider
     private static bool AddedByPartner(List<ContainerGrab> partners, string hash) =>
         partners.Any(other => other.AddedByWondarr && string.Equals(other.InfoHash, hash, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Adds the torrent unless the client has it; true when it was added just now.</summary>
+    /// <summary>
+    /// Whether the client has the torrent. The lookup and the note that a grab uses the torrent now are one
+    /// step under the lock, so the task that removes finished torrents either removed it before the lookup or
+    /// sees the note.
+    /// </summary>
+    private async Task<bool> FindForReuseAsync(DownloadClient client, string hash, CancellationToken cancellationToken)
+    {
+        using var held = await _addedTorrents.LockAsync(cancellationToken).ConfigureAwait(false);
+
+        return await ReuseAsync(client, hash, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The body of <see cref="FindForReuseAsync"/>, for a caller that holds the lock.</summary>
+    private async Task<bool> ReuseAsync(DownloadClient client, string hash, CancellationToken cancellationToken)
+    {
+        if (await _torrents.GetAsync(client, hash, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return false;
+        }
+
+        await _addedTorrents.RecordReusedAsync(client.Id, hash).ConfigureAwait(false);
+
+        return true;
+    }
+
+    /// <summary>Adds the torrent unless the client has it; true when it was added just now, which is written down.</summary>
     private async Task<bool> AddIfMissingAsync(DownloadClient client, TorrentAddRequest request, CancellationToken cancellationToken)
     {
-        if (await _torrents.GetAsync(client, request.InfoHash, cancellationToken).ConfigureAwait(false) is not null)
+        using var held = await _addedTorrents.LockAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await ReuseAsync(client, request.InfoHash, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
 
         await _torrents.AddAsync(client, request, cancellationToken).ConfigureAwait(false);
+        await _addedTorrents.RecordAddedAsync(client.Id, request.InfoHash).ConfigureAwait(false);
 
         return true;
+    }
+
+    /// <summary>
+    /// Notes the client's own added time of a torrent just added. A client that does not answer, or does not
+    /// list the torrent yet, never fails the grab: the task that removes finished torrents reads it later.
+    /// </summary>
+    private async Task RecordClientTimeAsync(DownloadClient client, string hash, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await _torrents.GetAsync(client, hash, cancellationToken).ConfigureAwait(false) is { AddedAt: { } addedAt })
+            {
+                await _addedTorrents.RecordClientTimeAsync(client.Id, hash, addedAt).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is DownloadClientException or OperationCanceledException)
+        {
+            LogClientTimeUnread(_logger, hash, exception);
+        }
     }
 
     /// <summary>Removes a torrent this grab has just added and could not set up; it has no data yet.</summary>
@@ -292,6 +345,7 @@ public sealed partial class IndexerSourceProvider
         try
         {
             await _torrents.RemoveAsync(client, hash, deleteFiles: false, CancellationToken.None).ConfigureAwait(false);
+            await _addedTorrents.ForgetAsync(client.Id, hash).ConfigureAwait(false);
         }
         catch (DownloadClientException exception)
         {
@@ -384,7 +438,16 @@ public sealed partial class IndexerSourceProvider
 
         if (info is null)
         {
+            // Whoever adds it again after this, it is not the torrent Wondarr added.
+            await _addedTorrents.ForgetAsync(client.Id, hash).ConfigureAwait(false);
+
             return Failed("The torrent is no longer in the download client.");
+        }
+
+        // A magnet just added is often not listed yet when the grab ends, so its added time is read here.
+        if (grab.AddedByWondarr && info.AddedAt is { } addedAt)
+        {
+            await _addedTorrents.RecordClientTimeAsync(client.Id, hash, addedAt).ConfigureAwait(false);
         }
 
         if (info.Status == TorrentStatus.Error)
@@ -578,6 +641,7 @@ public sealed partial class IndexerSourceProvider
         if (!shared && info.Status == TorrentStatus.FetchingMetadata)
         {
             await _torrents.RemoveAsync(client, hash, deleteFiles: false, cancellationToken).ConfigureAwait(false);
+            await _addedTorrents.ForgetAsync(client.Id, hash).ConfigureAwait(false);
 
             return;
         }
@@ -592,6 +656,7 @@ public sealed partial class IndexerSourceProvider
         if (removable)
         {
             await _torrents.RemoveAsync(client, hash, deleteFiles: true, cancellationToken).ConfigureAwait(false);
+            await _addedTorrents.ForgetAsync(client.Id, hash).ConfigureAwait(false);
         }
     }
 
@@ -1228,6 +1293,9 @@ public sealed partial class IndexerSourceProvider
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The torrent {InfoHash} Wondarr had just added could not be removed after its setup failed (cancelled: {Cancelled})")]
     private static partial void LogTorrentCleanupFailed(ILogger logger, string infoHash, bool cancelled, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The added time of the torrent {InfoHash} could not be read from the client yet")]
+    private static partial void LogClientTimeUnread(ILogger logger, string infoHash, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The usenet job {JobId} could not be removed from the client")]
     private static partial void LogJobRemoveFailed(ILogger logger, string jobId, Exception exception);

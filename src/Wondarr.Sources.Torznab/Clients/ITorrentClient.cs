@@ -47,6 +47,26 @@ public interface ITorrentClient
     /// <param name="cancellationToken">Cancels the call.</param>
     Task StopAsync(DownloadClient client, string infoHash, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether the client has stopped a finished torrent that reached a seeding goal: its own limit, or the
+    /// client's. False when no goal is set, when it was stopped short of one, and for a client that cannot say.
+    /// </summary>
+    /// <param name="client">The configured client row.</param>
+    /// <param name="infoHash">The torrent's infohash.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<bool> HasStoppedAtSeedGoalAsync(DownloadClient client, string infoHash, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
+    /// <summary>
+    /// Whether another torrent in the client may hold the same files (a cross-seed), so that removing this one
+    /// with its data would delete the other's. True when that cannot be told, and for a client that cannot say.
+    /// </summary>
+    /// <param name="client">The configured client row.</param>
+    /// <param name="infoHash">The torrent's infohash.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<bool> MayShareFilesAsync(DownloadClient client, string infoHash, CancellationToken cancellationToken) =>
+        Task.FromResult(true);
+
     /// <summary>Removes a torrent from the client. Nothing but this call ever passes <c>true</c> for <paramref name="deleteFiles"/>.</summary>
     /// <param name="client">The configured client row.</param>
     /// <param name="infoHash">The torrent's infohash.</param>
@@ -105,6 +125,8 @@ public enum TorrentStatus
 /// <param name="HasMetadata">Whether the files are known yet; false while a magnet's metadata is fetching.</param>
 /// <param name="Error">Why the torrent failed, or <see langword="null"/>.</param>
 /// <param name="DownloadPath">Where an incomplete torrent's files are while the client's "keep incomplete torrents in" folder is on, as Wondarr sees it; <see langword="null"/> or empty otherwise.</param>
+/// <param name="AddedAt">The UTC instant the client says the torrent was added, or <see langword="null"/> when it does not say.</param>
+/// <param name="LacksMetadata">Whether the client itself says the metadata has not arrived, so the torrent certainly has no files; false when that is only inferred.</param>
 public sealed record TorrentInfo(
     string InfoHash,
     string Name,
@@ -114,7 +136,9 @@ public sealed record TorrentInfo(
     string ContentPath,
     bool HasMetadata,
     string? Error,
-    string? DownloadPath = null);
+    string? DownloadPath = null,
+    DateTime? AddedAt = null,
+    bool LacksMetadata = false);
 
 /// <summary>One file of a torrent.</summary>
 /// <param name="Index">The file's index in the client's list; what the priority call names it by.</param>

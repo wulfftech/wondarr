@@ -31,6 +31,8 @@ async function lastRequest(method: string, urlPart: string): Promise<Record<stri
 interface ImportSettingsAnswer {
   cleanLeftoverFolders: boolean;
   cleanLeftoverFoldersLocked: boolean;
+  removeFinishedTorrents?: boolean;
+  removeFinishedTorrentsLocked?: boolean;
 }
 
 function install(
@@ -47,7 +49,11 @@ function install(
     if (url.includes('/api/v1/config/import')) {
       return method === 'PUT' && options.saveImportSettings !== undefined
         ? options.saveImportSettings()
-        : jsonResponse(options.importSettings ?? { cleanLeftoverFolders: true, cleanLeftoverFoldersLocked: false });
+        : jsonResponse({
+            removeFinishedTorrents: false,
+            removeFinishedTorrentsLocked: false,
+            ...(options.importSettings ?? { cleanLeftoverFolders: true, cleanLeftoverFoldersLocked: false }),
+          });
     }
 
     if (url.includes('/api/v1/system/status')) {
@@ -241,6 +247,65 @@ describe('DownloadClientsSettingsPage', () => {
         'cleanLeftoverFolders is set by the environment variable APP__IMPORT__CLEAN_LEFTOVER_FOLDERS',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('keeps finished torrents until the switch is turned on, and sends only that setting', async () => {
+    const user = userEvent.setup();
+    install({
+      saveImportSettings: () =>
+        jsonResponse({
+          cleanLeftoverFolders: true,
+          cleanLeftoverFoldersLocked: false,
+          removeFinishedTorrents: true,
+          removeFinishedTorrentsLocked: false,
+        }),
+    });
+    renderApp();
+
+    const toggle = await screen.findByRole('switch', { name: /Remove finished torrents/ });
+
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeEnabled();
+    expect(screen.getByText('Deletes the torrent and its data.')).toBeInTheDocument();
+    expect(screen.queryByText('APP__IMPORT__REMOVE_FINISHED_TORRENTS')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(await lastRequest('PUT', '/api/v1/config/import')).toEqual({ removeFinishedTorrents: true });
+    expect(screen.getByRole('switch', { name: /Clean up leftover folders/ })).toBeChecked();
+  });
+
+  it('shows the torrent removal the environment owns as read-only', async () => {
+    install({
+      importSettings: {
+        cleanLeftoverFolders: true,
+        cleanLeftoverFoldersLocked: false,
+        removeFinishedTorrents: true,
+        removeFinishedTorrentsLocked: true,
+      },
+    });
+    renderApp();
+
+    const toggle = await screen.findByRole('switch', { name: /Remove finished torrents/ });
+
+    expect(toggle).toBeDisabled();
+    expect(toggle).toBeChecked();
+    expect(screen.getByText('APP__IMPORT__REMOVE_FINISHED_TORRENTS')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /Clean up leftover folders/ })).toBeEnabled();
+  });
+
+  it('says why the torrent removal could not be saved', async () => {
+    const user = userEvent.setup();
+    install({
+      saveImportSettings: () =>
+        jsonResponse({ title: 'Bad request', status: 400, errors: { settings: ['config.yml is read-only'] } }, 400),
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole('switch', { name: /Remove finished torrents/ }));
+
+    expect(await screen.findByText('config.yml is read-only')).toBeInTheDocument();
   });
 
   it('shows why a client still named by an indexer cannot be deleted', async () => {

@@ -73,6 +73,56 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.ToTable("discover_dismissal", (string)null);
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.AddedTorrent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("added_at");
+
+                    b.Property<DateTime?>("ClientAddedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("client_added_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DownloadClientId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("download_client_id");
+
+                    b.Property<bool?>("Imported")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("imported");
+
+                    b.Property<string>("InfoHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("info_hash");
+
+                    b.Property<DateTime>("LastGrabbedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_grabbed_at");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_added_torrent");
+
+                    b.HasIndex("DownloadClientId", "InfoHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_added_torrent_download_client_id_info_hash");
+
+                    b.ToTable("added_torrent", (string)null);
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.AlbumContext", b =>
                 {
                     b.Property<long>("Id")
@@ -3175,6 +3225,16 @@ namespace Wondarr.Core.Persistence.Migrations
                         .HasDatabaseName("ix_setting_key");
 
                     b.ToTable("setting", (string)null);
+                });
+
+            modelBuilder.Entity("Wondarr.Core.Domain.AddedTorrent", b =>
+                {
+                    b.HasOne("Wondarr.Core.Domain.DownloadClient", null)
+                        .WithMany()
+                        .HasForeignKey("DownloadClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_added_torrent_download_client_download_client_id");
                 });
 
             modelBuilder.Entity("Wondarr.Core.Domain.AlbumContext", b =>

@@ -89,7 +89,9 @@ public sealed partial class QBittorrentClient : ITorrentClient
             RemotePathMapper.Map(torrent.ContentPath, settings.RemotePathMappings),
             hasMetadata,
             ErrorFor(torrent.State),
-            string.IsNullOrEmpty(torrent.DownloadPath) ? null : RemotePathMapper.Map(torrent.DownloadPath, settings.RemotePathMappings));
+            string.IsNullOrEmpty(torrent.DownloadPath) ? null : RemotePathMapper.Map(torrent.DownloadPath, settings.RemotePathMappings),
+            torrent.AddedOn is > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)torrent.AddedOn.Value).UtcDateTime : null,
+            LacksMetadata(torrent.State, torrent.HasMetadata));
     }
 
     /// <inheritdoc />
@@ -132,6 +134,62 @@ public sealed partial class QBittorrentClient : ITorrentClient
     }
 
     /// <inheritdoc />
+    public async Task<bool> HasStoppedAtSeedGoalAsync(DownloadClient client, string infoHash, CancellationToken cancellationToken)
+    {
+        var (session, settings) = Resolve(client);
+        IReadOnlyList<QBittorrentTorrent> torrents;
+
+        try
+        {
+            torrents = await _proxy.GetTorrentsAsync(session, settings, infoHash, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TorrentNotFoundException)
+        {
+            return false;
+        }
+
+        if (torrents.Count == 0 || torrents[0] is not { State: "pausedUP" or "stoppedUP" } torrent)
+        {
+            return false;
+        }
+
+        // "Default" (qBittorrent 5.3) leaves the choice between any limit and all of them to the category or
+        // the preferences.
+        var modeIsElsewhere = torrent.ShareLimitsMode == "Default";
+        var preferences = modeIsElsewhere || QBittorrentSeedGoal.NeedsPreferences(torrent)
+            ? await _proxy.GetPreferencesAsync(session, settings, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        // Which category's mode applies depends on qBittorrent's nesting rules; one category that asks for
+        // every limit is enough to ask for every limit here.
+        var all = modeIsElsewhere
+            ? preferences?.ShareLimitsMode != "MatchAny"
+                || await _proxy.AnyCategoryNeedsAllLimitsAsync(session, settings, cancellationToken).ConfigureAwait(false)
+            : torrent.ShareLimitsMode is not (null or "MatchAny");
+
+        return QBittorrentSeedGoal.IsReached(torrent, preferences, all);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> MayShareFilesAsync(DownloadClient client, string infoHash, CancellationToken cancellationToken)
+    {
+        var (session, settings) = Resolve(client);
+        var torrents = await _proxy.GetContentPathsAsync(session, settings, cancellationToken).ConfigureAwait(false);
+        var own = torrents.FirstOrDefault(IsOwn);
+
+        // A list without the torrent itself is not the whole list.
+        return own is null
+            || string.IsNullOrWhiteSpace(own.ContentPath)
+            || torrents.Any(other => !IsOwn(other) && !HasNoFiles(other) && TorrentContentPath.Overlap(own.ContentPath, other.ContentPath));
+
+        bool IsOwn(QBittorrentContentPath torrent) => string.Equals(torrent.Hash, infoHash, StringComparison.OrdinalIgnoreCase);
+
+        // A magnet still looking for its metadata; any other torrent without a content path may have files.
+        static bool HasNoFiles(QBittorrentContentPath torrent) =>
+            string.IsNullOrWhiteSpace(torrent.ContentPath) && LacksMetadata(torrent.State, torrent.HasMetadata);
+    }
+
+    /// <inheritdoc />
     public Task RemoveAsync(DownloadClient client, string infoHash, bool deleteFiles, CancellationToken cancellationToken)
     {
         var (session, settings) = Resolve(client);
@@ -158,6 +216,13 @@ public sealed partial class QBittorrentClient : ITorrentClient
         "error" or "missingFiles" => TorrentStatus.Error,
         _ => TorrentStatus.Unknown,
     };
+
+    /// <summary>
+    /// Whether qBittorrent says a torrent's metadata has not arrived. The field decides where it is reported
+    /// (from 2.11.0); before that only the states that fetch metadata say so, and a stopped magnet does not.
+    /// </summary>
+    private static bool LacksMetadata(string? state, bool? hasMetadata) =>
+        hasMetadata is { } known ? !known : state is "metaDL" or "forcedMetaDL";
 
     private static bool IsKnownState(string state) => state is
         "metaDL" or "forcedMetaDL" or

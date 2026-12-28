@@ -385,6 +385,7 @@ internal static partial class ImportRecovery
         item.Message = "recovered after restart: the file had already been placed in the library";
 
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await AddedTorrentImports.RecordAsync(database, item, cancellationToken).ConfigureAwait(false);
         await record.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         ImportService.DeleteDownload(logger, cleanLeftovers, item, item.DownloadPath);

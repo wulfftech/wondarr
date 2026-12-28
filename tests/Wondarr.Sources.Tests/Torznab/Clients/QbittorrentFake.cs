@@ -210,6 +210,9 @@ public sealed class FakeTorrent
     /// <summary>Gets or sets whether the files are known; null when this client does not report it.</summary>
     public bool? HasMetadata { get; set; }
 
+    /// <summary>Gets further fields the client reports for the torrent, by their JSON name.</summary>
+    public Dictionary<string, object?> Fields { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Gets the torrent's files.</summary>
     public List<FakeTorrentFile> Files { get; } = [];
 }
@@ -239,6 +242,9 @@ public sealed class FakeTorrentFile
 
     /// <summary>Gets or sets the file's priority.</summary>
     public int Priority { get; set; } = 1;
+
+    /// <summary>Gets or sets how much of the file is downloaded, 0 to 1.</summary>
+    public double Progress { get; set; }
 }
 
 /// <summary>
@@ -276,6 +282,18 @@ public sealed class QbittorrentFake : HttpMessageHandler
 
     /// <summary>Gets the categories the fake holds, by name; the value is the save path.</summary>
     public Dictionary<string, string> Categories { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Gets the categories' further fields, by category and then by their JSON name.</summary>
+    public Dictionary<string, Dictionary<string, object>> CategoryFields { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Gets further fields of the preferences, by their JSON name.</summary>
+    public Dictionary<string, object> Preferences { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Gets or sets what runs before a request is answered; it may throw, as a client that cannot be reached does.</summary>
+    public Action<RecordedRequest>? OnRequest { get; set; }
+
+    /// <summary>Gets or sets the body the list of every torrent answers with, instead of the torrents the fake holds.</summary>
+    public string? ListAnswer { get; set; }
 
     /// <summary>Gets or sets the save path the preferences report.</summary>
     public string SavePath { get; set; } = "/downloads";
@@ -337,6 +355,7 @@ public sealed class QbittorrentFake : HttpMessageHandler
             request.Headers.TryGetValues("Cookie", out var cookies) ? string.Join("; ", cookies) : null,
             request.Headers.Referrer?.ToString());
         Requests.Add(recorded);
+        OnRequest?.Invoke(recorded);
 
         return Respond(recorded);
     }
@@ -389,14 +408,14 @@ public sealed class QbittorrentFake : HttpMessageHandler
             case "/api/v2/torrents/categories":
                 return Json(HttpStatusCode.OK, Categories.ToDictionary(
                     pair => pair.Key,
-                    pair => (object)new Dictionary<string, string> { ["name"] = pair.Key, ["save_path"] = pair.Value }));
+                    pair => (object)new Dictionary<string, object>(CategoryFields.GetValueOrDefault(pair.Key) ?? []) { ["name"] = pair.Key, ["save_path"] = pair.Value }));
 
             case "/api/v2/torrents/createCategory":
                 Categories[request.Form["category"]] = string.Empty;
                 return Text(HttpStatusCode.OK, string.Empty);
 
             case "/api/v2/app/preferences":
-                return Json(HttpStatusCode.OK, new Dictionary<string, string> { ["save_path"] = SavePath });
+                return Json(HttpStatusCode.OK, new Dictionary<string, object>(Preferences) { ["save_path"] = SavePath });
 
             default:
                 return Text(HttpStatusCode.NotFound, string.Empty);
@@ -429,11 +448,18 @@ public sealed class QbittorrentFake : HttpMessageHandler
     {
         var hash = request.QueryValue("hashes");
 
-        if (hash is null || !Torrents.TryGetValue(hash, out var torrent))
+        if (hash is null)
         {
-            return Text(HttpStatusCode.NotFound, string.Empty);
+            return ListAnswer is null ? Json(HttpStatusCode.OK, Torrents.Values.Select(Entry)) : Text(HttpStatusCode.OK, ListAnswer);
         }
 
+        return Torrents.TryGetValue(hash, out var torrent)
+            ? Json(HttpStatusCode.OK, new[] { Entry(torrent) })
+            : Text(HttpStatusCode.NotFound, string.Empty);
+    }
+
+    private static Dictionary<string, object?> Entry(FakeTorrent torrent)
+    {
         var entry = new Dictionary<string, object?>
         {
             ["hash"] = torrent.Hash,
@@ -454,7 +480,12 @@ public sealed class QbittorrentFake : HttpMessageHandler
             entry["download_path"] = torrent.DownloadPath;
         }
 
-        return Json(HttpStatusCode.OK, new[] { entry });
+        foreach (var (name, value) in torrent.Fields)
+        {
+            entry[name] = value;
+        }
+
+        return entry;
     }
 
     private HttpResponseMessage TorrentFiles(RecordedRequest request)
@@ -471,7 +502,7 @@ public sealed class QbittorrentFake : HttpMessageHandler
             ["index"] = file.Index,
             ["name"] = file.Name,
             ["size"] = file.Size,
-            ["progress"] = 0.0,
+            ["progress"] = file.Progress,
             ["priority"] = file.Priority,
         }));
     }

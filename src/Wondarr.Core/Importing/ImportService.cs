@@ -1091,6 +1091,7 @@ public sealed partial class ImportService : IImportService
             // commit with the item, in one save. Nothing here is committed on its own — a half-written
             // import is worse than a failed one.
             await _database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            await AddedTorrentImports.RecordAsync(_database, item, CancellationToken.None).ConfigureAwait(false);
             await record.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception)
