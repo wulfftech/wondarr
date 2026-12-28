@@ -127,6 +127,62 @@ public sealed class ImportSettingsApiTests
         }
     }
 
+    [Fact]
+    public async Task Removing_finished_torrents_is_off_by_default_round_trips_and_leaves_the_other_option_alone()
+    {
+        using var factory = new WondarrAppFactory();
+        using var api = new Session(factory);
+
+        var (_, read) = await api.SendAsync(HttpMethod.Get, Endpoint);
+
+        ((JsonObject)read!)["removeFinishedTorrents"]!.GetValue<bool>().Should().BeFalse();
+        ((JsonObject)read)["removeFinishedTorrentsLocked"]!.GetValue<bool>().Should().BeFalse();
+
+        var (status, put) = await api.SendAsync(HttpMethod.Put, Endpoint, """{"removeFinishedTorrents":true}""");
+
+        status.Should().Be(HttpStatusCode.OK);
+        ((JsonObject)put!)["removeFinishedTorrents"]!.GetValue<bool>().Should().BeTrue();
+        ((JsonObject)put)["cleanLeftoverFolders"]!.GetValue<bool>().Should().BeTrue();
+
+        var yaml = await File.ReadAllTextAsync(Path.Combine(factory.ConfigDir, "config.yml"));
+
+        yaml.Should().Contain("remove_finished_torrents: true").And.NotContain("clean_leftover_folders");
+        factory.Services.GetRequiredService<IOptionsMonitor<ImportOptions>>().CurrentValue.RemoveFinishedTorrents
+            .Should().BeTrue("the options reload, so the next run of the task removes torrents");
+    }
+
+    [Fact]
+    public async Task Removing_finished_torrents_is_read_only_when_the_environment_sets_it_and_a_refusal_writes_nothing()
+    {
+        Environment.SetEnvironmentVariable("APP__IMPORT__REMOVE_FINISHED_TORRENTS", "true");
+
+        try
+        {
+            using var factory = new WondarrAppFactory();
+            using var api = new Session(factory);
+
+            var (_, read) = await api.SendAsync(HttpMethod.Get, Endpoint);
+
+            ((JsonObject)read!)["removeFinishedTorrents"]!.GetValue<bool>().Should().BeTrue();
+            ((JsonObject)read)["removeFinishedTorrentsLocked"]!.GetValue<bool>().Should().BeTrue();
+            ((JsonObject)read)["cleanLeftoverFoldersLocked"]!.GetValue<bool>().Should().BeFalse();
+
+            var (status, body) = await api.SendAsync(
+                HttpMethod.Put,
+                Endpoint,
+                """{"removeFinishedTorrents":false,"cleanLeftoverFolders":false}""");
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            ((JsonObject)body!)["errors"]!["settings"]!.AsArray()
+                .Should().ContainSingle().Which!.GetValue<string>().Should().Contain("APP__IMPORT__REMOVE_FINISHED_TORRENTS");
+            (await File.ReadAllTextAsync(Path.Combine(factory.ConfigDir, "config.yml"))).Should().NotContain("clean_leftover_folders");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("APP__IMPORT__REMOVE_FINISHED_TORRENTS", null);
+        }
+    }
+
     private sealed class Session : IDisposable
     {
         private readonly HttpClient _client;

@@ -214,12 +214,14 @@ function DownloadClientForm({
 }
 
 /**
- * The import option that belongs with the clients (`import.clean_leftover_folders`): whether Wondarr removes
- * what a download left behind once the song is imported. A setting the environment owns is shown read-only.
+ * The import options that belong with the clients: whether Wondarr removes what a download left behind once
+ * the song is imported (`import.clean_leftover_folders`), and whether it removes finished torrents it added
+ * (`import.remove_finished_torrents`). A setting the environment owns is shown read-only.
  */
-function CleanLeftoverFoldersCard() {
+function ImportSettingsCard() {
   const settings = useImportSettings();
   const save = useSaveImportSettings();
+  const saveRemoval = useSaveImportSettings();
 
   return (
     <Card withBorder padding="md">
@@ -234,7 +236,7 @@ function CleanLeftoverFoldersCard() {
             description="After an import, remove what the download left behind: a usenet job's folder and Wondarr's own download folders. Torrent data that is still seeding is never touched."
             checked={settings.data.cleanLeftoverFolders}
             disabled={settings.data.cleanLeftoverFoldersLocked || save.isPending}
-            onChange={(event) => save.mutate(event.currentTarget.checked)}
+            onChange={(event) => save.mutate({ cleanLeftoverFolders: event.currentTarget.checked })}
           />
           {settings.data.cleanLeftoverFoldersLocked && (
             <Text size="sm" c="dimmed">
@@ -244,6 +246,23 @@ function CleanLeftoverFoldersCard() {
           {save.isError && (
             <Alert color="red" icon={<CircleAlert size={16} />}>
               {save.error.message}
+            </Alert>
+          )}
+          <Switch
+            label="Remove finished torrents"
+            description="Deletes the torrent and its data."
+            checked={settings.data.removeFinishedTorrents}
+            disabled={settings.data.removeFinishedTorrentsLocked || saveRemoval.isPending}
+            onChange={(event) => saveRemoval.mutate({ removeFinishedTorrents: event.currentTarget.checked })}
+          />
+          {settings.data.removeFinishedTorrentsLocked && (
+            <Text size="sm" c="dimmed">
+              <Code>APP__IMPORT__REMOVE_FINISHED_TORRENTS</Code>
+            </Text>
+          )}
+          {saveRemoval.isError && (
+            <Alert color="red" icon={<CircleAlert size={16} />}>
+              {saveRemoval.error.message}
             </Alert>
           )}
         </Stack>
@@ -282,11 +301,10 @@ export function DownloadClientsSettingsPage() {
       <Title order={3}>Download clients</Title>
 
       <Text size="sm" c="dimmed">
-        The indexers&apos; grabs go to these clients. Wondarr never moves or deletes a torrent&apos;s data: the wanted
-        file is linked into Wondarr&apos;s staging folder and the torrent keeps seeding.
+        The indexers&apos; grabs go to these clients.
       </Text>
 
-      <CleanLeftoverFoldersCard />
+      <ImportSettingsCard />
 
       <Group justify="flex-end">
         <Button

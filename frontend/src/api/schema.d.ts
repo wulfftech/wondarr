@@ -8243,9 +8243,12 @@ export interface components {
         ImportSettingsResource: {
             cleanLeftoverFolders: boolean;
             cleanLeftoverFoldersLocked: boolean;
+            removeFinishedTorrents: boolean;
+            removeFinishedTorrentsLocked: boolean;
         };
         ImportSettingsUpdateResource: {
             cleanLeftoverFolders?: null | boolean;
+            removeFinishedTorrents?: null | boolean;
         };
         IndexerFieldResource: {
             name: string;

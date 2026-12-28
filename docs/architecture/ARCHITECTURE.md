@@ -109,6 +109,7 @@ Notifier
 | `source_profile` | `name`, `order` (json: source instance ids), `rules` (json: per-source overrides) |
 | `source_instance` | `type` (slskd/youtube/torznab/newznab), `name`, `settings` (json), `enabled`, `priority`, `download_client_id?` |
 | `download_client` | `type`, `name`, `settings` (json), `category`, `remote_path_mappings` (json), `enabled` |
+| `added_torrent` | `download_client_id` (cascade), `info_hash` (lower case; unique with the client), `added_at`, `last_grabbed_at`, `client_added_at?` (the client's own added time, once seen), `imported?` (null: not known, a row from before the table existed) — the torrents Wondarr itself added, the only ones `RemoveFinishedTorrents` may remove |
 | `library` | `name`, `root_path`, `layout` (flat/artist/artist_album/plexamp), `naming_template`, `sidecar_options` (json), `album_policy` (fewest_albums/singles_only/original_album/single_release), `min_tracks_per_real_album`, `plex_section_id?`, `is_default` |
 | `import_list` | `type`, `name`, `settings` (json), `sync_interval`, `policy`, `quality_profile_id`, `library_id`, `last_synced_at` |
 | `import_list_item` | `import_list_id`, `external_id`, `song_id?`, `raw` (json), `state` (added/unresolved/skipped) |
@@ -146,6 +147,7 @@ Notifier
 | Metadata refresh | weekly | Re-pull cover/ISRC/durations for songs missing them |
 | Housekeeping | daily | Deletes finished commands older than 7 days; search runs older than 30 days with their candidates (never a run or candidate a queue item or a held file's `source_ref` references); expired blocklist rows; expired `metadata_cache` rows (in batches of 200, through the `expires_at` index; the count is in the result message); runs the recycle bin cleanup (`import.recycle_bin_cleanup_days`); checkpoints the WAL and `VACUUM`s only when over a quarter of the file (and over 1 000 pages) is free. History is never pruned |
 | Health checks | every 15 min | slskd reachable & logged in; clients reachable; root folders writable; yt-dlp up to date |
+| Remove finished torrents | every 15 min | The `RemoveFinishedTorrents` command: removes, with their data, the torrents Wondarr added that finished seeding or were given up (MATCHING_ENGINE §6.4). Does nothing while `import.remove_finished_torrents` is off (the default) |
 | Check for updates | every 12 h, first run about 2 min after start | The `CheckForUpdates` command: asks GitHub's releases list (conditional `ETag` requests, `Retry-After` and rate-limit headers honoured) whether a newer Wondarr exists; announces each new version once through the `update` notification event (`update.last_announced_version` in `setting`); does nothing when `update.check_enabled` is off |
 | Backup | weekly (`backup.interval_days`, default 7) | The `Backup` command: a zip of `wondarr.db` (SQLite's online backup API, never a copy of the live WAL file) and `config.yml` under `/config/backups/{scheduled,manual}`; scheduled backups older than `backup.retention_days` (default 28) are deleted, manual ones never |
 

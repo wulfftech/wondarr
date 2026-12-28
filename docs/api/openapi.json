@@ -9778,7 +9778,9 @@
       "ImportSettingsResource": {
         "required": [
           "cleanLeftoverFolders",
-          "cleanLeftoverFoldersLocked"
+          "cleanLeftoverFoldersLocked",
+          "removeFinishedTorrents",
+          "removeFinishedTorrentsLocked"
         ],
         "type": "object",
         "properties": {
@@ -9787,6 +9789,12 @@
           },
           "cleanLeftoverFoldersLocked": {
             "type": "boolean"
+          },
+          "removeFinishedTorrents": {
+            "type": "boolean"
+          },
+          "removeFinishedTorrentsLocked": {
+            "type": "boolean"
           }
         }
       },
@@ -9794,6 +9802,12 @@
         "type": "object",
         "properties": {
           "cleanLeftoverFolders": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "removeFinishedTorrents": {
             "type": [
               "null",
               "boolean"

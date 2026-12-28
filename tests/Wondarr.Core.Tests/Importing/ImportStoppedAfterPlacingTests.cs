@@ -6,6 +6,7 @@ using Wondarr.Core.Importing;
 using Wondarr.Core.Media;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
+using Wondarr.Core.Sources;
 using Wondarr.Core.Tests.Support;
 using Xunit;
 
@@ -45,6 +46,30 @@ public class ImportStoppedAfterPlacingTests
         host.Transcoder.Requests.Should().ContainSingle();
         host.Placer.Requests.Should().ContainSingle();
         Directory.Exists(Path.GetDirectoryName(seed.DownloadPath)).Should().BeFalse("the original goes once its file is recorded");
+    }
+
+    [Fact]
+    public async Task The_torrent_the_landed_file_came_from_is_marked_as_imported()
+    {
+        const string hash = "0123456789abcdef0123456789abcdef01234567";
+        await using var host = await ImportTestHost.CreateAsync();
+        var seed = await host.SeedAsync(options => options.SourceType = SourceTypes.Torznab);
+        var client = new DownloadClient { Name = "qBittorrent", Type = "qbittorrent" };
+        host.Context.DownloadClients.Add(client);
+        await host.Context.SaveChangesAsync();
+        host.Context.AddedTorrents.Add(new AddedTorrent { DownloadClientId = client.Id, InfoHash = hash, Imported = false });
+        await host.Context.SaveChangesAsync();
+        await host.Context.QueueItems
+            .Where(entry => entry.Id == seed.QueueItemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.Handle, $$"""{"clientId":{{client.Id}},"infoHash":"{{hash}}"}"""));
+        host.Context.ChangeTracker.Clear();
+        await StopAfterPlacingAsync(host, seed);
+
+        await StartAgainAsync(host);
+
+        (await ReadAsync(host, seed)).Item.State.Should().Be(QueueItemState.Imported);
+        await using var context = host.Database.CreateContext(host.Time);
+        (await context.AddedTorrents.SingleAsync()).Imported.Should().BeTrue();
     }
 
     [Fact]

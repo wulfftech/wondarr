@@ -55,6 +55,7 @@ Ported from Lidarr at commit `da7b4dfb1a9e7e1d6625c2dbc3fff96971ab26bd` unless n
 | Lidarr (https://github.com/Lidarr/Lidarr) | GPL-3.0 | `src/NzbDrone.Core/Parser/QualityParser.cs` | `src/Wondarr.Sources.Torznab/Parsing/ReleaseQualityParser.cs` |
 | Lidarr (https://github.com/Lidarr/Lidarr) | GPL-3.0 | `src/NzbDrone.Core/Parser/Parser.cs` | `src/Wondarr.Sources.Torznab/Parsing/ReleaseTitleParser.cs` |
 | Lidarr (https://github.com/Lidarr/Lidarr) | GPL-3.0 | `src/NzbDrone.Core/Download/Clients/QBittorrent/QBittorrentProxyV2.cs` | `src/Wondarr.Sources.Torznab/Clients/QBittorrentProxy.cs` |
+| Sonarr (https://github.com/Sonarr/Sonarr) | GPL-3.0 | `src/NzbDrone.Core/Download/Clients/QBittorrent/QBittorrent.cs` (at `f8e9c8e6c363f4d8a225332f772afcff858f1109`) | `src/Wondarr.Sources.Torznab/Clients/QBittorrentSeedGoal.cs` |
 | Lidarr (https://github.com/Lidarr/Lidarr) | GPL-3.0 | `src/NzbDrone.Core/Download/Clients/Sabnzbd/SabnzbdProxy.cs` | `src/Wondarr.Sources.Torznab/Clients/SabnzbdProxy.cs` |
 | Lidarr (https://github.com/Lidarr/Lidarr) | GPL-3.0 | `src/NzbDrone.Core/Indexers/Gazelle/GazelleParser.cs` (with `GazelleApi.cs`, `GazelleRequestGenerator.cs`) | `src/Wondarr.Sources.Torznab/Indexers/GazelleIndexer.cs` |
 | spotDL (https://github.com/spotDL/spotify-downloader) | MIT | the ISRC-first query strategy | `src/Wondarr.Sources.YouTube/YouTubeSourceProvider.cs` |

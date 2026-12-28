@@ -42,11 +42,18 @@ public sealed class ImportOptions
     /// <summary>
     /// Whether, after an import, Wondarr removes what the download left behind: the folder of a usenet
     /// job it added, and its own per-grab download folders even when something is still in them
-    /// (<c>import.clean_leftover_folders</c>). A torrent's data is never touched: it stays for as long
-    /// as the client has the torrent. When off, only Wondarr's own folders are removed, and only while
+    /// (<c>import.clean_leftover_folders</c>). It never touches a torrent's data; that is
+    /// <see cref="RemoveFinishedTorrents"/>. When off, only Wondarr's own folders are removed, and only while
     /// they are empty.
     /// </summary>
     public bool CleanLeftoverFolders { get; set; } = true;
+
+    /// <summary>
+    /// Whether Wondarr removes a torrent it added, with its data, once the client has stopped it at its
+    /// seeding goal or its download was given up (<c>import.remove_finished_torrents</c>). Off by default:
+    /// it deletes what the client downloaded.
+    /// </summary>
+    public bool RemoveFinishedTorrents { get; set; }
 
     /// <summary>
     /// Whether a lossless download is checked for a lossy encoder's low-pass and refused when it has

@@ -4,8 +4,11 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+**Upgrading from 0.1.27:** one small database migration, applied at start.
+
 ### Added
 
+- **Remove finished torrents.** Wondarr can delete a torrent it added, and its data, once qBittorrent has stopped it at its seeding goal or its download was given up. Off by default: turn it on under **Settings → Download clients** (`import.remove_finished_torrents`). See [qBittorrent](https://wulfftech.github.io/wondarr/sources/qbittorrent/#remove-finished-torrents).
 - **Search torrents and usenet before YouTube.** A switch under **Settings → Indexers** (`search.torrents_before_youtube`), off by default. On, an automatic search asks Soulseek, then torrents and usenet, then YouTube, and candidates are scored in the same order.
 
 ## [0.1.27] — 2026-12-28

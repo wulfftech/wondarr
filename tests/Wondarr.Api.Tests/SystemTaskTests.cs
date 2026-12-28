@@ -54,7 +54,11 @@ public sealed class SystemTaskTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var tasks = document.RootElement.EnumerateArray().ToList();
-        tasks.Should().HaveCount(11, "the catalog holds the two Phase 0 tasks, the missing-song and upgrade searches, the reference-library scan, housekeeping, the backup, the import-list sync, the update check, the Soulseek share rescan and the yt-dlp update");
+        tasks.Should().HaveCount(12, "the catalog holds the two Phase 0 tasks, the missing-song and upgrade searches, the reference-library scan, housekeeping, the backup, the import-list sync, the update check, the Soulseek share rescan, the yt-dlp update and the removal of finished torrents");
+
+        var finishedTorrents = tasks.Single(task => task.GetProperty("taskName").GetString() == "RemoveFinishedTorrents");
+        finishedTorrents.GetProperty("name").GetString().Should().Be("Remove Finished Torrents");
+        finishedTorrents.GetProperty("interval").GetInt32().Should().Be(15);
 
         var ytdlpUpdate = tasks.Single(task => task.GetProperty("taskName").GetString() == "UpdateYtDlp");
         ytdlpUpdate.GetProperty("interval").GetInt32().Should().Be(1440);

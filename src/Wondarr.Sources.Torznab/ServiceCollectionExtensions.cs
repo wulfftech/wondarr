@@ -1,5 +1,6 @@
 using System.Net;
 using Wondarr.Core.Indexers;
+using Wondarr.Core.Jobs;
 using Wondarr.Core.Logging;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -120,6 +121,15 @@ public static class ServiceCollectionExtensions
         // one is left out of a row's searches for a while. Process-wide; memory only.
         services.AddSingleton(provider => new ProwlarrUpstreams(provider.GetRequiredService<TimeProvider>()));
 
+        // The torrents Wondarr added, and the lock between a grab and the task that removes finished ones.
+        // Process-wide: a second one would be a second lock.
+        services.AddSingleton(provider => new AddedTorrentStore(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<AddedTorrentStore>>()));
+        services.AddScoped<ICommandHandler, RemoveFinishedTorrentsCommandHandler>();
+        services.AddSingleton<IScheduledTaskSource, TorrentScheduledTasks>();
+
         // One source per protocol, tier 3 by default: torrents through the
         // Torznab indexers, usenet through the Newznab ones.
         services.AddSingleton<ISourceProvider>(provider => CreateSource(provider, DownloadProtocol.Torrent));
@@ -147,7 +157,8 @@ public static class ServiceCollectionExtensions
             secrets: provider.GetRequiredService<ISecretRegistry>(),
             search: provider.GetService<IOptionsMonitor<SearchOptions>>(),
             nzbCooldowns: provider.GetRequiredService<NzbCooldowns>(),
-            torrentListings: provider.GetRequiredService<TorrentListingCache>());
+            torrentListings: provider.GetRequiredService<TorrentListingCache>(),
+            addedTorrents: provider.GetRequiredService<AddedTorrentStore>());
 
     /// <summary>
     /// The retry of the named indexer client. Indexers, Prowlarr included, answer 502/503 when an upstream

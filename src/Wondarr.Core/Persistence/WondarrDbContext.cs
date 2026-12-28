@@ -117,6 +117,9 @@ public sealed class WondarrDbContext : DbContext
     /// <summary>Gets the configured download clients.</summary>
     public DbSet<DownloadClient> DownloadClients => Set<DownloadClient>();
 
+    /// <summary>Gets the torrents Wondarr added to a download client.</summary>
+    public DbSet<AddedTorrent> AddedTorrents => Set<AddedTorrent>();
+
     /// <summary>Gets the file moves a Compact library run is making.</summary>
     public DbSet<CompactMoveRecord> CompactMoves => Set<CompactMoveRecord>();
 
@@ -156,6 +159,7 @@ public sealed class WondarrDbContext : DbContext
         modelBuilder.ApplyConfiguration(new CustomFilterConfiguration());
         modelBuilder.ApplyConfiguration(new IndexerConfiguration());
         modelBuilder.ApplyConfiguration(new DownloadClientConfiguration());
+        modelBuilder.ApplyConfiguration(new AddedTorrentConfiguration());
         modelBuilder.ApplyConfiguration(new CompactMoveConfiguration());
         modelBuilder.ApplyConfiguration(new DiscoverDismissalConfiguration());
 

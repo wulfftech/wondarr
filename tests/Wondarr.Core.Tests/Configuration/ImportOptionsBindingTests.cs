@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Wondarr.Core.Tests.Configuration;
 
-/// <summary><c>import.clean_leftover_folders</c> as <c>config.yml</c> and the environment set it.</summary>
+/// <summary><c>import.clean_leftover_folders</c> and <c>import.remove_finished_torrents</c> as <c>config.yml</c> and the environment set it.</summary>
 public sealed class ImportOptionsBindingTests
 {
     [Fact]
@@ -42,6 +42,20 @@ public sealed class ImportOptionsBindingTests
         var environment = new Hashtable { ["APP__IMPORT__CLEAN_LEFTOVER_FOLDERS"] = "false" };
 
         Bind(directory, environment).CleanLeftoverFolders.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Finished_torrents_are_removed_only_when_config_yml_or_the_environment_says_so()
+    {
+        using var directory = new TemporaryConfigDirectory();
+        directory.WriteConfig("import:\n  clean_leftover_folders: true\n");
+
+        Bind(directory, new Hashtable()).RemoveFinishedTorrents.Should().BeFalse();
+
+        directory.WriteConfig("import:\n  remove_finished_torrents: true\n");
+
+        Bind(directory, new Hashtable()).RemoveFinishedTorrents.Should().BeTrue();
+        Bind(directory, new Hashtable { ["APP__IMPORT__REMOVE_FINISHED_TORRENTS"] = "false" }).RemoveFinishedTorrents.Should().BeFalse();
     }
 
     private static ImportOptions Bind(TemporaryConfigDirectory directory, IDictionary environment)
