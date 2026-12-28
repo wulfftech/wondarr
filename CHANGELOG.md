@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.28] — 2026-12-28
+
+Two settings for people who use torrents, and a manual search that shows every source. Update by pulling `:0.1` (or `:0.1.28`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
 **Upgrading from 0.1.27:** one small database migration, applied at start.
 
 ### Added
@@ -11,15 +15,15 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - **Remove finished torrents.** Wondarr can delete a torrent it added, and its data, once qBittorrent has stopped it at its seeding goal or its download was given up. Off by default: turn it on under **Settings → Download clients** (`import.remove_finished_torrents`). See [qBittorrent](https://wulfftech.github.io/wondarr/sources/qbittorrent/#remove-finished-torrents).
 - **Search torrents and usenet before YouTube.** A switch under **Settings → Indexers** (`search.torrents_before_youtube`), off by default. On, an automatic search asks Soulseek, then torrents and usenet, then YouTube, and candidates are scored in the same order.
 
+### Changed
+
+- Updated Mantine, Vite, MailKit, Quartz, the tag library (z440.atl.core) and other packages.
+
 ### Fixed
 
 - A manual search shows results from every source. Soulseek could fill the whole list for a well-known song, and torrents that were found were left out.
 - A torrent or usenet release whose name lost all its hyphens at the indexer ("Artist  Album (1975)") is no longer refused as another artist's.
 - A FLAC with its track or disc total stored under both common names keeps the total when it is tagged.
-
-### Changed
-
-- Updated Mantine, Vite, MailKit, Quartz, the tag library (z440.atl.core) and other packages.
 
 ## [0.1.27] — 2026-12-28
 
