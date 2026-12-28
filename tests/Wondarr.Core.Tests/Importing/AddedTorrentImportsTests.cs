@@ -14,9 +14,10 @@ public sealed class AddedTorrentImportsTests
     private const string OtherHash = "89abcdef0123456789abcdef0123456789abcdef";
 
     [Theory]
-    [InlineData(SourceTypes.Torznab, true)]
-    [InlineData(SourceTypes.Newznab, false)]
-    public async Task An_import_marks_the_torrent_it_came_from_and_no_other(string sourceType, bool marked)
+    [InlineData(SourceTypes.Torznab, 0, true)]
+    [InlineData(SourceTypes.Torznab, 1, true)] // another client row, which may point at the same qBittorrent
+    [InlineData(SourceTypes.Newznab, 0, false)]
+    public async Task An_import_marks_the_torrent_it_came_from_and_no_other(string sourceType, int clientOffset, bool marked)
     {
         await using var host = await ImportTestHost.CreateAsync();
         var seed = await host.SeedAsync(options => options.SourceType = sourceType);
@@ -25,7 +26,7 @@ public sealed class AddedTorrentImportsTests
             .Where(item => item.Id == seed.QueueItemId)
             .ExecuteUpdateAsync(update => update.SetProperty(
                 item => item.Handle,
-                $$"""{"clientId":{{client}},"infoHash":"{{Hash.ToUpperInvariant()}}","addedByWondarr":true}"""));
+                $$"""{"clientId":{{client + clientOffset}},"infoHash":"{{Hash.ToUpperInvariant()}}","addedByWondarr":true}"""));
         host.Context.ChangeTracker.Clear();
 
         (await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None)).Should().Be(ImportOutcome.Imported);

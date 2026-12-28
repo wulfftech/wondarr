@@ -127,6 +127,7 @@ public enum TorrentStatus
 /// <param name="DownloadPath">Where an incomplete torrent's files are while the client's "keep incomplete torrents in" folder is on, as Wondarr sees it; <see langword="null"/> or empty otherwise.</param>
 /// <param name="AddedAt">The UTC instant the client says the torrent was added, or <see langword="null"/> when it does not say.</param>
 /// <param name="LacksMetadata">Whether the client itself says the metadata has not arrived, so the torrent certainly has no files; false when that is only inferred.</param>
+/// <param name="IsMissingFiles">Whether the client cannot find the files it had; the progress it reports then says nothing.</param>
 public sealed record TorrentInfo(
     string InfoHash,
     string Name,
@@ -138,7 +139,8 @@ public sealed record TorrentInfo(
     string? Error,
     string? DownloadPath = null,
     DateTime? AddedAt = null,
-    bool LacksMetadata = false);
+    bool LacksMetadata = false,
+    bool IsMissingFiles = false);
 
 /// <summary>One file of a torrent.</summary>
 /// <param name="Index">The file's index in the client's list; what the priority call names it by.</param>

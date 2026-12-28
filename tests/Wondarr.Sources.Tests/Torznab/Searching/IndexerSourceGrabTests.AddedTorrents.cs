@@ -89,6 +89,26 @@ public sealed partial class IndexerSourceGrabTests
     }
 
     [Fact]
+    public async Task A_grab_through_a_second_client_row_moves_the_last_grab_of_the_first()
+    {
+        _indexer.Download = new IndexerDownload(AlbumTorrent(), null);
+        var provider = RecordingProvider(new ClockedTorrents(_torrents));
+        await provider.GrabAsync(TorrentCandidate(fileIndex: 2), "wondarr/one", CancellationToken.None);
+        using (var scope = _services.CreateScope())
+        {
+            // The torrent was added through another row for the same qBittorrent.
+            await scope.ServiceProvider.GetRequiredService<WondarrDbContext>().AddedTorrents
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.DownloadClientId, row => row.DownloadClientId + 1));
+        }
+
+        _clock.Advance(TimeSpan.FromHours(5));
+
+        await provider.GrabAsync(TorrentCandidate(fileIndex: 4), "wondarr/two", CancellationToken.None);
+
+        (await AddedAsync()).Should().ContainSingle().Which.LastGrabbedAt.Should().Be(GrabTime.UtcDateTime.AddHours(5));
+    }
+
+    [Fact]
     public async Task A_torrent_added_again_after_it_was_removed_starts_a_new_row()
     {
         _indexer.Download = new IndexerDownload(AlbumTorrent(), null);

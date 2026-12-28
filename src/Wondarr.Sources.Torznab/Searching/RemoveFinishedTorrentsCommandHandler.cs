@@ -270,9 +270,9 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
     {
         switch (torrent.Status)
         {
-            case TorrentStatus.Error:
-                // The progress the client reports now is not to be trusted, so only the rows decide.
-                return imported == Imported.No ? GivenUp : null;
+            case TorrentStatus.Error when torrent.IsMissingFiles || imported != Imported.No:
+                // A client that lost the files forgets how much of them it had, so a finished one cannot be told.
+                return null;
 
             case TorrentStatus.FetchingMetadata:
                 // There are no files yet, so nothing was imported and nothing downloaded; only when the client
@@ -284,6 +284,7 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
             case TorrentStatus.Downloading:
             case TorrentStatus.Stalled:
             case TorrentStatus.Completed:
+            case TorrentStatus.Error:
                 break;
 
             default:
@@ -322,7 +323,8 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
     /// <summary>
     /// Whether a song was imported from the torrent, or null while a queue item uses it or might: any
     /// state that is not final counts, and so does an item whose handle does not say which torrent it is
-    /// for (its grab is running).
+    /// for (its grab is running). Which client row the item names does not matter: two rows can point at
+    /// one qBittorrent.
     /// </summary>
     private static async Task<Imported?> ReadQueueAsync(WondarrDbContext database, AddedTorrent row, CancellationToken cancellationToken)
     {
@@ -349,9 +351,7 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
         {
             var grab = ContainerGrab.TryDeserialize(item.Handle);
             var named = grab?.InfoHash is { Length: > 0 };
-            var uses = named
-                && grab!.ClientId == row.DownloadClientId
-                && string.Equals(grab.InfoHash, row.InfoHash, StringComparison.OrdinalIgnoreCase);
+            var uses = named && string.Equals(grab!.InfoHash, row.InfoHash, StringComparison.OrdinalIgnoreCase);
 
             if (item.State == QueueItemState.Imported)
             {

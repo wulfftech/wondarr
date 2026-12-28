@@ -9,6 +9,7 @@ namespace Wondarr.Core.Importing;
 /// <summary>
 /// Writes down on the <see cref="AddedTorrent"/> row that a song was imported from the torrent. The import
 /// does it in the same transaction as the item's own state, because the user may clear the finished item.
+/// Every client's row of the torrent is marked, because two client rows can point at one qBittorrent.
 /// </summary>
 internal static class AddedTorrentImports
 {
@@ -20,7 +21,7 @@ internal static class AddedTorrentImports
     /// <param name="cancellationToken">Cancels the write.</param>
     public static async Task RecordAsync(WondarrDbContext database, QueueItem item, CancellationToken cancellationToken)
     {
-        if (item.SourceType != SourceTypes.Torznab || Read(item.Handle) is not { InfoHash: { Length: > 0 } infoHash } torrent)
+        if (item.SourceType != SourceTypes.Torznab || Read(item.Handle) is not { InfoHash: { Length: > 0 } infoHash })
         {
             return;
         }
@@ -28,7 +29,7 @@ internal static class AddedTorrentImports
         var hash = infoHash.ToLowerInvariant();
 
         await database.AddedTorrents
-            .Where(row => row.DownloadClientId == torrent.ClientId && row.InfoHash == hash)
+            .Where(row => row.InfoHash == hash)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Imported, true), cancellationToken)
             .ConfigureAwait(false);
     }
@@ -50,6 +51,6 @@ internal static class AddedTorrentImports
         }
     }
 
-    /// <summary>The two fields of the torrent source's grab handle that name the torrent.</summary>
-    private sealed record TorrentHandle(long ClientId, string? InfoHash);
+    /// <summary>The field of the torrent source's grab handle that names the torrent.</summary>
+    private sealed record TorrentHandle(string? InfoHash);
 }

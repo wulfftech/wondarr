@@ -81,12 +81,14 @@ public sealed partial class AddedTorrentStore : IDisposable
         _clientTimeSeen.TryRemove((clientId, hash), out _);
     });
 
-    /// <summary>Writes down that a grab reuses the torrent; does nothing for one Wondarr did not add.</summary>
-    /// <param name="clientId">The client it is in.</param>
+    /// <summary>
+    /// Writes down that a grab reuses the torrent; does nothing for one Wondarr did not add. Every client's row
+    /// of it is written, because two client rows can point at one qBittorrent.
+    /// </summary>
     /// <param name="infoHash">The torrent's info-hash.</param>
-    public Task RecordReusedAsync(long clientId, string infoHash) => WriteAsync(infoHash, (database, hash, now) =>
+    public Task RecordReusedAsync(string infoHash) => WriteAsync(infoHash, (database, hash, now) =>
         database.AddedTorrents
-            .Where(entry => entry.DownloadClientId == clientId && entry.InfoHash == hash)
+            .Where(entry => entry.InfoHash == hash)
             .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.LastGrabbedAt, now)));
 
     /// <summary>

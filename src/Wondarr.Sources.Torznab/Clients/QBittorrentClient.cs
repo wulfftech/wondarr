@@ -91,7 +91,8 @@ public sealed partial class QBittorrentClient : ITorrentClient
             ErrorFor(torrent.State),
             string.IsNullOrEmpty(torrent.DownloadPath) ? null : RemotePathMapper.Map(torrent.DownloadPath, settings.RemotePathMappings),
             torrent.AddedOn is > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)torrent.AddedOn.Value).UtcDateTime : null,
-            LacksMetadata(torrent.State, torrent.HasMetadata));
+            LacksMetadata(torrent.State, torrent.HasMetadata),
+            torrent.State == "missingFiles");
     }
 
     /// <inheritdoc />
