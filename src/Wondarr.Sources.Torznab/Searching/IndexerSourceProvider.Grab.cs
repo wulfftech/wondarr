@@ -299,7 +299,7 @@ public sealed partial class IndexerSourceProvider
             return false;
         }
 
-        await _addedTorrents.RecordReusedAsync(client.Id, hash).ConfigureAwait(false);
+        await _addedTorrents.RecordReusedAsync(hash).ConfigureAwait(false);
 
         return true;
     }

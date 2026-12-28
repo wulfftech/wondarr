@@ -319,16 +319,31 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
     }
 
     [Fact]
-    public async Task Another_items_torrent_or_the_same_one_in_another_client_does_not_hold_it()
+    public async Task Another_items_torrent_does_not_hold_it()
     {
         Finished();
         await RecordAsync();
         await SeedItemAsync(QueueItemState.Downloading, hash: OtherHash);
-        await SeedItemAsync(QueueItemState.Downloading, clientId: _client.Id + 1);
 
         await RunAsync();
 
         Deletions().Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(QueueItemState.Downloading)]
+    [InlineData(QueueItemState.Imported)]
+    public async Task A_given_up_torrent_another_client_row_uses_is_kept(QueueItemState state)
+    {
+        // Two rows can point at one qBittorrent: the first grab failed, the second reuses its torrent.
+        Partial("downloading");
+        await RecordAsync();
+        await SeedItemAsync(QueueItemState.Failed);
+        await SeedItemAsync(state, clientId: _client.Id + 1);
+
+        await RunAsync();
+
+        await ShouldBeKeptAsync();
     }
 
     [Fact]
@@ -615,7 +630,7 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
 
     [Theory]
     [InlineData("stalledDL")]
-    [InlineData("missingFiles")]
+    [InlineData("error")]
     public async Task A_given_up_torrent_that_shares_its_files_is_kept_until_the_other_one_is_gone(string state)
     {
         var torrent = Partial(state);
@@ -770,12 +785,10 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
         await ShouldBeKeptAsync();
     }
 
-    [Theory]
-    [InlineData("error", 0.4)]
-    [InlineData("missingFiles", 1)]
-    public async Task A_given_up_torrent_in_an_error_state_is_removed_without_a_goal(string state, double progress)
+    [Fact]
+    public async Task A_given_up_torrent_in_an_error_state_is_removed_without_a_goal()
     {
-        Partial(state).Files[0].Progress = progress;
+        Partial("error");
         await RecordAsync();
         await SeedItemAsync(QueueItemState.Failed);
 
@@ -785,11 +798,26 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("error", 1)]
+    [InlineData("missingFiles", 1)]
+    [InlineData("missingFiles", 0)]
+    public async Task A_torrent_in_an_error_state_is_kept_when_a_wanted_file_was_or_may_have_been_finished(string state, double progress)
+    {
+        Partial(state).Files[0].Progress = progress;
+        await RecordAsync();
+        await SeedItemAsync(QueueItemState.Failed);
+
+        await RunAsync();
+
+        await ShouldBeKeptAsync();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(null)]
     public async Task A_torrent_in_an_error_state_is_kept_when_a_song_was_or_may_have_been_imported(bool? imported)
     {
-        Partial("missingFiles");
+        Partial("error");
         await RecordAsync(imported: imported);
         await SeedItemAsync(QueueItemState.Failed);
 
