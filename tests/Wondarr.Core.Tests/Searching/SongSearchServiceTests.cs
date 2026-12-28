@@ -449,6 +449,38 @@ public sealed class SongSearchServiceTests
     }
 
     [Fact]
+    public async Task A_source_that_scores_below_the_cap_keeps_its_best_candidates()
+    {
+        await using var host = await SearchTestHost.CreateAsync(options => options.MaxStoredCandidates = 20);
+        var songId = await host.SeedSongAsync();
+
+        for (var index = 0; index < 25; index++)
+        {
+            host.Provider.Candidates.Add(SearchTestHost.Candidate($"Music\\Aphex Twin\\{index:00} Alpha.flac"));
+        }
+
+        for (var index = 0; index < 6; index++)
+        {
+            host.Provider.Candidates.Add(SearchTestHost.Candidate($"Someone Else\\{index:00} Other.flac") with
+            {
+                SourceType = SourceTypes.Torznab,
+                BlocklistKey = $"torrent-{index}",
+            });
+        }
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Manual, grab: false, Token);
+        var stored = await host.Runs.GetCandidatesAsync(result.SearchRunId, Token);
+
+        // The torrents all rank below the 25 files, so without a share of their own none would be stored.
+        result.Decisions.Take(25).Should().OnlyContain(decision => decision.Candidate.SourceType == SourceTypes.Soulseek);
+        stored.Should().HaveCount(20);
+        stored.Where(candidate => candidate.SourceType == SourceTypes.Soulseek).Select(candidate => candidate.BlocklistKey)
+            .Should().BeEquivalentTo(result.Decisions.Take(16).Select(decision => decision.Candidate.BlocklistKey));
+        stored.Where(candidate => candidate.SourceType == SourceTypes.Torznab).Select(candidate => candidate.BlocklistKey)
+            .Should().BeEquivalentTo(result.Decisions.Skip(25).Take(4).Select(decision => decision.Candidate.BlocklistKey));
+    }
+
+    [Fact]
     public async Task The_stored_normalised_candidate_round_trips_to_an_equal_candidate()
     {
         await using var host = await SearchTestHost.CreateAsync();

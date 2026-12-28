@@ -1184,7 +1184,7 @@ public sealed class DecisionEngine
     /// </summary>
     private static void AddUnlistedIdentityRejection(DecisionContext context, Candidate candidate, List<Rejection> rejections)
     {
-        var name = candidate.Release?.Title ?? candidate.RemotePath;
+        var name = ReleaseNameSeparators.Restore(candidate.Release?.Title ?? candidate.RemotePath);
 
         if (ContainsCompilationMarker(name))
         {
