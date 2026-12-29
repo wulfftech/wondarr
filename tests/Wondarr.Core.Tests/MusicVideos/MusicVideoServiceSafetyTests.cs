@@ -13,6 +13,7 @@ using Wondarr.Core.Persistence;
 using Wondarr.Core.Tests.Organizer;
 using Wondarr.Core.Tests.Persistence;
 using Wondarr.Core.Tests.Songs;
+using Wondarr.Core.Tests.Support;
 using Wondarr.Testing;
 using Xunit;
 
@@ -338,6 +339,7 @@ public sealed class MusicVideoServiceSafetyTests : IDisposable
     [Fact]
     public async Task A_listing_that_hangs_on_the_disk_times_out()
     {
+        DiskTimeouts.ExpectAHang();
         var (song, _) = await SeedWithFilesAsync();
         using var release = new ManualResetEventSlim();
         await using var context = _database.CreateContext(_time);

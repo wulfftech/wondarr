@@ -19,6 +19,12 @@ public sealed class MusicVideoTimeoutException : Exception
 /// <summary>Runs disk calls that could hang on the thread pool, bounded like the library root check.</summary>
 internal static class MusicVideoDisk
 {
+    private static readonly AsyncLocal<TimeSpan?> ScopedTimeout = new();
+
+    /// <summary>Changes the wait for the calls the current test makes: a test of a hung disk must not wait for the default.</summary>
+    /// <param name="timeout">How long a call may take.</param>
+    internal static void UseTimeout(TimeSpan timeout) => ScopedTimeout.Value = timeout;
+
     /// <summary>Runs <paramref name="work"/> and waits at most <see cref="LibraryRoots.CheckTimeout"/> for it.</summary>
     /// <exception cref="MusicVideoTimeoutException">The call did not return in time.</exception>
     public static async Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken)
@@ -26,7 +32,7 @@ internal static class MusicVideoDisk
         try
         {
             return await Task.Run(work, CancellationToken.None)
-                .WaitAsync(LibraryRoots.CheckTimeout, cancellationToken)
+                .WaitAsync(ScopedTimeout.Value ?? LibraryRoots.DefaultTimeout, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (TimeoutException)

@@ -531,6 +531,9 @@ public sealed class MediaServerUpdaterTests : IAsyncDisposable
 
         await AdvanceUntilAsync(() => _navidrome.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(INavidromeClient.GetScanStatusAsync)), "the first look");
 
+        // The call is seen before its answer is made: until the request waits again, the look could still find no scan.
+        await EventuallyAsync(() => _updater.IsPending(MediaServerKind.Navidrome), "the request to wait for the running scan");
+
         // The running scan ends, but another import arrived meanwhile.
         Volatile.Write(ref running, false);
         _updater.RequestFolder(library, Path.Combine(MusicRoot, "B", "Two"));

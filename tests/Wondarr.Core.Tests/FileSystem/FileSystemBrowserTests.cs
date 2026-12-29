@@ -5,6 +5,7 @@ using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Tests.MusicVideos;
 using Wondarr.Core.Tests.Organizer;
+using Wondarr.Core.Tests.Support;
 using Wondarr.Testing;
 using Xunit;
 
@@ -116,6 +117,7 @@ public sealed class FileSystemBrowserTests : IDisposable
     [LinuxFact]
     public async Task A_hung_share_is_listed_as_unavailable_and_costs_the_others_nothing_else()
     {
+        DiskTimeouts.ExpectAHang();
         using var release = new ManualResetEventSlim();
         var mounts = new ContainerMounts(
             _ => true,
