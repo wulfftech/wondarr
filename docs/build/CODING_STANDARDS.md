@@ -10,6 +10,7 @@ These apply to every change. Read them before your first one.
 - **Attribution for ported code.** Any file adapted from Lidarr/Prowlarr/Sonarr (GPL-3.0), SoulSync or spotDL (MIT) carries a header comment naming the source repository, path and licence, and an entry in `NOTICE.md`. Sockseek (AGPL) is re-implemented from documented behaviour, never copied.
 - **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:`), imperative mood, scope in parentheses when useful (`feat(slskd): …`). No model names or AI-session identifiers in commit messages.
 - **Docs move with code.** A change that alters behaviour described in `docs/architecture/*.md` updates that doc in the same change; a new decision is recorded by the maintainer (and gets an ADR if architectural).
+- **Comments say why, not what.** Short ones are fine in new code, and full documentation comments aren't required. Leave existing comments as they are.
 
 ## C# (.NET 10)
 
