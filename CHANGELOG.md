@@ -6,7 +6,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Fixed
 
-- A song that first came out on a soundtrack ("Purple Rain", "A Hard Day's Night", "The Bodyguard") can be filed under that album. MusicBrainz marks such an album as a soundtrack, and Wondarr then never used it: the song went to its single or the artist's "Singles", even when you added the album or picked it under **Change album**. A soundtrack made of older songs is still not used on its own. Songs already filed stay where they are until you run **Compact**.
+- A song that first came out on a soundtrack ("Purple Rain", "A Hard Day's Night", "The Bodyguard") can be filed under that album. MusicBrainz marks such an album as a soundtrack, and Wondarr then never used it: the song went to its single or the artist's "Singles", even when you added the album or picked it under **Change album**. A soundtrack made of older songs is still not used on its own. Songs already filed stay where they are until you run **Compact**. If you picked a soundtrack before this version, pick it again: that song was pinned to "Singles".
 
 ## [0.1.28] — 2026-12-28
 
