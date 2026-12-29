@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Best quality first.** A switch under **Settings → Indexers** (`search.best_quality_first`), off by default. On, an automatic search asks the next source until a file meets the profile's cutoff, and the better quality is taken before the higher score. A file that may be another version of the song comes last.
+
 ### Fixed
 
 - A song that first came out on a soundtrack ("Purple Rain", "A Hard Day's Night", "The Bodyguard") can be filed under that album. MusicBrainz marks such an album as a soundtrack, and Wondarr then never used it: the song went to its single or the artist's "Singles", even when you added the album or picked it under **Change album**. A soundtrack made of older songs is still not used on its own. Songs already filed stay where they are until you run **Compact**. If you picked a soundtrack before this version, pick it again: that song was pinned to "Singles".

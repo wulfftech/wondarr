@@ -500,7 +500,8 @@ public sealed partial class SongSearchService : ISongSearchService
 
         // The sources run in tier order (MATCHING_ENGINE §6.4): Soulseek first, then YouTube and then
         // torrents and usenet (the other way round with search.torrents_before_youtube), each tier only when
-        // the ones before it found nothing the engine accepts. A manual (interactive) search fans out over
+        // the ones before it found nothing the engine accepts, or with search.best_quality_first nothing
+        // that meets the cutoff. A manual (interactive) search fans out over
         // every tier, because the user asked for the whole pool. The order is the context's, so it is
         // the same one the scores use even if the setting changes while this search runs.
         foreach (var tier in available
@@ -546,7 +547,7 @@ public sealed partial class SongSearchService : ISongSearchService
             {
                 await reputationCache.LoadAsync(candidates, cancellationToken).ConfigureAwait(false);
 
-                if (_engine.Evaluate(context, candidates).Any(decision => decision.Accepted))
+                if (_engine.Evaluate(context, candidates).Any(decision => DecisionEngine.EndsSearch(context, decision)))
                 {
                     break;
                 }
@@ -688,7 +689,7 @@ public sealed partial class SongSearchService : ISongSearchService
 
     /// <summary>
     /// The callback a source calls after each query, so an automatic search stops as soon as the pool
-    /// already holds a candidate the engine accepts (MATCHING_ENGINE §6.4).
+    /// already holds a candidate worth grabbing at once (MATCHING_ENGINE §6.4).
     /// </summary>
     /// <remarks>
     /// The pool is judged with the reputation of its peers loaded (once per peer for the whole run, see
@@ -701,7 +702,8 @@ public sealed partial class SongSearchService : ISongSearchService
         {
             reputation.Load(pool);
 
-            return _engine.Evaluate(context, pool).Any(_engine.IsGoodEnough);
+            return _engine.Evaluate(context, pool)
+                .Any(decision => _engine.IsGoodEnough(decision) && DecisionEngine.EndsSearch(context, decision));
         };
 
     /// <summary>Whether another grab may start: the downloads in flight are below the configured limit.</summary>
@@ -1020,10 +1022,10 @@ public sealed partial class SongSearchService : ISongSearchService
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // The run stored its candidates in the engine's order, which is not always the score's.
         var candidates = await _database.Candidates
             .Where(candidate => candidate.SearchRunId == searchRunId && candidate.SongId == songId && candidate.Accepted && !candidate.Grabbed)
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.Id)
+            .OrderBy(candidate => candidate.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -1071,8 +1073,15 @@ public sealed partial class SongSearchService : ISongSearchService
         var budget = Math.Max(1, _options.CurrentValue.MaxAutoAttemptsPerSearch - attempt + 1);
         var failures = 0;
 
-        foreach (var candidate in candidates)
+        while (candidates.Count > 0)
         {
+            // With search.best_quality_first, better files that never come could take every try of every run:
+            // the last try, unless it is the only one, goes to the highest score.
+            var candidate = failures + 1 == budget && attempt + failures > 1
+                ? candidates.MaxBy(left => left.Score)!
+                : candidates[0];
+            candidates.Remove(candidate);
+
             if (candidate.Provider is { } provider && ignored.Contains(provider))
             {
                 continue;
@@ -1760,6 +1769,7 @@ public sealed partial class SongSearchService : ISongSearchService
             IgnoredUsers = ignored,
             MaxContainerSizeBytes = _options.CurrentValue.MaxContainerSizeMb * 1024L * 1024L,
             TorrentsBeforeYouTube = _options.CurrentValue.TorrentsBeforeYouTube,
+            BestQualityFirst = _options.CurrentValue.BestQualityFirst,
         };
     }
 

@@ -142,6 +142,24 @@ public sealed class DecisionEngine
             availability.UploadSpeedBytesPerSecond >= 1_000_000;
     }
 
+    /// <summary>
+    /// Whether an automatic search has what it is looking for: an accepted candidate or, with
+    /// <c>search.best_quality_first</c>, an accepted one that meets the profile's cutoff and does not look
+    /// like another version of the song (MATCHING_ENGINE §6.4).
+    /// </summary>
+    /// <param name="context">The song, its profile and the settings of the search.</param>
+    /// <param name="decision">The verdict to test.</param>
+    public static bool EndsSearch(DecisionContext context, CandidateDecision decision)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(decision);
+
+        return decision.Accepted
+            && (!context.BestQualityFirst
+                || (context.Profile.MeetsCutoff(decision.Candidate.QualityId)
+                    && !MayBeOtherVersion(context, decision.Candidate)));
+    }
+
     /// <summary>Scores one candidate and collects every rule it fails.</summary>
     private static CandidateDecision Judge(
         DecisionContext context,
@@ -156,12 +174,20 @@ public sealed class DecisionEngine
         return new CandidateDecision(candidate, score, Rejections(context, candidate, score, similarity, learnedTitles));
     }
 
-    /// <summary>Accepted before rejected, then by score, then by the tie-breaks of MATCHING_ENGINE §6.3.</summary>
+    /// <summary>
+    /// Accepted before rejected, then by quality with <c>search.best_quality_first</c>, then by score, then
+    /// by the tie-breaks of MATCHING_ENGINE §6.3.
+    /// </summary>
     private static int Compare(DecisionContext context, CandidateDecision left, CandidateDecision right)
     {
         if (left.Accepted != right.Accepted)
         {
             return left.Accepted ? -1 : 1;
+        }
+
+        if (context.BestQualityFirst && CompareQuality(context, left.Candidate, right.Candidate) is var byQuality and not 0)
+        {
+            return byQuality;
         }
 
         if (left.Score.Total != right.Score.Total)
@@ -175,6 +201,34 @@ public sealed class DecisionEngine
             ? bySize
             : Fnv1a64(left.Candidate.BlocklistKey).CompareTo(Fnv1a64(right.Candidate.BlocklistKey));
     }
+
+    /// <summary>
+    /// The order of <c>search.best_quality_first</c>: files that may be another version of the song last,
+    /// then the profile's better quality first. Every quality from the cutoff up is as good as the next.
+    /// </summary>
+    private static int CompareQuality(DecisionContext context, Candidate left, Candidate right)
+    {
+        var byVersion = MayBeOtherVersion(context, left).CompareTo(MayBeOtherVersion(context, right));
+
+        return byVersion != 0 ? byVersion : Rank(right).CompareTo(Rank(left));
+
+        int Rank(Candidate candidate) => context.Profile.MeetsCutoff(candidate.QualityId)
+            ? int.MaxValue
+            : context.Profile.GroupIndexOf(candidate.QualityId) ?? -1;
+    }
+
+    /// <summary>
+    /// Whether an accepted file may still be another version of the song: a folder says so ("Live"), or its
+    /// name has a bracket nothing explains ("(Reprise)"). A bracket that the song's title has too, or
+    /// that names its album, such as "(From Purple Rain)", explains itself.
+    /// </summary>
+    private static bool MayBeOtherVersion(DecisionContext context, Candidate candidate) =>
+        PathVersionPenalty(context, candidate) > 0
+        || (candidate.Parsed.HasUnexplainedBrackets
+            && SoulseekFilenameParser.HasUnexplainedBrackets(
+                LastSegment(candidate.RemotePath),
+                context.SongTitle,
+                context.AlbumTitle));
 
     /// <summary>Smaller lossy files first, larger lossless files first, then the stable hash.</summary>
     private static int CompareSize(DecisionContext context, Candidate left, Candidate right)

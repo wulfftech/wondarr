@@ -33,6 +33,13 @@ public sealed class SearchOptions
     /// </summary>
     public bool TorrentsBeforeYouTube { get; set; }
 
+    /// <summary>
+    /// Whether the best quality wins over the highest score (MATCHING_ENGINE §6.3), and an automatic search
+    /// asks the next sources until a candidate meets the profile's cutoff (§6.4). Off: the highest score
+    /// wins, and the first source with an acceptable candidate ends the search.
+    /// </summary>
+    public bool BestQualityFirst { get; set; }
+
     /// <summary>How many candidates one search run may try before giving up on it.</summary>
     public int MaxAutoAttemptsPerSearch { get; set; } = 4;
 

@@ -3,7 +3,7 @@ title: YouTube Music
 description: The optional YouTube Music source, which is off by default.
 ---
 
-YouTube Music is the second source, after Soulseek. It runs only when Soulseek yields nothing acceptable for a song. With [`search.torrents_before_youtube`](/wondarr/sources/indexers/) on, it is the third: it runs only when Soulseek, torrents and usenet all yield nothing acceptable. It uses yt-dlp, and the image includes yt-dlp and the Deno runtime it needs to solve YouTube's challenges.
+YouTube Music is the second source, after Soulseek. It runs only when Soulseek yields nothing acceptable for a song. With [`search.torrents_before_youtube`](/wondarr/sources/indexers/) on, it is the third: it runs only when Soulseek, torrents and usenet all yield nothing acceptable. With [`search.best_quality_first`](/wondarr/sources/indexers/) on, it also runs when what the sources before it yielded is below the profile's cutoff. It uses yt-dlp, and the image includes yt-dlp and the Deno runtime it needs to solve YouTube's challenges.
 
 ## It is off by default
 

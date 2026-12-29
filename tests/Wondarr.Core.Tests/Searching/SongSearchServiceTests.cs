@@ -807,6 +807,76 @@ public async Task A_grab_cancelled_by_the_peer_leaves_the_item_failed_and_not_qu
 }
 
 [Fact]
+public async Task With_best_quality_first_the_better_file_is_tried_before_the_higher_score()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.BestQualityFirst = true);
+    var songId = await host.SeedSongAsync();
+
+    // MP3-192 with a free slot scores above MP3-320 without one; the profile's cutoff is MP3-320.
+    var poorer = SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha 192.mp3", qualityId: 23, extension: "mp3", sizeBytes: null);
+    var better = SearchTestHost.Candidate(
+        "Music\\Aphex Twin\\Alpha 320.mp3", qualityId: 29, extension: "mp3", sizeBytes: null, freeSlot: false, speed: 0);
+    host.Provider.Candidates.AddRange([poorer, better]);
+    host.Provider.FailingKeys.Add(better.BlocklistKey);
+
+    var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+    result.Outcome.Should().Be(SearchOutcome.Grabbed, "the poorer file is the next try when the better one fails");
+    result.Decisions[0].Score.Total.Should().BeLessThan(result.Decisions[1].Score.Total);
+    host.Provider.Grabs.Select(grab => grab.Candidate.BlocklistKey)
+        .Should().Equal(better.BlocklistKey, poorer.BlocklistKey);
+}
+
+[Theory]
+[InlineData(1, 1)]
+[InlineData(3, 2)]
+public async Task With_best_quality_first_the_last_of_several_tries_goes_to_the_highest_score(int tries, int betterFilesTried)
+{
+    await using var host = await SearchTestHost.CreateAsync(options =>
+    {
+        options.BestQualityFirst = true;
+        options.MaxAutoAttemptsPerSearch = tries;
+    });
+    var songId = await host.SeedSongAsync();
+    var ready = SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha 192.mp3", qualityId: 23, extension: "mp3", sizeBytes: null);
+    host.Provider.Candidates.Add(ready);
+
+    for (var index = 0; index < 5; index++)
+    {
+        var better = SearchTestHost.Candidate(
+            $"Music\\Aphex Twin\\Alpha 320 {index}.mp3", qualityId: 29, extension: "mp3", sizeBytes: null, freeSlot: false, speed: 0);
+        host.Provider.Candidates.Add(better);
+        host.Provider.FailingKeys.Add(better.BlocklistKey);
+    }
+
+    var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+
+    var tried = host.Provider.Grabs.Select(grab => grab.Candidate.QualityId).ToList();
+    tried.Count(quality => quality == 29).Should().Be(betterFilesTried);
+    tried.Should().HaveCount(tries);
+    (result.Outcome == SearchOutcome.Grabbed).Should().Be(tries > 1);
+}
+
+[Theory]
+[InlineData(false, 23, true)]
+[InlineData(true, 23, false)]
+[InlineData(true, 29, true)]
+public async Task With_best_quality_first_a_source_stops_early_only_at_a_file_that_meets_the_cutoff(
+    bool bestQualityFirst,
+    long qualityId,
+    bool stops)
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.BestQualityFirst = bestQualityFirst);
+    var songId = await host.SeedSongAsync();
+    host.Provider.Candidates.Add(
+        SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.mp3", qualityId: qualityId, extension: "mp3", sizeBytes: null));
+
+    await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+    host.Provider.PoolVerdict.Should().Be(stops);
+}
+
+[Fact]
 public async Task The_grab_fall_through_stops_at_the_attempt_budget()
 {
     await using var host = await SearchTestHost.CreateAsync(options => options.MaxAutoAttemptsPerSearch = 3);

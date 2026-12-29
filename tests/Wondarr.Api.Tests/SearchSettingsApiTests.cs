@@ -10,8 +10,8 @@ using Xunit;
 namespace Wondarr.Api.Tests;
 
 /// <summary>
-/// Not parallelised: the environment-lock test sets a real <c>APP__SEARCH__TORRENTS_BEFORE_YOUTUBE</c>
-/// variable for the duration of its run, and a concurrently starting host would read it.
+/// Not parallelised: the environment-lock tests set a real <c>APP__SEARCH__</c>
+/// variable for the duration of their run, and a concurrently starting host would read it.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class SearchSettingsApiTestsSeries
@@ -20,12 +20,11 @@ public sealed class SearchSettingsApiTestsSeries
     public const string Name = "Search settings API";
 }
 
-/// <summary><c>GET/PUT /api/v1/config/search</c>: the source-order switch on Settings &gt; Indexers.</summary>
+/// <summary><c>GET/PUT /api/v1/config/search</c>: the search switches on Settings &gt; Indexers.</summary>
 [Collection(SearchSettingsApiTestsSeries.Name)]
 public sealed class SearchSettingsApiTests
 {
     private const string Endpoint = "/api/v1/config/search";
-    private const string Variable = "APP__SEARCH__TORRENTS_BEFORE_YOUTUBE";
 
     [Fact]
     public async Task The_endpoint_needs_the_api_key()
@@ -42,39 +41,51 @@ public sealed class SearchSettingsApiTests
         write.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    [Fact]
-    public async Task The_setting_is_off_by_default_round_trips_and_applies_without_a_restart()
+    [Theory]
+    [InlineData("torrentsBeforeYouTube", "torrents_before_youtube", "bestQualityFirst")]
+    [InlineData("bestQualityFirst", "best_quality_first", "torrentsBeforeYouTube")]
+    public async Task Each_setting_is_off_by_default_round_trips_and_applies_without_a_restart(
+        string field,
+        string key,
+        string other)
     {
         using var factory = new WondarrAppFactory();
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Api-Key", factory.ApiKey);
 
         var (_, read) = await SendAsync(client, HttpMethod.Get);
-        read["torrentsBeforeYouTube"]!.GetValue<bool>().Should().BeFalse();
-        read["torrentsBeforeYouTubeLocked"]!.GetValue<bool>().Should().BeFalse();
+        read[field]!.GetValue<bool>().Should().BeFalse();
+        read[field + "Locked"]!.GetValue<bool>().Should().BeFalse();
 
         var (_, unchanged) = await SendAsync(client, HttpMethod.Put, "{}");
-        unchanged["torrentsBeforeYouTube"]!.GetValue<bool>().Should().BeFalse();
+        unchanged[field]!.GetValue<bool>().Should().BeFalse();
 
-        var (status, put) = await SendAsync(client, HttpMethod.Put, """{"torrentsBeforeYouTube":true}""");
+        var (status, put) = await SendAsync(client, HttpMethod.Put, $$"""{"{{field}}":true}""");
         status.Should().Be(HttpStatusCode.OK);
-        put["torrentsBeforeYouTube"]!.GetValue<bool>().Should().BeTrue();
+        put[field]!.GetValue<bool>().Should().BeTrue();
+        put[other]!.GetValue<bool>().Should().BeFalse("a field that is not sent is left alone");
 
         (await File.ReadAllTextAsync(Path.Combine(factory.ConfigDir, "config.yml")))
-            .Should().Contain("search:").And.Contain("torrents_before_youtube: true");
+            .Should().Contain("search:").And.Contain(key + ": true");
 
         var (_, again) = await SendAsync(client, HttpMethod.Get);
-        again["torrentsBeforeYouTube"]!.GetValue<bool>().Should().BeTrue();
+        again[field]!.GetValue<bool>().Should().BeTrue();
 
         using var scope = factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IOptionsMonitor<SearchOptions>>().CurrentValue.TorrentsBeforeYouTube
-            .Should().BeTrue("the options reload, so the next search uses the new order");
+        var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<SearchOptions>>().CurrentValue;
+        (field == "bestQualityFirst" ? options.BestQualityFirst : options.TorrentsBeforeYouTube)
+            .Should().BeTrue("the options reload, so the next search uses the new value");
     }
 
-    [Fact]
-    public async Task A_setting_the_environment_owns_is_read_only_and_a_change_is_refused_with_the_variable_named()
+    [Theory]
+    [InlineData("torrentsBeforeYouTube", "APP__SEARCH__TORRENTS_BEFORE_YOUTUBE", "bestQualityFirst")]
+    [InlineData("bestQualityFirst", "APP__SEARCH__BEST_QUALITY_FIRST", "torrentsBeforeYouTube")]
+    public async Task A_setting_the_environment_owns_is_read_only_and_a_change_is_refused_with_the_variable_named(
+        string field,
+        string variable,
+        string other)
     {
-        Environment.SetEnvironmentVariable(Variable, "true");
+        Environment.SetEnvironmentVariable(variable, "true");
 
         try
         {
@@ -83,17 +94,18 @@ public sealed class SearchSettingsApiTests
             client.DefaultRequestHeaders.Add("X-Api-Key", factory.ApiKey);
 
             var (_, read) = await SendAsync(client, HttpMethod.Get);
-            read["torrentsBeforeYouTube"]!.GetValue<bool>().Should().BeTrue();
-            read["torrentsBeforeYouTubeLocked"]!.GetValue<bool>().Should().BeTrue();
+            read[field]!.GetValue<bool>().Should().BeTrue();
+            read[field + "Locked"]!.GetValue<bool>().Should().BeTrue();
+            read[other + "Locked"]!.GetValue<bool>().Should().BeFalse();
 
-            var (status, body) = await SendAsync(client, HttpMethod.Put, """{"torrentsBeforeYouTube":false}""");
+            var (status, body) = await SendAsync(client, HttpMethod.Put, $$"""{"{{field}}":false}""");
             status.Should().Be(HttpStatusCode.BadRequest);
             body["errors"]!["settings"]!.AsArray()
-                .Should().Contain(message => message!.GetValue<string>().Contains(Variable));
+                .Should().Contain(message => message!.GetValue<string>().Contains(variable));
         }
         finally
         {
-            Environment.SetEnvironmentVariable(Variable, null);
+            Environment.SetEnvironmentVariable(variable, null);
         }
     }
 

@@ -584,8 +584,17 @@ public static class SoulseekFilenameParser
     private static bool IsReleaseTypeTag(string inner) => ReleaseTypeTagRegex.IsMatch(inner.Trim());
 
     /// <summary>Whether the file name still carries a bracket group nothing explains.</summary>
-    private static bool HasUnexplainedBrackets(string stem)
+    /// <param name="stem">The file name.</param>
+    /// <param name="songTitle">The song's title, when it is known: a bracket it has too is explained.</param>
+    /// <param name="album">The song's album, when it is known: a bracket that names it is explained.</param>
+    internal static bool HasUnexplainedBrackets(string stem, string? songTitle = null, string? album = null)
     {
+        var known = BracketGroupRegex.Matches(songTitle ?? string.Empty)
+            .Select(match => BracketWords(match.Value))
+            .Append(BracketWords(album ?? string.Empty))
+            .Where(words => words.Length > 0)
+            .ToList();
+
         foreach (Match match in BracketGroupRegex.Matches(stem))
         {
             var inner = match.Value[1..^1];
@@ -593,7 +602,8 @@ public static class SoulseekFilenameParser
             if (IsExplainedBracketGroup(match.Value) ||
                 IsReleaseTypeTag(inner) ||
                 FeatStartRegex.IsMatch(inner) ||
-                IsVersionHintGroup(match.Value))
+                IsVersionHintGroup(match.Value) ||
+                known.Contains(BracketWords(inner)))
             {
                 continue;
             }
@@ -602,6 +612,15 @@ public static class SoulseekFilenameParser
         }
 
         return false;
+    }
+
+    /// <summary>A bracket's words, less the "from" before a film or show.</summary>
+    private static string BracketWords(string text)
+    {
+        const string From = "from ";
+        var words = TextMatching.Normalize(text);
+
+        return words.StartsWith(From, StringComparison.Ordinal) ? words[From.Length..] : words;
     }
 
     /// <summary>Whether <see cref="VersionFlagParser"/> strips a bracket group as a version hint.</summary>

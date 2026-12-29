@@ -4,8 +4,9 @@ using Wondarr.Core.Searching;
 namespace Wondarr.Api.Searching;
 
 /// <summary>
-/// The search setting on Settings &gt; Indexers: whether torrents and usenet are asked before YouTube
-/// (<c>search.torrents_before_youtube</c>). The rules live in <see cref="ISearchSettingsService"/>; this
+/// The search settings on Settings &gt; Indexers: whether torrents and usenet are asked before YouTube
+/// (<c>search.torrents_before_youtube</c>) and whether the best quality wins over the highest score
+/// (<c>search.best_quality_first</c>). The rules live in <see cref="ISearchSettingsService"/>; this
 /// controller maps resources and turns a refusal into an RFC 7807 validation problem.
 /// </summary>
 [ApiController]
@@ -15,7 +16,7 @@ public sealed class SearchSettingsController : ControllerBase
     private readonly ISearchSettingsService _settings;
 
     /// <summary>Initialises a new instance of the <see cref="SearchSettingsController"/> class.</summary>
-    /// <param name="settings">Reads and writes <c>search.torrents_before_youtube</c>.</param>
+    /// <param name="settings">Reads and writes the settings.</param>
     public SearchSettingsController(ISearchSettingsService settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -23,18 +24,18 @@ public sealed class SearchSettingsController : ControllerBase
         _settings = settings;
     }
 
-    /// <summary>Reports whether torrents and usenet come before YouTube and whether the environment owns the setting.</summary>
+    /// <summary>Reports the search settings and which of them the environment owns.</summary>
     [HttpGet]
     [Produces("application/json")]
     public ActionResult<SearchSettingsResource> GetSettings() =>
         Ok(SearchSettingsResource.From(_settings.Current()));
 
     /// <summary>
-    /// Switches the source order. The file is written and reloaded, so it takes effect without a restart.
+    /// Changes the search settings. The file is written and reloaded, so it takes effect without a restart.
     /// </summary>
     /// <param name="resource">The change.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>200 with the settings as they are now stored, or 400 when the environment owns the setting.</returns>
+    /// <returns>200 with the settings as they are now stored, or 400 when the environment owns one being changed.</returns>
     [HttpPut]
     [Consumes("application/json")]
     [Produces("application/json")]
@@ -44,7 +45,9 @@ public sealed class SearchSettingsController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(resource);
 
-        var result = await _settings.UpdateAsync(resource.TorrentsBeforeYouTube, cancellationToken).ConfigureAwait(false);
+        var result = await _settings
+            .UpdateAsync(resource.TorrentsBeforeYouTube, resource.BestQualityFirst, cancellationToken)
+            .ConfigureAwait(false);
 
         if (!result.Success)
         {

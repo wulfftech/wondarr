@@ -22,6 +22,10 @@ namespace Wondarr.Core.Tests.Searching;
 /// </summary>
 public class SourceTierOrderingTests
 {
+    // The seeded song's profile is Standard 320: MP3-192 is allowed, MP3-320 is the cutoff.
+    private const long BelowCutoff = 23;
+    private const long AtCutoff = 29;
+
     private static readonly CancellationToken Token = CancellationToken.None;
 
     [Fact]
@@ -176,6 +180,34 @@ public class SourceTierOrderingTests
         host.Indexer!.Searches.Should().Be(1);
         host.YouTube.Searches.Should().Be(1);
     }
+
+    [Theory]
+    [InlineData(false, "Alpha.mp3", BelowCutoff, 0)]
+    [InlineData(true, "Alpha.mp3", BelowCutoff, 1)]
+    [InlineData(true, "Alpha.mp3", AtCutoff, 0)]
+    [InlineData(true, "Alpha (Reprise).mp3", AtCutoff, 1)]
+    [InlineData(true, "Alpha (From Selected Ambient Works).mp3", AtCutoff, 0)]
+    public async Task With_best_quality_first_only_a_file_of_the_song_that_meets_the_cutoff_ends_the_search(
+        bool bestQualityFirst,
+        string fileName,
+        long qualityId,
+        int youtubeSearches)
+    {
+        await using var host = await TierTestHost.CreateAsync(
+            soulseekAccepted: true,
+            bestQualityFirst: bestQualityFirst,
+            soulseekFile: SearchTestHost.Candidate(
+                "Music\\Aphex Twin\\" + fileName, qualityId: qualityId, extension: "mp3", sizeBytes: null) with
+            {
+                Parsed = SoulseekFilenameParser.Parse("Music\\Aphex Twin\\" + fileName).Parsed,
+            });
+        var songId = await host.SeedSongAsync();
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+
+        host.YouTube.Searches.Should().Be(youtubeSearches);
+        result.Decisions.Should().ContainSingle().Which.Accepted.Should().BeTrue("a lesser file is kept, not refused");
+    }
 }
 
 /// <summary>
@@ -231,12 +263,15 @@ internal sealed class TierTestHost : IAsyncDisposable
         bool youtubeAccepts = false,
         string? indexerType = null,
         bool indexerAccepts = false,
-        bool torrentsBeforeYouTube = false)
+        bool torrentsBeforeYouTube = false,
+        bool bestQualityFirst = false,
+        Candidate? soulseekFile = null)
     {
         var inner = await SearchTestHost.CreateAsync();
         inner.Monitor.CurrentValue.TorrentsBeforeYouTube = torrentsBeforeYouTube;
+        inner.Monitor.CurrentValue.BestQualityFirst = bestQualityFirst;
         var indexer = indexerType is null ? null : new TierFakeIndexer(indexerType, indexerAccepts);
-        var soulseek = new TierFakeSoulseek(soulseekAccepted);
+        var soulseek = new TierFakeSoulseek(soulseekAccepted, soulseekFile);
         var youtube = new TierFakeYouTube(youtubeAccepts);
 
         // A second service collection over the same database, with the two tier fakes as its
@@ -281,7 +316,7 @@ internal sealed class TierTestHost : IAsyncDisposable
 }
 
 /// <summary>A Soulseek-shaped fake whose search answers with one accepted or one rejected candidate.</summary>
-internal sealed class TierFakeSoulseek(bool accepted) : ISourceProvider
+internal sealed class TierFakeSoulseek(bool accepted, Candidate? file = null) : ISourceProvider
 {
     public List<SongSearchRequest> Requests { get; } = [];
 
@@ -296,7 +331,7 @@ internal sealed class TierFakeSoulseek(bool accepted) : ISourceProvider
 
         // One candidate: a clean fast peer when accepted, a live radio edit when not.
         var candidate = accepted
-            ? SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac")
+            ? file ?? SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac")
             : SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha (Live).flac", VersionFlags.Live);
 
         return Task.FromResult(new SourceSearchResult([candidate], ["aphex twin alpha"]));

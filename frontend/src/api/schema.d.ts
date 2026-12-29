@@ -9307,9 +9307,12 @@ export interface components {
         SearchSettingsResource: {
             torrentsBeforeYouTube: boolean;
             torrentsBeforeYouTubeLocked: boolean;
+            bestQualityFirst: boolean;
+            bestQualityFirstLocked: boolean;
         };
         SearchSettingsUpdateResource: {
             torrentsBeforeYouTube?: null | boolean;
+            bestQualityFirst?: null | boolean;
         };
         SecuritySettingsResource: {
             requireLocalHost: boolean;
