@@ -10,6 +10,7 @@ using Wondarr.Core.Organizer;
 using Wondarr.Core.Persistence;
 using Wondarr.Core.Tests.Organizer;
 using Wondarr.Core.Tests.Persistence;
+using Wondarr.Core.Tests.Support;
 using Wondarr.Testing;
 using Xunit;
 
@@ -128,6 +129,7 @@ public sealed class MusicVideoSettingsServiceTests : IDisposable
     [Fact]
     public async Task A_marker_write_that_hangs_on_confirm_times_out()
     {
+        DiskTimeouts.ExpectAHang();
         var root = _temp.Full("videos");
         Directory.CreateDirectory(root);
         _options.RootPath = root;
@@ -144,6 +146,7 @@ public sealed class MusicVideoSettingsServiceTests : IDisposable
     [Fact]
     public async Task A_marker_write_that_hangs_on_save_is_a_field_error_and_writes_nothing()
     {
+        DiskTimeouts.ExpectAHang();
         var root = _temp.Full("videos");
         Directory.CreateDirectory(root);
         using var release = new ManualResetEventSlim();

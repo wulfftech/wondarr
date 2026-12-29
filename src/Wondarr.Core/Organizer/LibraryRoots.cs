@@ -67,6 +67,12 @@ public sealed class LibraryRoots : ILibraryRoots
     /// <summary>How long <see cref="CheckAsync"/> waits for the disk.</summary>
     public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// The wait when none is given: <see cref="CheckTimeout"/>. The tests raise it, because on a machine that
+    /// stalls for some seconds a folder that is fine would look hung.
+    /// </summary>
+    internal static TimeSpan DefaultTimeout { get; set; } = CheckTimeout;
+
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly IDiskOperations _disk;
@@ -80,7 +86,7 @@ public sealed class LibraryRoots : ILibraryRoots
         ArgumentNullException.ThrowIfNull(disk);
 
         _disk = disk;
-        _timeout = timeout ?? CheckTimeout;
+        _timeout = timeout ?? DefaultTimeout;
     }
 
     /// <inheritdoc />
