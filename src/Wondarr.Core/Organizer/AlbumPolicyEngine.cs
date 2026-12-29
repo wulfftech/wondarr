@@ -1,5 +1,6 @@
 using System.Globalization;
 using Wondarr.Core.Domain;
+using Wondarr.Core.Identity;
 using Wondarr.Core.Metadata;
 
 namespace Wondarr.Core.Organizer;
@@ -19,6 +20,7 @@ public interface IAlbumPolicyEngine
 public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 {
     private const string OfficialStatus = "Official";
+    private const string SoundtrackType = "Soundtrack";
     private const string PseudoAlbumTitle = "Singles";
     private const string VariousArtistsName = "Various Artists";
 
@@ -323,7 +325,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
         foreach (var option in song.Options)
         {
-            if (!IsEligible(option, song.Flags))
+            if (!IsEligible(option, song))
             {
                 continue;
             }
@@ -379,7 +381,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
             foreach (var option in song.Options)
             {
-                if (!IsEligible(option, song.Flags))
+                if (!IsEligible(option, song))
                 {
                     continue;
                 }
@@ -439,7 +441,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
         foreach (var option in song.Options)
         {
-            if (!IsEligible(option, song.Flags))
+            if (!IsEligible(option, song))
             {
                 continue;
             }
@@ -465,9 +467,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
     private static bool IsBetterPick(ReleaseOption candidate, ReleaseOption current)
     {
-        var dateOrder = CompareOptionalDates(
-            candidate.ReleaseGroupFirstDate ?? candidate.Date,
-            current.ReleaseGroupFirstDate ?? current.Date);
+        var dateOrder = CompareOptionalDates(FirstDate(candidate), FirstDate(current));
 
         if (dateOrder != 0)
         {
@@ -490,8 +490,22 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
         return StringComparer.Ordinal.Compare(candidate.Key, current.Key) < 0;
     }
 
-    /// <summary>An option is eligible when it is an official Album/EP/Single whose secondary types the song's flags allow.</summary>
-    private static bool IsEligible(ReleaseOption option, VersionFlags flags)
+    /// <summary>
+    /// An option is eligible when it is an official Album/EP/Single whose secondary types the song's flags allow.
+    /// A soundtrack is the song's album only when it is known to have come out before every other album or EP the
+    /// song is on: one that reuses older songs is a compilation, whether or not MusicBrainz also calls it that.
+    /// </summary>
+    private static bool IsEligible(ReleaseOption option, SongToPlace song) =>
+        HasAllowedTypes(option, song.Flags) &&
+        (!IsSoundtrack(option) ||
+            song.Options.All(other =>
+                IsSoundtrack(other) ||
+                KindOf(other.PrimaryType) is not (AlbumContextKind.Album or AlbumContextKind.Ep) ||
+                !HasAllowedTypes(other, song.Flags) ||
+                (FirstDate(option) is { } date && FirstDate(other) is { } otherDate &&
+                    OriginalRecordingRanking.IsEarlier(date, otherDate))));
+
+    private static bool HasAllowedTypes(ReleaseOption option, VersionFlags flags)
     {
         if (!string.Equals(option.Status ?? OfficialStatus, OfficialStatus, StringComparison.OrdinalIgnoreCase) ||
             KindOf(option.PrimaryType) is null)
@@ -502,6 +516,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
         foreach (var secondaryType in option.SecondaryTypes)
         {
             var allowed =
+                Matches(secondaryType, SoundtrackType) ||
                 (Matches(secondaryType, "Live") && (flags & VersionFlags.Live) == VersionFlags.Live) ||
                 ((Matches(secondaryType, "Remix") || Matches(secondaryType, "DJ-mix")) &&
                     (flags & VersionFlags.Remix) == VersionFlags.Remix);
@@ -514,6 +529,8 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
         return true;
     }
+
+    private static bool IsSoundtrack(ReleaseOption option) => option.SecondaryTypes.Any(type => Matches(type, SoundtrackType));
 
     private static bool Matches(string value, string expected) =>
         string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
@@ -537,6 +554,9 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
         _ => 3,
     };
 
+    /// <summary>The date the release group first came out, or the release's own when that is not known.</summary>
+    private static string? FirstDate(ReleaseOption option) => option.ReleaseGroupFirstDate ?? option.Date;
+
     private static int CompareOptionalDates(string? left, string? right)
     {
         if (left is null)
@@ -552,7 +572,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
     {
         foreach (var option in song.Options)
         {
-            if (string.Equals(option.Key, key, StringComparison.Ordinal) && IsEligible(option, song.Flags))
+            if (string.Equals(option.Key, key, StringComparison.Ordinal) && IsEligible(option, song))
             {
                 return option;
             }

@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- A song that first came out on a soundtrack ("Purple Rain", "A Hard Day's Night", "The Bodyguard") can be filed under that album. MusicBrainz marks such an album as a soundtrack, and Wondarr then never used it: the song went to its single or the artist's "Singles", even when you added the album or picked it under **Change album**. A soundtrack made of older songs is still not used on its own. Songs already filed stay where they are until you run **Compact**.
+
 ## [0.1.28] — 2026-12-28
 
 Two settings for people who use torrents, and a manual search that shows every source. Update by pulling `:0.1` (or `:0.1.28`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
