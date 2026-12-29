@@ -34,6 +34,8 @@ Every song is tagged with exactly one album. The **Album policy** decides which 
 | Single release | The song's own MusicBrainz single, one folder per song. |
 | Compilation | Everything under one "Various Artists" compilation. |
 
+A soundtrack counts as a real album for the songs that first came out on it, such as *Purple Rain*. A soundtrack that reuses older songs does not, unless you choose it yourself with **Change album…**. A compilation never does.
+
 ### Sticky albums and your own choice
 
 An album assignment is sticky: adding a song never moves the songs already filed. To choose a song's album yourself, open its actions menu on the **Library** page and pick **Change album…**. Your choice is pinned, so the Compact task keeps it. A file Wondarr manages is moved to the new album's folder and retagged straight away (the dialog says so and follows the move); a file in a reference library is never touched. While a Compact run has the song, the choice, and deleting the song, are refused until it finishes.

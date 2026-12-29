@@ -143,6 +143,143 @@
     ]
   },
   {
+    "name": "fewest_albums: a soundtrack the songs first came out on is a real album, whatever single came before it",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "doves", "artistKey": "p", "artistName": "Prince", "originalDate": "1984-05-16", "options": [
+          { "key": "doves", "mbReleaseId": "doves", "mbReleaseGroupId": "dovesg", "title": "When Doves Cry", "albumArtist": "Prince", "primaryType": "Single", "date": "1984-05-16", "releaseGroupFirstDate": "1984-05-16", "trackNo": 1, "totalTracks": 2 },
+          { "key": "rain", "mbReleaseId": "rain", "mbReleaseGroupId": "raing", "title": "Purple Rain", "albumArtist": "Prince", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1984-06-25", "releaseGroupFirstDate": "1984-06-25", "trackNo": 6, "totalTracks": 9 },
+          { "key": "hits", "mbReleaseId": "hits", "mbReleaseGroupId": "hitsg", "title": "The Hits", "albumArtist": "Prince", "primaryType": "Album", "secondaryTypes": ["Compilation"], "date": "1993-09-10", "releaseGroupFirstDate": "1993-09-10", "trackNo": 1, "totalTracks": 18 } ] },
+        { "ref": "crazy", "artistKey": "p", "artistName": "Prince", "originalDate": "1984-06-25", "options": [
+          { "key": "rain", "mbReleaseId": "rain", "mbReleaseGroupId": "raing", "title": "Purple Rain", "albumArtist": "Prince", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1984-06-25", "releaseGroupFirstDate": "1984-06-25", "trackNo": 1, "totalTracks": 9 },
+          { "key": "hits", "mbReleaseId": "hits", "mbReleaseGroupId": "hitsg", "title": "The Hits", "albumArtist": "Prince", "primaryType": "Album", "secondaryTypes": ["Compilation"], "date": "1993-09-10", "releaseGroupFirstDate": "1993-09-10", "trackNo": 9, "totalTracks": 18 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "doves", "kind": "Album", "albumTitle": "Purple Rain", "albumArtist": "Prince", "albumKey": "rain", "mbReleaseId": "rain", "mbReleaseGroupId": "raing", "trackNo": 6, "discNo": 1, "totalTracks": 9, "date": "1984-06-25", "originalDate": "1984-05-16", "isVariousArtists": false },
+      { "songRef": "crazy", "kind": "Album", "albumTitle": "Purple Rain", "albumArtist": "Prince", "albumKey": "rain", "mbReleaseId": "rain", "mbReleaseGroupId": "raing", "trackNo": 1, "discNo": 1, "totalTracks": 9, "date": "1984-06-25", "originalDate": "1984-06-25", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a soundtrack that reuses songs of older albums is a compilation, so it gathers none of them",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "rhapsody", "artistKey": "q", "artistName": "Queen", "originalDate": "1975-10-31", "options": [
+          { "key": "opera", "mbReleaseId": "opera", "mbReleaseGroupId": "operag", "title": "A Night at the Opera", "albumArtist": "Queen", "primaryType": "Album", "date": "1975-11-21", "releaseGroupFirstDate": "1975-11-21", "trackNo": 11, "totalTracks": 12 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Bohemian Rhapsody: The Original Soundtrack", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "2018-10-19", "releaseGroupFirstDate": "2018-10-19", "trackNo": 7, "totalTracks": 22 } ] },
+        { "ref": "gaga", "artistKey": "q", "artistName": "Queen", "originalDate": "1984-01-23", "options": [
+          { "key": "works", "mbReleaseId": "works", "mbReleaseGroupId": "worksg", "title": "The Works", "albumArtist": "Queen", "primaryType": "Album", "date": "1984-02-27", "releaseGroupFirstDate": "1984-02-27", "trackNo": 1, "totalTracks": 9 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Bohemian Rhapsody: The Original Soundtrack", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "2018-10-19", "releaseGroupFirstDate": "2018-10-19", "trackNo": 16, "totalTracks": 22 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "rhapsody", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Queen", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 1, "discNo": 1, "totalTracks": null, "date": "1975", "originalDate": "1975-10-31", "isVariousArtists": false },
+      { "songRef": "gaga", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Queen", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 2, "discNo": 1, "totalTracks": null, "date": "1975", "originalDate": "1984-01-23", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a soundtrack the user chose is the song's only option, and is used",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 1, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "rhapsody", "artistKey": "q", "artistName": "Queen", "originalDate": "1975-10-31", "options": [
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Bohemian Rhapsody: The Original Soundtrack", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "2018-10-19", "releaseGroupFirstDate": "2018-10-19", "trackNo": 7, "totalTracks": 22 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "rhapsody", "kind": "Album", "albumTitle": "Bohemian Rhapsody: The Original Soundtrack", "albumArtist": "Queen", "albumKey": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "trackNo": 7, "discNo": 1, "totalTracks": 22, "date": "2018-10-19", "originalDate": "1975-10-31", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "original_album: a song's first soundtrack comes before a later album; a soundtrack that is also a compilation never counts",
+    "input": {
+      "policy": "OriginalAlbum", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "love", "artistKey": "w", "artistName": "Whitney Houston", "originalDate": "1992-11-02", "options": [
+          { "key": "mix", "mbReleaseId": "mix", "mbReleaseGroupId": "mixg", "title": "Films of the Year", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack", "Compilation"], "date": "1992-11-10", "releaseGroupFirstDate": "1992-11-10", "trackNo": 4, "totalTracks": 20 },
+          { "key": "guard", "mbReleaseId": "guard", "mbReleaseGroupId": "guardg", "title": "The Bodyguard", "albumArtist": "Whitney Houston", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1992-11-17", "releaseGroupFirstDate": "1992-11-17", "trackNo": 1, "totalTracks": 12 },
+          { "key": "later", "mbReleaseId": "later", "mbReleaseGroupId": "laterg", "title": "Later Album", "albumArtist": "Whitney Houston", "primaryType": "Album", "date": "2000-05-16", "releaseGroupFirstDate": "2000-05-16", "trackNo": 8, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "love", "kind": "Album", "albumTitle": "The Bodyguard", "albumArtist": "Whitney Houston", "albumKey": "guard", "mbReleaseId": "guard", "mbReleaseGroupId": "guardg", "trackNo": 1, "discNo": 1, "totalTracks": 12, "date": "1992-11-17", "originalDate": "1992-11-02", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "original_album: a soundtrack wins only when it is known to be the earlier one; a missing or shorter date is not known",
+    "input": {
+      "policy": "OriginalAlbum", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "rhapsody", "artistKey": "q", "artistName": "Queen", "originalDate": "1975-10-31", "options": [
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "The Film", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "2018-10-19", "releaseGroupFirstDate": "2018-10-19", "trackNo": 7, "totalTracks": 22 },
+          { "key": "opera", "mbReleaseId": "opera", "mbReleaseGroupId": "operag", "title": "A Night at the Opera", "albumArtist": "Queen", "primaryType": "Album", "date": "1975-11-21", "releaseGroupFirstDate": "1975-11-21", "trackNo": 11, "totalTracks": 12 } ] },
+        { "ref": "gaga", "artistKey": "q", "artistName": "Queen", "originalDate": "1984-01-23", "options": [
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "The Film", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1984", "releaseGroupFirstDate": "1984", "trackNo": 7, "totalTracks": 22 },
+          { "key": "works", "mbReleaseId": "works", "mbReleaseGroupId": "worksg", "title": "The Works", "albumArtist": "Queen", "primaryType": "Album", "date": "1984-02-27", "releaseGroupFirstDate": "1984-02-27", "trackNo": 1, "totalTracks": 9 } ] },
+        { "ref": "magic", "artistKey": "q", "artistName": "Queen", "originalDate": "1986-03-17", "options": [
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "The Film", "albumArtist": "Queen", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1986-05-01", "releaseGroupFirstDate": "1986-05-01", "trackNo": 7, "totalTracks": 22 },
+          { "key": "kind", "mbReleaseId": "kind", "mbReleaseGroupId": "kindg", "title": "A Kind of Magic", "albumArtist": "Queen", "primaryType": "Album", "trackNo": 2, "totalTracks": 9 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "rhapsody", "kind": "Album", "albumTitle": "A Night at the Opera", "albumArtist": "Queen", "albumKey": "opera", "mbReleaseId": "opera", "mbReleaseGroupId": "operag", "trackNo": 11, "discNo": 1, "totalTracks": 12, "date": "1975-11-21", "originalDate": "1975-10-31", "isVariousArtists": false },
+      { "songRef": "gaga", "kind": "Album", "albumTitle": "The Works", "albumArtist": "Queen", "albumKey": "works", "mbReleaseId": "works", "mbReleaseGroupId": "worksg", "trackNo": 1, "discNo": 1, "totalTracks": 9, "date": "1984-02-27", "originalDate": "1984-01-23", "isVariousArtists": false },
+      { "songRef": "magic", "kind": "Album", "albumTitle": "A Kind of Magic", "albumArtist": "Queen", "albumKey": "kind", "mbReleaseId": "kind", "mbReleaseGroupId": "kindg", "trackNo": 2, "discNo": 1, "totalTracks": 9, "date": null, "originalDate": "1986-03-17", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "original_album: a song that was only a single keeps it when a much later soundtrack reuses it",
+    "input": {
+      "policy": "OriginalAlbum", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1969-03-01", "options": [
+          { "key": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "title": "One", "albumArtist": "Z", "primaryType": "Single", "date": "1969-03-01", "releaseGroupFirstDate": "1969-03-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "Single", "albumTitle": "One", "albumArtist": "Z", "albumKey": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "trackNo": 1, "discNo": 1, "totalTracks": 2, "date": "1969-03-01", "originalDate": "1969-03-01", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a much later soundtrack does not gather songs that were only singles",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1969-03-01", "options": [
+          { "key": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "title": "One", "albumArtist": "Z", "primaryType": "Single", "date": "1969-03-01", "releaseGroupFirstDate": "1969-03-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] },
+        { "ref": "two", "artistKey": "z", "artistName": "Z", "originalDate": "1970-05-01", "options": [
+          { "key": "two", "mbReleaseId": "two", "mbReleaseGroupId": "twog", "title": "Two", "albumArtist": "Z", "primaryType": "Single", "date": "1970-05-01", "releaseGroupFirstDate": "1970-05-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 8, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 1, "discNo": 1, "totalTracks": null, "date": "1969", "originalDate": "1969-03-01", "isVariousArtists": false },
+      { "songRef": "two", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 2, "discNo": 1, "totalTracks": null, "date": "1969", "originalDate": "1970-05-01", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a soundtrack does not gather songs that first came out on older soundtracks",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1978-04-14", "options": [
+          { "key": "first", "mbReleaseId": "first", "mbReleaseGroupId": "firstg", "title": "First Film", "albumArtist": "Z", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1978-04-14", "releaseGroupFirstDate": "1978-04-14", "trackNo": 2, "totalTracks": 12 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] },
+        { "ref": "two", "artistKey": "z", "artistName": "Z", "originalDate": "1980-08-08", "options": [
+          { "key": "second", "mbReleaseId": "second", "mbReleaseGroupId": "secondg", "title": "Second Film", "albumArtist": "Z", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1980-08-08", "releaseGroupFirstDate": "1980-08-08", "trackNo": 5, "totalTracks": 10 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 8, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 1, "discNo": 1, "totalTracks": null, "date": "1978", "originalDate": "1978-04-14", "isVariousArtists": false },
+      { "songRef": "two", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 2, "discNo": 1, "totalTracks": null, "date": "1978", "originalDate": "1980-08-08", "isVariousArtists": false }
+    ]
+  },
+  {
     "name": "single_release: the earliest official single; without one, the original album",
     "input": {
       "policy": "SingleRelease", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
