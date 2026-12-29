@@ -230,6 +230,56 @@
     ]
   },
   {
+    "name": "original_album: a song that was only a single keeps it when a much later soundtrack reuses it",
+    "input": {
+      "policy": "OriginalAlbum", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1969-03-01", "options": [
+          { "key": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "title": "One", "albumArtist": "Z", "primaryType": "Single", "date": "1969-03-01", "releaseGroupFirstDate": "1969-03-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "Single", "albumTitle": "One", "albumArtist": "Z", "albumKey": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "trackNo": 1, "discNo": 1, "totalTracks": 2, "date": "1969-03-01", "originalDate": "1969-03-01", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a much later soundtrack does not gather songs that were only singles",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1969-03-01", "options": [
+          { "key": "one", "mbReleaseId": "one", "mbReleaseGroupId": "oneg", "title": "One", "albumArtist": "Z", "primaryType": "Single", "date": "1969-03-01", "releaseGroupFirstDate": "1969-03-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] },
+        { "ref": "two", "artistKey": "z", "artistName": "Z", "originalDate": "1970-05-01", "options": [
+          { "key": "two", "mbReleaseId": "two", "mbReleaseGroupId": "twog", "title": "Two", "albumArtist": "Z", "primaryType": "Single", "date": "1970-05-01", "releaseGroupFirstDate": "1970-05-01", "trackNo": 1, "totalTracks": 2 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 8, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 1, "discNo": 1, "totalTracks": null, "date": "1969", "originalDate": "1969-03-01", "isVariousArtists": false },
+      { "songRef": "two", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 2, "discNo": 1, "totalTracks": null, "date": "1969", "originalDate": "1970-05-01", "isVariousArtists": false }
+    ]
+  },
+  {
+    "name": "fewest_albums: a soundtrack does not gather songs that first came out on older soundtracks",
+    "input": {
+      "policy": "FewestAlbums", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],
+      "songs": [
+        { "ref": "one", "artistKey": "z", "artistName": "Z", "originalDate": "1978-04-14", "options": [
+          { "key": "first", "mbReleaseId": "first", "mbReleaseGroupId": "firstg", "title": "First Film", "albumArtist": "Z", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1978-04-14", "releaseGroupFirstDate": "1978-04-14", "trackNo": 2, "totalTracks": 12 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 3, "totalTracks": 14 } ] },
+        { "ref": "two", "artistKey": "z", "artistName": "Z", "originalDate": "1980-08-08", "options": [
+          { "key": "second", "mbReleaseId": "second", "mbReleaseGroupId": "secondg", "title": "Second Film", "albumArtist": "Z", "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1980-08-08", "releaseGroupFirstDate": "1980-08-08", "trackNo": 5, "totalTracks": 10 },
+          { "key": "film", "mbReleaseId": "film", "mbReleaseGroupId": "filmg", "title": "Film of the Nineties", "albumArtist": "Various Artists", "isVariousArtists": true, "primaryType": "Album", "secondaryTypes": ["Soundtrack"], "date": "1994-06-01", "releaseGroupFirstDate": "1994-06-01", "trackNo": 8, "totalTracks": 14 } ] }
+      ]
+    },
+    "expected": [
+      { "songRef": "one", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 1, "discNo": 1, "totalTracks": null, "date": "1978", "originalDate": "1978-04-14", "isVariousArtists": false },
+      { "songRef": "two", "kind": "PseudoSingles", "albumTitle": "Singles", "albumArtist": "Z", "albumKey": "00000000-0000-0000-0000-000000000001", "mbReleaseId": null, "mbReleaseGroupId": null, "trackNo": 2, "discNo": 1, "totalTracks": null, "date": "1978", "originalDate": "1980-08-08", "isVariousArtists": false }
+    ]
+  },
+  {
     "name": "single_release: the earliest official single; without one, the original album",
     "input": {
       "policy": "SingleRelease", "minTracksPerRealAlbum": 2, "libraryName": "Music", "existingAlbums": [],

@@ -493,17 +493,27 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
     /// <summary>
     /// An option is eligible when it is an official Album/EP/Single whose secondary types the song's flags allow.
     /// A soundtrack is the song's album only when it is known to have come out before every other album or EP the
-    /// song is on: one that reuses older songs is a compilation, whether or not MusicBrainz also calls it that.
+    /// song is on, and no later than the year after the song itself: one that reuses older songs is a compilation,
+    /// whether or not MusicBrainz also calls it that. A soundtrack that is the song's only option is always
+    /// eligible: it is where the song first came out, or the album the user picked.
     /// </summary>
     private static bool IsEligible(ReleaseOption option, SongToPlace song) =>
         HasAllowedTypes(option, song.Flags) &&
         (!IsSoundtrack(option) ||
-            song.Options.All(other =>
+            song.Options.Count == 1 ||
+            (IsFromTheSongsTime(option, song) && song.Options.All(other =>
                 IsSoundtrack(other) ||
                 KindOf(other.PrimaryType) is not (AlbumContextKind.Album or AlbumContextKind.Ep) ||
                 !HasAllowedTypes(other, song.Flags) ||
                 (FirstDate(option) is { } date && FirstDate(other) is { } otherDate &&
-                    OriginalRecordingRanking.IsEarlier(date, otherDate))));
+                    OriginalRecordingRanking.IsEarlier(date, otherDate)))));
+
+    /// <summary>
+    /// Whether an option came out no later than the year after the song did (a single can precede its album by some
+    /// months). An unknown date on either side is no.
+    /// </summary>
+    private static bool IsFromTheSongsTime(ReleaseOption option, SongToPlace song) =>
+        YearOf(FirstDate(option)) is { } year && YearOf(song.OriginalDate) is { } songYear && year <= songYear + 1;
 
     private static bool HasAllowedTypes(ReleaseOption option, VersionFlags flags)
     {
@@ -601,8 +611,7 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
         foreach (var song in songs)
         {
-            if (song.OriginalDate is { Length: >= 4 } originalDate &&
-                int.TryParse(originalDate.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
+            if (YearOf(song.OriginalDate) is { } year)
             {
                 earliest = earliest is null || year < earliest ? year : earliest;
             }
@@ -610,6 +619,13 @@ public sealed class AlbumPolicyEngine(Func<Guid> newGuid) : IAlbumPolicyEngine
 
         return earliest?.ToString(CultureInfo.InvariantCulture);
     }
+
+    /// <summary>The 4-digit year a date starts with; null when there is none.</summary>
+    private static int? YearOf(string? date) =>
+        date is { Length: >= 4 } &&
+            int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+            ? year
+            : null;
 
     private static AlbumAssignment ToAssignment(SongToPlace song, Placement placement) => new()
     {
