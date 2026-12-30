@@ -77,3 +77,5 @@ Press **Test** under **Domain**.
 | Web addresses: Missing | The address is no longer registered. Press **Change** and save it again. |
 
 To leave, press **Leave domain**. With an admin's login Wondarr deletes the account; without one it stays in the domain and you delete it there.
+
+After you leave and connect again, **Sign in with Windows** can fail on a PC that used it before. The PC still holds a ticket for the old account, for up to 10 hours by default. Sign out of Windows and in again, or run `klist purge` on that PC. Typing the username and password works in the meantime.
