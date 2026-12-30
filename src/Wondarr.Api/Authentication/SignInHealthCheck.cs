@@ -64,7 +64,12 @@ public sealed class SignInHealthCheck : IHealthCheck
         {
             await _client.IdentifyAsync(domain.Target, domain.Account, cancellationToken).ConfigureAwait(false);
 
-            return new HealthCheck(Name, HealthCheckResult.Ok, "Sign-in OK", null);
+            // This runs regularly whether or not anybody is signed in, which makes it the place to try again.
+            var after = await _domain.ReplaceCommandPasswordAsync(domain).ConfigureAwait(false);
+
+            return after.Settings.PasswordFromCommand
+                ? Problem(HealthCheckResult.Warning, $"{name} does not let Wondarr change the password from the command yet, so Windows sign-in waits. Wondarr keeps trying.")
+                : new HealthCheck(Name, HealthCheckResult.Ok, "Sign-in OK", null);
         }
         catch (DomainException exception)
         {

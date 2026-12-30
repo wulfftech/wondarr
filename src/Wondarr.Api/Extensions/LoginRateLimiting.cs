@@ -24,6 +24,9 @@ public static class LoginRateLimiting
     /// <summary>Attempts one address may make in a minute.</summary>
     public const int AttemptsPerMinute = 10;
 
+    /// <summary>Domain tickets one address may send in a minute.</summary>
+    public const int TicketsPerMinute = 120;
+
     /// <summary>Password checks that may run at once, across all callers.</summary>
     public const int ConcurrentHashes = 2;
 
@@ -50,7 +53,16 @@ public static class LoginRateLimiting
         return services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => IsLoginPost(context.Request)
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => IsTicket(context.Request)
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    "ticket " + PartitionKey(CallerAddress(context)),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = TicketsPerMinute,
+                        Window = Window,
+                        QueueLimit = 0,
+                    })
+                : IsLoginPost(context.Request)
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     PartitionKey(CallerAddress(context)),
                     _ => new FixedWindowRateLimiterOptions
@@ -89,16 +101,21 @@ public static class LoginRateLimiting
     }
 
     // Routing ignores case and a trailing slash, so the limiter must too: every request that can reach
-    // one of these actions is limited. The settings ones try an admin's password on the domain, and a ticket
-    // costs work to check; asking for the ticket does not.
+    // one of these actions is limited. The settings ones try an admin's password on the domain.
     private static bool IsLoginPost(HttpRequest request) => Normalise(request.Path) switch
     {
         "/login" or "/login/setup" => HttpMethods.IsPost(request.Method),
-        "/login/windows" => request.Headers.Authorization.Count > 0,
         DomainSettingsPath + "/join" or DomainSettingsPath + "/connect" or DomainSettingsPath + "/hosts" or DomainSettingsPath + "/leave" =>
             HttpMethods.IsPost(request.Method),
         _ => false,
     };
+
+    /// <summary>
+    /// Whether a browser sends its domain ticket. That is nothing anybody can guess, but it costs work to check, so
+    /// it has a wide window of its own: behind a proxy everybody shares one, and browsers sign in by themselves.
+    /// </summary>
+    private static bool IsTicket(HttpRequest request) =>
+        request.Headers.Authorization.Count > 0 && Normalise(request.Path) == "/login/windows";
 
     private static string Normalise(PathString path) =>
         (path.Value ?? string.Empty).TrimEnd('/').ToLowerInvariant();

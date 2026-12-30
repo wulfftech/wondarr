@@ -46,8 +46,9 @@ public sealed record DomainUser(string Sid, string Name, bool IsActive, long Pas
 
 /// <summary>When the domain locks an account.</summary>
 /// <param name="Threshold">After this many wrong passwords; 0 is never.</param>
-/// <param name="Window">Within this time.</param>
-public sealed record LockoutPolicy(int Threshold, TimeSpan Window);
+/// <param name="Window">Each one within this time of the one before.</param>
+/// <param name="AlreadyWrong">How many the domain has counted for this account so far.</param>
+public sealed record LockoutPolicy(int Threshold, TimeSpan Window, int AlreadyWrong = 0);
 
 /// <summary>What a command-made account looks like after Wondarr took it over.</summary>
 /// <param name="Account">The account, with the password that now counts.</param>
@@ -114,7 +115,14 @@ public interface IDomainClient
     /// <param name="cancellationToken">Cancels the call.</param>
     Task<DomainUser?> GetUserAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken);
 
-    /// <summary>When the domain would lock this user out.</summary>
+    /// <summary>Fails with <see cref="DomainFailure.AddressTaken"/> when another account owns one of the web addresses.</summary>
+    /// <param name="target">The domain.</param>
+    /// <param name="account">Wondarr's account.</param>
+    /// <param name="hosts">The web addresses, host names only.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task CheckHostsAsync(DomainTarget target, DomainAccount account, IReadOnlyList<string> hosts, CancellationToken cancellationToken);
+
+    /// <summary>When the domain would lock this user out, and how close that is.</summary>
     /// <param name="target">The domain.</param>
     /// <param name="account">Wondarr's account.</param>
     /// <param name="sid">The user.</param>

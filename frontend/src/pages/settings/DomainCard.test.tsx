@@ -205,6 +205,39 @@ describe('DomainCard', () => {
     expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '' });
   });
 
+  it('offers no admin login over plain http, but still leaves', async () => {
+    const user = userEvent.setup();
+    install({ ...CONNECTED, secure: false }, { 'POST /leave': () => jsonResponse(NOT_CONNECTED) });
+    renderApp();
+
+    expect(await screen.findByRole('button', { name: 'Change web addresses' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Leave domain' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText('Admin password')).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
+
+    await waitFor(() => expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '' }));
+  });
+
+  it('shows the connection a failed join left behind', async () => {
+    const user = userEvent.setup();
+    let joined = false;
+    install(NOT_CONNECTED, {
+      'POST /join': () => {
+        joined = true;
+
+        return refusal('domain', 'The clocks of Wondarr and the domain controller are more than five minutes apart.');
+      },
+      'GET ': () => jsonResponse(joined ? CONNECTED : NOT_CONNECTED),
+    });
+    renderApp();
+
+    await user.type(await screen.findByLabelText('Domain name'), 'example.lan');
+    await user.click(screen.getByRole('button', { name: 'Join domain' }));
+
+    expect(await screen.findByRole('button', { name: 'Leave domain' })).toBeInTheDocument();
+  });
+
   it('changes the web addresses with an admin login', async () => {
     const user = userEvent.setup();
     install(CONNECTED, { 'POST /hosts': () => jsonResponse(CONNECTED) });

@@ -25,6 +25,7 @@ public sealed class DomainSignInTests : IDisposable
     private const string OwnPassword = "correct horse battery";
     private const string Desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0";
 
+    private static readonly string[] OwnHost = [Host];
     private static readonly string[] TypedHosts = ["https://Wondarr.lab.test/", "music.lab.test"];
 
     private readonly FakeDomain _domain = new();
@@ -156,10 +157,12 @@ public sealed class DomainSignInTests : IDisposable
         _domain.AllowsPasswordChange = true;
         _clock.Advance(TimeSpan.FromHours(25));
 
-        (await ApiAsync(bob)).Should().Be(HttpStatusCode.OK);
+        // The health check runs by itself, and tries again.
+        (await HealthAsync()).Should().Be("ok Sign-in OK");
 
-        var service = _factory.Services.GetRequiredService<DomainSignInService>();
-        await WaitUntilAsync(async () => !(await service.GetAsync(CancellationToken.None)).Settings.PasswordFromCommand);
+        var state = await _factory.Services.GetRequiredService<DomainSignInService>().GetAsync(CancellationToken.None);
+        state.Settings.PasswordFromCommand.Should().BeFalse();
+        command.Should().NotContain(state.Account!.Password);
         (await LoginAsync(bob, "bob", "bob's password")).Should().Be("/");
     }
 
@@ -472,6 +475,103 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
+    public async Task While_the_command_password_counts_no_ticket_does()
+    {
+        await SetOwnLoginAsync();
+        using var admin = Admin(https: true);
+        using var made = await admin.PostAsJsonAsync(Uri(Settings + "/command"), new { domain = "lab.test", hosts = OwnHost });
+        var command = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("command").GetString()!;
+        _domain.RunCommand(command);
+        _domain.OtherComputer = Host;
+
+        using (var taken = await admin.PostAsync(Uri(Settings + "/connect"), null))
+        {
+            (await taken.Content.ReadAsStringAsync()).Should().Contain($"{Host} belongs to OTHER$.");
+        }
+
+        _domain.OtherComputer = null;
+        _domain.AllowsPasswordChange = false;
+        using (var connected = await admin.PostAsync(Uri(Settings + "/connect"), null))
+        {
+            connected.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await AllowAsync(windows: true, "Wondarr Users");
+        using var browser = Browser();
+        (await PageAsync(browser, "/login")).Should().NotContain("Sign in with Windows");
+        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/login");
+        (await TestAsync(admin)).Should().Contain("account False CommandPassword");
+        (await HealthAsync()).Should().StartWith("warning lab.test does not let Wondarr change the password");
+
+        _domain.AllowsPasswordChange = true;
+        (await TestAsync(admin)).Should().Contain("account True ");
+        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/");
+    }
+
+    [Fact]
+    public async Task A_link_elsewhere_does_not_undo_signing_out()
+    {
+        await ConnectAsync("Wondarr Users");
+        await AllowAsync(windows: true, "Wondarr Users");
+        using var browser = Browser();
+        await TicketAsync(browser, FakeDomain.Ticket("bob", Host));
+        await LocationAsync(browser, "/logout");
+
+        browser.DefaultRequestHeaders.Add("Sec-Fetch-Site", "cross-site");
+        (await LocationAsync(browser, "/login/windows")).Should().Be("/login");
+        browser.DefaultRequestHeaders.Remove("Sec-Fetch-Site");
+        browser.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-origin");
+        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/");
+    }
+
+    [Fact]
+    public async Task Many_browsers_behind_one_proxy_can_sign_in_with_windows_at_once()
+    {
+        await ConnectAsync("Wondarr Users");
+        await AllowAsync(windows: true, "Wondarr Users");
+
+        for (var number = 0; number < 25; number++)
+        {
+            using var browser = Browser("192.168.1.2");
+            (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/");
+        }
+    }
+
+    [Fact]
+    public async Task Spaces_around_wondarrs_own_name_do_not_send_its_password_to_the_domain()
+    {
+        await ConnectAsync("Wondarr Users");
+        using var browser = Browser();
+
+        await FailureAsync(browser, " alice ", OwnPassword);
+
+        _domain.Tried.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Tries_spread_over_the_window_do_not_add_up_to_a_lockout()
+    {
+        // A domain forgets nothing until the whole window has passed since the last wrong password.
+        var attempts = new PasswordAttempts(_clock);
+        var policy = new LockoutPolicy(5, TimeSpan.FromMinutes(30));
+
+        foreach (var wait in new[] { 0, 10, 10, 9 })
+        {
+            _clock.Advance(TimeSpan.FromMinutes(wait));
+            attempts.Take("S-1", policy).Should().BeNull();
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        attempts.Take("S-1", policy)!.Value.Should().BeCloseTo(TimeSpan.FromMinutes(28), TimeSpan.FromSeconds(10));
+        _clock.Advance(TimeSpan.FromMinutes(29));
+        attempts.Take("S-1", policy).Should().BeNull();
+
+        // Wrong passwords typed elsewhere, or before a restart, count too.
+        attempts.Take("S-2", policy with { AlreadyWrong = 4 }).Should().Be(TimeSpan.FromMinutes(30));
+        attempts.Take("S-2", policy with { AlreadyWrong = 3 }).Should().BeNull();
+    }
+
+    [Fact]
     public void Many_tries_at_once_do_not_slip_past_the_limit()
     {
         var attempts = new PasswordAttempts(_clock);
@@ -495,16 +595,6 @@ public sealed class DomainSignInTests : IDisposable
         adminPassword = FakeDomain.AdminPassword,
         hosts = new[] { Host },
     };
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
-    {
-        for (var attempt = 0; attempt < 100 && !await condition(); attempt++)
-        {
-            await Task.Delay(50);
-        }
-
-        (await condition()).Should().BeTrue();
-    }
 
     private static Task<HttpResponseMessage> PostLoginAsync(HttpClient browser, string name, string password, string returnUrl) =>
         browser.PostAsync(

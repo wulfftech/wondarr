@@ -242,6 +242,7 @@ const CHECK_PROBLEMS: Record<string, string> = {
   AccountUnavailable: 'Disabled',
   PasswordExpired: 'Expired',
   WeakEncryption: 'No AES',
+  CommandPassword: 'Command password',
   Unexpected: 'Failed',
   None: 'Empty',
 };
@@ -308,7 +309,8 @@ function LeaveDialog({ settings, onClose }: { settings: DomainSignIn; onClose: (
             Everyone signed in with a domain account is signed out. Without an admin login, {settings.accountName} stays
             in the domain.
           </Text>
-          <AdminFields value={admin} onChange={setAdmin} errors={errors} />
+          {/* An admin's password does not go over plain http. */}
+          {settings.secure && <AdminFields value={admin} onChange={setAdmin} errors={errors} />}
           <Problem message={generalError(leave.error, ['adminUsername', 'adminPassword'])} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>

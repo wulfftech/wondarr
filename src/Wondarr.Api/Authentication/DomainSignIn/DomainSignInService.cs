@@ -155,11 +155,17 @@ public sealed partial class DomainSignInService : IDisposable
         return state.Account is not null && state.Settings.Allowed.Count > 0 && ProxySignInService.IsAvailable(_serverOptions.CurrentValue);
     }
 
-    /// <summary>Whether Windows sign-in works for a page opened at <paramref name="host"/>.</summary>
+    /// <summary>
+    /// Whether Windows sign-in works for a page opened at <paramref name="host"/>. Not while the account still has
+    /// the password from the command: whoever has seen that could make a ticket for anybody.
+    /// </summary>
     /// <param name="state">The settings.</param>
     /// <param name="host">The host name the browser used.</param>
     public bool HasWindowsSignIn(DomainSignInState state, string host) =>
-        IsOn(state) && state.Settings.WindowsSignIn && state.Settings.Hosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+        IsOn(state) &&
+        state.Settings.WindowsSignIn &&
+        !state.Settings.PasswordFromCommand &&
+        state.Settings.Hosts.Contains(host, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates Wondarr's account with an admin's login, which is used for this and then forgotten.</summary>
     /// <param name="domain">The domain.</param>
@@ -190,7 +196,9 @@ public sealed partial class DomainSignInService : IDisposable
             await RequireNotConnectedAsync(cancellationToken).ConfigureAwait(false);
 
             using var hidden = _secrets.Hold(adminPassword);
-            var account = await _client.JoinAsync(target, admin, ComputerName, addresses, cancellationToken).ConfigureAwait(false);
+
+            // From here on it is finished even if the page is closed, or the account would be left without its password.
+            var account = await _client.JoinAsync(target, admin, ComputerName, addresses, CancellationToken.None).ConfigureAwait(false);
 
             return await ConnectAsync(target, account, addresses, passwordFromCommand: false, cancellationToken).ConfigureAwait(false);
         }
@@ -268,7 +276,10 @@ public sealed partial class DomainSignInService : IDisposable
             // Looks before it changes the password: after that the command's one no longer opens a second try.
             await _client.IdentifyAsync(target, made, cancellationToken).ConfigureAwait(false);
             var registered = await _client.GetHostsAsync(target, made, cancellationToken).ConfigureAwait(false);
-            var taken = await _client.TakeOverAsync(target, made, cancellationToken).ConfigureAwait(false);
+            await _client.CheckHostsAsync(target, made, pending.Hosts, cancellationToken).ConfigureAwait(false);
+
+            // From here on it is finished even if the page is closed, or the new password would be lost.
+            var taken = await _client.TakeOverAsync(target, made, CancellationToken.None).ConfigureAwait(false);
 
             return await ConnectAsync(
                 target,
@@ -353,7 +364,7 @@ public sealed partial class DomainSignInService : IDisposable
             var current = await RequireConnectedAsync(cancellationToken).ConfigureAwait(false);
             using var hidden = _secrets.Hold(adminPassword);
             await _client
-                .SetHostsAsync(current.Target, CheckAdmin(adminName, adminPassword, current.Target.Domain), current.Settings.AccountName, addresses, cancellationToken)
+                .SetHostsAsync(current.Target, CheckAdmin(adminName, adminPassword, current.Target.Domain), current.Settings.AccountName, addresses, CancellationToken.None)
                 .ConfigureAwait(false);
 
             return await StoreAsync(current.Settings with { Hosts = addresses }, current.Account, cancellationToken).ConfigureAwait(false);
@@ -387,7 +398,7 @@ public sealed partial class DomainSignInService : IDisposable
             {
                 using var hidden = _secrets.Hold(adminPassword);
                 await _client
-                    .LeaveAsync(current.Target, CheckAdmin(adminName, adminPassword, current.Target.Domain), current.Settings.AccountName, cancellationToken)
+                    .LeaveAsync(current.Target, CheckAdmin(adminName, adminPassword, current.Target.Domain), current.Settings.AccountName, CancellationToken.None)
                     .ConfigureAwait(false);
             }
 
@@ -422,7 +433,13 @@ public sealed partial class DomainSignInService : IDisposable
                 : [new DomainCheckItem("controller", true, null), new DomainCheckItem("account", false, exception.Failure.ToString())];
         }
 
-        List<DomainCheckItem> items = [new("controller", true, null), new("account", true, null)];
+        state = await ReplaceCommandPasswordAsync(state, always: true).ConfigureAwait(false);
+        account = state.Account ?? account;
+        List<DomainCheckItem> items =
+        [
+            new("controller", true, null),
+            state.Settings.PasswordFromCommand ? new("account", false, "CommandPassword") : new("account", true, null),
+        ];
         items.Add(await ItemAsync("allowed", async () =>
         {
             var gone = new List<string>();
@@ -861,7 +878,6 @@ public sealed partial class DomainSignInService : IDisposable
         if (pause == TimeSpan.Zero)
         {
             _checks.TryRemove(sid, out _);
-            await ReplaceCommandPasswordAsync(state).ConfigureAwait(false);
         }
         else
         {
@@ -870,20 +886,25 @@ public sealed partial class DomainSignInService : IDisposable
     }
 
     /// <summary>Tries again to give the account a password nobody has seen, where the domain did not allow it at first.</summary>
-    private async Task ReplaceCommandPasswordAsync(DomainSignInState state)
+    /// <param name="state">The settings.</param>
+    /// <param name="always">Whether somebody asked for it, so it does not wait for its turn.</param>
+    /// <returns>The settings afterwards.</returns>
+    public async Task<DomainSignInState> ReplaceCommandPasswordAsync(DomainSignInState state, bool always = false)
     {
-        if (!state.Settings.PasswordFromCommand || _time.GetUtcNow() < _nextPasswordChange)
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!state.Settings.PasswordFromCommand || (!always && _time.GetUtcNow() < _nextPasswordChange))
         {
-            return;
+            return state;
         }
 
         await _gate.WaitAsync().ConfigureAwait(false);
 
         try
         {
-            if (_state is not { Account: { } account, Settings.PasswordFromCommand: true } current || _time.GetUtcNow() < _nextPasswordChange)
+            if (_state is not { Account: { } account, Settings.PasswordFromCommand: true } current)
             {
-                return;
+                return _state ?? state;
             }
 
             _nextPasswordChange = _time.GetUtcNow() + RetryPasswordChange;
@@ -891,7 +912,7 @@ public sealed partial class DomainSignInService : IDisposable
 
             if (taken.PasswordChanged)
             {
-                await StoreAsync(
+                return await StoreAsync(
                     current.Settings with { ProtectedPassword = _protector.Protect(taken.Account.Password), PasswordFromCommand = false },
                     taken.Account,
                     CancellationToken.None).ConfigureAwait(false);
@@ -905,6 +926,8 @@ public sealed partial class DomainSignInService : IDisposable
         {
             _gate.Release();
         }
+
+        return _state ?? state;
     }
 
     private async Task<DomainSignInState> LoadAsync(CancellationToken cancellationToken)

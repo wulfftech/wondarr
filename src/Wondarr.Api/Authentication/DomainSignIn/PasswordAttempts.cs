@@ -5,6 +5,10 @@ namespace Wondarr.Api.Authentication.DomainSignIn;
 /// <summary>
 /// Counts wrong passwords per domain account, so that nobody can lock somebody else out of the whole domain by
 /// guessing on Wondarr's login page. It stops one try before the domain would lock the account.
+/// <para>
+/// It counts the way a domain does: every wrong password starts the waiting time again, and only when that has
+/// passed without another one are they all forgotten together.
+/// </para>
 /// </summary>
 public sealed class PasswordAttempts
 {
@@ -47,11 +51,20 @@ public sealed class PasswordAttempts
                 _failures[account] = tries = [];
             }
 
-            tries.RemoveAll(at => now - at >= policy.Window);
+            if (tries.Count > 0 && now - tries[^1] >= policy.Window)
+            {
+                tries.Clear();
+            }
 
+            // What the domain has counted itself covers a restart, and wrong passwords typed elsewhere.
             if (tries.Count >= limit)
             {
-                return tries[0] + policy.Window - now;
+                return tries[^1] + policy.Window - now;
+            }
+
+            if (policy.AlreadyWrong >= limit)
+            {
+                return policy.Window;
             }
 
             tries.Add(now);

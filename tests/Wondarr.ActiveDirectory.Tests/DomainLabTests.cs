@@ -247,6 +247,14 @@ public sealed class DomainLabTests : IDisposable
 
         policy.Threshold.Should().Be(6);
         policy.Window.Should().Be(TimeSpan.FromMinutes(20));
+        policy.AlreadyWrong.Should().Be(0);
+
+        var victim = await UserAsync(account, "victim");
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            await FailureAsync(() => _client.CheckPasswordAsync(Target, account, new DomainAccount("victim", "wrong"), None));
+            (await _client.GetLockoutPolicyAsync(Target, account, victim.Sid, None)).AlreadyWrong.Should().Be(attempt);
+        }
     }
 
     [LabFact]

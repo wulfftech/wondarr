@@ -35,6 +35,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan MaxWork = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxChange = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RememberController = TimeSpan.FromMinutes(10);
 
     private static readonly EncryptionType[] Aes =
@@ -290,25 +291,38 @@ public sealed class DomainClient : IDomainClient, IDisposable
             cancellationToken);
 
     /// <inheritdoc />
+    public Task CheckHostsAsync(DomainTarget target, DomainAccount account, IReadOnlyList<string> hosts, CancellationToken cancellationToken) =>
+        WithOwnDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                await FindOwnerAsync(directory, target, hosts, account.Name, cancellationToken).ConfigureAwait(false);
+
+                return true;
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
     public Task<LockoutPolicy> GetLockoutPolicyAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken) =>
         WithOwnDirectoryAsync(
             target,
             account,
             async directory =>
             {
-                var user = await ReadUserAsync(directory, sid, ["msDS-ResultantPSO"], cancellationToken).ConfigureAwait(false);
+                var user = await ReadUserAsync(directory, sid, ["msDS-ResultantPSO", "badPwdCount", "badPasswordTime"], cancellationToken).ConfigureAwait(false);
 
                 if (user?.Text("msDS-ResultantPSO") is { Length: > 0 } own)
                 {
                     var policies = await directory.SearchAsync(own, LdapScope.Base, LdapFilter.Everything, 1, ["msDS-LockoutThreshold", "msDS-LockoutObservationWindow"], cancellationToken).ConfigureAwait(false);
 
                     // Only admins may read these by default, so the strictest sensible one is assumed.
-                    return ReadPolicy(policies, "msDS-LockoutThreshold", "msDS-LockoutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30));
+                    return WithCount(ReadPolicy(policies, "msDS-LockoutThreshold", "msDS-LockoutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30)), user);
                 }
 
                 var domain = await directory.SearchAsync(DomainNames.BaseDn(target.Domain), LdapScope.Base, LdapFilter.Everything, 1, ["lockoutThreshold", "lockOutObservationWindow"], cancellationToken).ConfigureAwait(false);
 
-                return ReadPolicy(domain, "lockoutThreshold", "lockOutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30));
+                return WithCount(ReadPolicy(domain, "lockoutThreshold", "lockOutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30)), user);
             },
             cancellationToken);
 
@@ -755,6 +769,21 @@ public sealed class DomainClient : IDomainClient, IDisposable
         DateTimeOffset.FromFileTime(accountExpires.Value) < _time.GetUtcNow();
 
     /// <summary>
+    /// Adds the wrong passwords the domain has counted. Each controller keeps a count of its own, so this can be too
+    /// low, and Wondarr's own count is kept as well.
+    /// </summary>
+    private LockoutPolicy WithCount(LockoutPolicy policy, LdapEntry? user)
+    {
+        var count = user?.Number("badPwdCount") ?? 0;
+        var last = user?.Number("badPasswordTime") ?? 0;
+
+        // The count stays in the directory after the window has passed, until the next password is typed.
+        return count > 0 && last > 0 && last < DateTime.MaxValue.ToFileTimeUtc() && _time.GetUtcNow() - DateTimeOffset.FromFileTime(last) < policy.Window
+            ? policy with { AlreadyWrong = (int)Math.Min(count, 999) }
+            : policy;
+    }
+
+    /// <summary>
     /// The keys that open tickets for Wondarr's account. Made once: the domain controller names the salts, and a
     /// joined computer's cannot be worked out here. One list of seen tickets serves all of them.
     /// </summary>
@@ -876,7 +905,8 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 started = true;
 
                 // Not every call of the library can be cancelled, so a controller that goes silent is left behind.
-                var result = await work(controller).WaitAsync(MaxWork, cancellationToken).ConfigureAwait(false);
+                // A change gets longer: leaving it would lose the password it may have set.
+                var result = await work(controller).WaitAsync(changes ? MaxChange : MaxWork, cancellationToken).ConfigureAwait(false);
 
                 lock (_gate)
                 {

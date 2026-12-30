@@ -21,6 +21,8 @@ internal sealed class FakeDomain : IDomainClient
 
     public int Threshold { get; set; }
 
+    public int AlreadyWrong { get; set; }
+
     /// <summary>The names whose passwords were really tried.</summary>
     public ConcurrentQueue<string> Tried { get; } = new();
 
@@ -123,11 +125,23 @@ internal sealed class FakeDomain : IDomainClient
             : new DomainUser(person.Sid, person.Name, person.IsActive, person.PasswordSet, person.Groups.ToHashSet()));
     }
 
+    /// <summary>What another computer in this domain is called.</summary>
+    public string? OtherComputer { get; set; }
+
+    public Task CheckHostsAsync(DomainTarget target, DomainAccount account, IReadOnlyList<string> hosts, CancellationToken cancellationToken)
+    {
+        CheckAccount(account);
+
+        return hosts.Contains(OtherComputer)
+            ? throw new DomainException(DomainFailure.AddressTaken, $"{OtherComputer} belongs to OTHER$.")
+            : Task.CompletedTask;
+    }
+
     public Task<LockoutPolicy> GetLockoutPolicyAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken)
     {
         CheckAccount(account);
 
-        return Task.FromResult(new LockoutPolicy(Threshold, TimeSpan.FromMinutes(20)));
+        return Task.FromResult(new LockoutPolicy(Threshold, TimeSpan.FromMinutes(20), AlreadyWrong));
     }
 
     public Task<string> CheckPasswordAsync(DomainTarget target, DomainAccount account, DomainAccount user, CancellationToken cancellationToken)

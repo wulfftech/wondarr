@@ -110,7 +110,9 @@ public sealed partial class AuthenticationController : Controller
     {
         var urlBase = _serverOptions.CurrentValue.UrlBase;
 
-        if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false))
+        // After signing out it takes a click here, and a link on another site is not one.
+        if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false) ||
+            (BrowserMark.SignedOut.IsSet(Request) && !IsSameOrigin()))
         {
             return Redirect(urlBase + "/login");
         }
@@ -322,8 +324,8 @@ public sealed partial class AuthenticationController : Controller
     private async Task<bool> IsForDomainAsync(string username, CancellationToken cancellationToken) =>
         _domain.IsOn(await _domain.GetAsync(cancellationToken).ConfigureAwait(false)) &&
         !string.Equals(
-            await _credentials.GetUsernameAsync(cancellationToken).ConfigureAwait(false),
-            username,
+            (await _credentials.GetUsernameAsync(cancellationToken).ConfigureAwait(false))?.Trim(),
+            username.Trim(),
             StringComparison.OrdinalIgnoreCase);
 
     private async Task<IActionResult> LoginToDomainAsync(LoginResource resource, string? returnUrl, CancellationToken cancellationToken)

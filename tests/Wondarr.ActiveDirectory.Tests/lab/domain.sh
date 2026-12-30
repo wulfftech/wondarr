@@ -8,7 +8,7 @@ samba-tool domain provision --realm=LAB.TEST --domain=LAB --server-role=dc --dns
 
 samba-tool domain passwordsettings set --account-lockout-threshold=6 --reset-account-lockout-after=20 >/dev/null
 
-for person in alice bob carol disabled mustchange expired nopreauth crowded planted; do
+for person in alice bob carol disabled mustchange expired nopreauth crowded planted victim; do
     variable="LAB_${person^^}"
     samba-tool user add "${person}" "${!variable}" >/dev/null
 done

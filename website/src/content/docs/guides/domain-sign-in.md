@@ -24,7 +24,7 @@ There are two ways, with the same result: a computer account named `WONDARR`, wi
 | Way | What you do |
 |---|---|
 | **Join domain** | Type an admin's username and password. Wondarr uses them once and does not keep them. |
-| **Use a command** | Press **Make command**, run it in PowerShell as a domain admin, then press **Connect**. Wondarr changes the password in the command as soon as the domain allows it. |
+| **Use a command** | Press **Make command**, run it in PowerShell as a domain admin, then press **Connect**. Wondarr changes the password in the command straight away. If the domain wants passwords kept for a day first, Windows sign-in waits until then. |
 
 On a Samba domain, use **Join domain**.
 
@@ -71,6 +71,7 @@ Press **Test** under **Domain**.
 | Domain controller: No answer | A firewall or a wrong name under **Domain controller**. |
 | Domain controller: Clocks differ | Set the clock of the machine Wondarr runs on. |
 | Account: Refused | The account was deleted or reset. Press **Leave domain** and connect again. Some domains delete computer accounts that look unused; exclude this one. |
+| Account: Command password | The domain does not allow a new password yet. Wondarr keeps trying, and Windows sign-in waits. |
 | Account: No AES | The account uses old encryption. Delete it in the domain and connect again. |
 | Allowed groups and users: Missing | The group or user no longer exists. |
 | Web addresses: Missing | The address is no longer registered. Press **Change** and save it again. |

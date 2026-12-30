@@ -76,6 +76,8 @@ function useDomainChange<T>(
     onSuccess: (settings) => {
       queryClient.setQueryData(DOMAIN_SIGN_IN_QUERY_KEY, settings);
     },
+    // A join can fail after the account was made: Wondarr is connected then, and the page has to show that.
+    onError: () => queryClient.invalidateQueries({ queryKey: DOMAIN_SIGN_IN_QUERY_KEY }),
   });
 }
 
