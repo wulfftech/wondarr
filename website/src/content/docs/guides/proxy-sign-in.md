@@ -28,23 +28,30 @@ Wondarr tests the proxy before it switches on. The test sends a request through 
 
 Add it only where the proxy asks for a sign-in. Leave it out of a path or a site that people can reach without one.
 
-**Nginx and Nginx Proxy Manager**, in the same `location` as `auth_request` and the line that sets `Remote-User`:
+**Nginx and Nginx Proxy Manager**, in the same `location` as `auth_request`. Most set-ups have all but the last line already:
 
 ```nginx
+auth_request_set $user $upstream_http_remote_user;
 proxy_set_header Remote-User $user;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Wondarr-Proxy-Key "your-key";
 ```
 
-**Caddy:**
+Wondarr limits wrong passwords per address, and with the key it counts the address in `X-Forwarded-For`. Without that line a visitor could make one up.
+
+**Caddy.** The first line inside `route` drops a name the visitor sends:
 
 ```text
 wondarr.example.com {
-    forward_auth authelia:9091 {
-        uri /api/authz/forward-auth
-        copy_headers Remote-User
-    }
-    reverse_proxy wondarr:1077 {
-        header_up X-Wondarr-Proxy-Key "your-key"
+    route {
+        request_header -Remote-User
+        forward_auth authelia:9091 {
+            uri /api/authz/forward-auth
+            copy_headers Remote-User
+        }
+        reverse_proxy wondarr:1077 {
+            header_up X-Wondarr-Proxy-Key "your-key"
+        }
     }
 }
 ```
@@ -68,6 +75,6 @@ http:
 
 Everything in the app, except what would let them back in after you take them off the list: they do not see the API key, and cannot download or restore a backup, change Wondarr's own login, or change the sign-in settings. For those, sign in with Wondarr's own login: **Settings → General → Sign in with Wondarr's own login**.
 
-For someone who should only ask for songs, use the [request page](/wondarr/guides/request-page/) instead.
+For someone who should only ask for songs, use the [request page](/wondarr/guides/request-page/) instead. It has its own list of people: taking somebody off the list here does not take them off that one.
 
 A session lasts seven days at most. It ends at once when you take the person off the list, make a new key or switch proxy sign-in off, and when the proxy names somebody else.

@@ -164,12 +164,19 @@ public sealed partial class ProxySignInService : IDisposable
                 throw new ProxySignInException("enabled", "Test the proxy first.");
             }
 
+            // Without a new stamp, putting a person back on the list would bring an old cookie back to life.
+            // The people who stay are signed in again by the proxy without noticing.
+            var keepsSessions = enabled &&
+                before.Stamp.Length > 0 &&
+                !headerChanged &&
+                before.AllowedUsers.All(user => users.Contains(user, StringComparer.OrdinalIgnoreCase));
+
             var after = before with
             {
                 Enabled = enabled,
                 UserHeader = header,
                 AllowedUsers = users,
-                Stamp = enabled && before.Stamp.Length > 0 && !headerChanged ? before.Stamp : NewStamp(),
+                Stamp = keepsSessions ? before.Stamp : NewStamp(),
             };
 
             return await StoreAsync(after, current.Key, cancellationToken).ConfigureAwait(false);

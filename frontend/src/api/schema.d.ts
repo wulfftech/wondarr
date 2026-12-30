@@ -7475,6 +7475,175 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/security/require-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecuritySettingsResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/proxy-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProxySignInUpdateResource"];
+                    "application/*+json": components["schemas"]["ProxySignInUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/proxy-sign-in/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/login/proxy/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProxyCheckResource"];
+                    "application/*+json": components["schemas"]["ProxyCheckResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxyCheckResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/album/lookup": {
         parameters: {
             query?: never;
@@ -8410,6 +8579,8 @@ export interface components {
             message: string;
             exception: null | string;
         };
+        /** @enum {string} */
+        LoginRule: "everyone" | "localNetworkSkips" | "off";
         MatchBulkRequestResource: {
             ids: null | (number | string)[];
             /** @default false */
@@ -9018,6 +9189,29 @@ export interface components {
             success: boolean;
             error: null | string;
         };
+        ProxyCheckResource: {
+            userHeader: null | string;
+            probe: null | string;
+        };
+        ProxyCheckResult: {
+            keyReceived: boolean;
+            userHeader: components["schemas"]["ProxyHeaderVerdict"];
+            user: null | string;
+        };
+        /** @enum {string} */
+        ProxyHeaderVerdict: "unknown" | "received" | "missing" | "notOverwritten";
+        ProxySignInResource: {
+            enabled: boolean;
+            keyHeader: string;
+            key: null | string;
+            userHeader: string;
+            allowedUsers: string[];
+        };
+        ProxySignInUpdateResource: {
+            enabled: boolean;
+            userHeader: null | string;
+            allowedUsers: null | string[];
+        };
         QualityDefinitionResource: {
             /** Format: int64 */
             id: number | string;
@@ -9357,6 +9551,8 @@ export interface components {
         SecuritySettingsResource: {
             requireLocalHost: boolean;
             requireLocalHostLocked: boolean;
+            loginRule: components["schemas"]["LoginRule"];
+            loginRuleLocked: boolean;
         };
         SecuritySettingsUpdateResource: {
             requireLocalHost?: null | boolean;

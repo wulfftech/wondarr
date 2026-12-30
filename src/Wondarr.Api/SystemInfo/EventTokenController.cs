@@ -15,13 +15,17 @@ public sealed class EventTokenController : ControllerBase
     /// <param name="tokens">Mints and checks the tokens.</param>
     public EventTokenController(EventTokenService tokens) => _tokens = tokens;
 
-    /// <summary>Mints a token for <c>/signalr/events</c>, good for an hour.</summary>
+    /// <summary>Mints a token for <c>/signalr/events</c>, good for an hour, or 15 minutes for a session a proxy started.</summary>
     /// <returns>The token.</returns>
     [HttpPost]
     [Produces("application/json")]
     [ProducesResponseType<EventTokenResource>(StatusCodes.Status200OK)]
-    public IActionResult Create() =>
-        Ok(new EventTokenResource(_tokens.Mint(), (int)EventTokenService.Lifetime.TotalSeconds));
+    public IActionResult Create()
+    {
+        var lifetime = SessionRights.ManagesAccess(User) ? EventTokenService.Lifetime : EventTokenService.GuestLifetime;
+
+        return Ok(new EventTokenResource(_tokens.Mint(lifetime), (int)lifetime.TotalSeconds));
+    }
 }
 
 /// <summary>An event stream token.</summary>

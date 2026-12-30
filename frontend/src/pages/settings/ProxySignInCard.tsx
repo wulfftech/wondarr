@@ -76,13 +76,14 @@ function CheckResult({ result, userHeader }: { result: ProxyCheckResult; userHea
   );
 }
 
-function KeyRow({ settings }: { settings: ProxySignIn }) {
+function KeyRow({ settings, onNewKey }: { settings: ProxySignIn; onNewKey: () => void }) {
   const newKey = useNewProxyKey();
   const [confirming, setConfirming] = useState(false);
   const key = settings.key ?? '';
 
   function make(): void {
     newKey.mutate(undefined, {
+      onSuccess: onNewKey,
       onSettled: () => {
         setConfirming(false);
       },
@@ -164,6 +165,12 @@ function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
       ? failure.message
       : null;
 
+  /** A result belongs to what was tested or saved; it goes when any of that changes. */
+  function forget(): void {
+    check.reset();
+    save.reset();
+  }
+
   /** Switching on, or moving to another header, goes through the proxy first: the server wants to see it pass. */
   async function submit(): Promise<void> {
     save.reset();
@@ -192,22 +199,27 @@ function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
           checked={enabled}
           onChange={(event) => {
             setEnabled(event.currentTarget.checked);
+            forget();
           }}
         />
-        <KeyRow settings={settings} />
+        <KeyRow settings={settings} onNewKey={forget} />
         <TextInput
           label="User header"
           value={userHeader}
           error={fieldErrors.userHeader}
           onChange={(event) => {
             setUserHeader(event.currentTarget.value);
+            forget();
           }}
         />
         <TagsInput
           label="Allowed users"
           value={allowedUsers}
           error={fieldErrors.allowedUsers}
-          onChange={setAllowedUsers}
+          onChange={(users) => {
+            setAllowedUsers(users);
+            forget();
+          }}
         />
         {check.data !== undefined && <CheckResult result={check.data} userHeader={header} />}
         {general !== null && (

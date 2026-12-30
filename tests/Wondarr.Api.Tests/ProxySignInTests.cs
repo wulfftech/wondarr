@@ -127,7 +127,103 @@ public sealed class ProxySignInTests : IDisposable
         await SaveAsync(factory, enabled: true, "bob");
 
         (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
-        (await ApiStatusAsync(factory, bob, "bob")).Should().Be(HttpStatusCode.OK);
+        using (var again = await ThroughProxyAsync(factory, alice, "/login", "alice"))
+        {
+            again.StatusCode.Should().Be(HttpStatusCode.OK, "the login page is shown");
+        }
+
+        // Whoever stays is let in again without a click, and somebody put back on the list starts afresh.
+        using (var stays = await ThroughProxyAsync(factory, bob, "/login", "bob"))
+        {
+            stays.StatusCode.Should().Be(HttpStatusCode.Found);
+        }
+
+        await SaveAsync(factory, enabled: true, "bob", "alice");
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+        (await ApiStatusAsync(factory, bob, "bob")).Should().Be(HttpStatusCode.OK, "adding somebody ends nothing");
+    }
+
+    [Fact]
+    public async Task It_all_works_under_a_url_base()
+    {
+        using var factory = await CreateAsync([("Server:AuthRequired", "Enabled"), ("Server:UrlBase", "/wondarr")], "alice");
+        using var browser = Browser(factory);
+
+        foreach (var (returnUrl, landing) in new[]
+        {
+            ("/wondarr/songs", "/wondarr/songs"),
+            ("/wondarr/login", "/wondarr/"),
+            ("/wondarr/logout/", "/wondarr/"),
+            ("", "/wondarr/"),
+        })
+        {
+            using var fresh = Browser(factory);
+            using var response = await ThroughProxyAsync(factory, fresh, "/wondarr/login?returnUrl=" + Uri.EscapeDataString(returnUrl), "alice");
+            response.StatusCode.Should().Be(HttpStatusCode.Found);
+            response.Headers.Location!.ToString().Should().Be(landing);
+        }
+
+        using var logout = await ThroughProxyAsync(factory, browser, "/wondarr/logout", "alice");
+        logout.Headers.GetValues("Set-Cookie").Should()
+            .Contain(cookie => cookie.StartsWith("WondarrSignedOut=1", StringComparison.Ordinal) && cookie.Contains("path=/wondarr", StringComparison.OrdinalIgnoreCase));
+        using var page = await ThroughProxyAsync(factory, browser, "/wondarr/login", "alice");
+        (await page.Content.ReadAsStringAsync()).Should().Contain("action=\"/wondarr/login/proxy\"");
+    }
+
+    [Fact]
+    public async Task A_session_lasts_seven_days_and_use_does_not_extend_it()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using var response = await ThroughProxyAsync(factory, browser, "/login", "alice");
+
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(value => value.StartsWith("WondarrAuth=", StringComparison.Ordinal));
+        var options = factory.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
+            .Get("Forms");
+        var ticket = options.TicketDataFormat.Unprotect(Uri.UnescapeDataString(cookie.Split('=', 2)[1].Split(';')[0]));
+        ticket!.Properties.AllowRefresh.Should().BeFalse();
+        ticket.Properties.ExpiresUtc.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(7), TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Coming_back_with_a_click_needs_the_proxy_and_wondarrs_own_page()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using (var stranger = await ThroughProxyAsync(factory, browser, "/login/proxy", "mallory", method: HttpMethod.Post))
+        {
+            stranger.Headers.Location!.ToString().Should().Be("/login");
+        }
+
+        using (var noKey = await ThroughProxyAsync(factory, browser, "/login/proxy", "alice", "wrong", HttpMethod.Post))
+        {
+            noKey.Headers.Location!.ToString().Should().Be("/login");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/login/proxy", UriKind.Relative));
+        request.Headers.Add(ProxySignInService.KeyHeader, KeyOf(factory));
+        request.Headers.Add(UserHeader, "alice");
+        request.Headers.Add("Origin", "https://evil.example");
+        using var elsewhere = await browser.SendAsync(request);
+        elsewhere.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Nobody_without_a_session_may_test_the_proxy()
+    {
+        using var factory = await CreateAsync("alice");
+        using var stranger = Browser(factory);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/login/proxy/check", UriKind.Relative))
+        {
+            Content = JsonContent.Create(new { userHeader = UserHeader, probe = "made-up-0123456789abcdef" }),
+        };
+
+        using var response = await stranger.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -227,6 +323,7 @@ public sealed class ProxySignInTests : IDisposable
             (HttpMethod.Get, Settings, null),
             (HttpMethod.Put, Settings, new { enabled = true, userHeader = UserHeader, allowedUsers = new[] { "alice", "mallory" } }),
             (HttpMethod.Post, Settings + "/key", null),
+            (HttpMethod.Post, "/login/proxy/check", new { userHeader = UserHeader, probe = "made-up-0123456789abcdef" }),
             (HttpMethod.Put, "/api/v1/auth/user", new { username = "alice", password = "a password of mine" }),
             (HttpMethod.Put, "/api/v1/config/security", new { requireLocalHost = false }),
             (HttpMethod.Post, "/api/v1/config/security/require-login", null),
@@ -375,6 +472,19 @@ public sealed class ProxySignInTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_the_key_a_forwarded_address_is_not_believed()
+    {
+        using var factory = await CreateAsync("alice");
+
+        for (var attempt = 0; attempt < LoginRateLimiting.AttemptsPerMinute; attempt++)
+        {
+            (await WrongPasswordAsync(factory, $"8.8.8.{attempt}", "wrong")).Should().Be(HttpStatusCode.Found);
+        }
+
+        (await WrongPasswordAsync(factory, "8.8.4.4", "wrong")).Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task Requiring_the_login_everywhere_needs_a_login_to_exist()
     {
         using var factory = Create(("Server:AuthRequired", "DisabledForLocalAddresses"));
@@ -457,14 +567,14 @@ public sealed class ProxySignInTests : IDisposable
         return response.StatusCode;
     }
 
-    private static async Task<HttpStatusCode> WrongPasswordAsync(WondarrAppFactory factory, string forwardedFor)
+    private static async Task<HttpStatusCode> WrongPasswordAsync(WondarrAppFactory factory, string forwardedFor, string? key = null)
     {
         using var browser = Browser(factory);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/login", UriKind.Relative))
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = Username, ["password"] = "wrong password" }),
         };
-        request.Headers.Add(ProxySignInService.KeyHeader, KeyOf(factory));
+        request.Headers.Add(ProxySignInService.KeyHeader, key ?? KeyOf(factory));
         request.Headers.Add("X-Forwarded-For", forwardedFor);
         using var response = await browser.SendAsync(request);
 
@@ -530,9 +640,11 @@ public sealed class ProxySignInTests : IDisposable
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
-    private async Task<WondarrAppFactory> CreateAsync(params string[] users)
+    private Task<WondarrAppFactory> CreateAsync(params string[] users) => CreateAsync([], users);
+
+    private async Task<WondarrAppFactory> CreateAsync((string Key, string Value)[] settings, params string[] users)
     {
-        var factory = Create();
+        var factory = Create(settings);
         await SetLoginAsync(factory);
         await SettingsAsync(factory);
         await PassCheckAsync(factory);

@@ -1,6 +1,6 @@
-import { Alert, Button, Group, Stack } from '@mantine/core';
+import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRequireLogin, useSecuritySettings } from '../../api/securitySettings';
 import { ErrorState, LoadingState } from '../../components/DataState';
 
@@ -11,6 +11,10 @@ import { ErrorState, LoadingState } from '../../components/DataState';
 export function LoginRuleGate({ children }: { children: ReactNode }) {
   const settings = useSecuritySettings();
   const requireLogin = useRequireLogin();
+  const [confirming, setConfirming] = useState(false);
+  const close = () => {
+    setConfirming(false);
+  };
 
   if (settings.isPending) {
     return <LoadingState label="Loading…" />;
@@ -38,15 +42,32 @@ export function LoginRuleGate({ children }: { children: ReactNode }) {
       )}
       <Group>
         <Button
-          loading={requireLogin.isPending}
           disabled={settings.data.loginRuleLocked}
           onClick={() => {
-            requireLogin.mutate();
+            setConfirming(true);
           }}
         >
           Require the login everywhere
         </Button>
       </Group>
+      <Modal opened={confirming} onClose={close} title="Require the login everywhere">
+        <Stack gap="md">
+          <Text size="sm">This browser is asked for Wondarr&apos;s own username and password from now on.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              loading={requireLogin.isPending}
+              onClick={() => {
+                requireLogin.mutate(undefined, { onSettled: close });
+              }}
+            >
+              Require it
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Stack>
   );
 }

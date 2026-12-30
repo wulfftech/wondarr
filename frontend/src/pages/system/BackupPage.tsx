@@ -133,17 +133,17 @@ export function BackupPage() {
         <Title order={2}>Backup</Title>
         <Group gap="sm">
           {managesAccess && (
-<FileButton
-            onChange={(file) => file !== null && setPending({ kind: 'upload', file })}
-            accept=".zip,application/zip"
-          >
-            {(props) => (
-              <Button {...props} variant="default" leftSection={<Upload size={16} />}>
-                Restore from file…
-              </Button>
-            )}
-          </FileButton>
-)}
+            <FileButton
+              onChange={(file) => file !== null && setPending({ kind: 'upload', file })}
+              accept=".zip,application/zip"
+            >
+              {(props) => (
+                <Button {...props} variant="default" leftSection={<Upload size={16} />}>
+                  Restore from file…
+                </Button>
+              )}
+            </FileButton>
+          )}
           <Button leftSection={<Archive size={16} />} loading={create.isPending} onClick={() => create.mutate()}>
             Back up now
           </Button>
@@ -182,28 +182,28 @@ export function BackupPage() {
                   <Table.Td>
                     <Group gap={4} wrap="nowrap">
                       {managesAccess && (
-<>
-<Tooltip label="Download">
-                        <ActionIcon
-                          variant="subtle"
-                          onClick={() => download.mutate(backupDownloadTarget(backup.id))}
-                          aria-label={`Download ${backup.name}`}
-                        >
-                          <Download size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label="Restore">
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label={`Restore ${backup.name}`}
-                          onClick={() => setPending({ kind: 'restore', backup })}
-                        >
-                          <RotateCcw size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-</>
-)}
-<Tooltip label="Delete">
+                        <>
+                          <Tooltip label="Download">
+                            <ActionIcon
+                              variant="subtle"
+                              onClick={() => download.mutate(backupDownloadTarget(backup.id))}
+                              aria-label={`Download ${backup.name}`}
+                            >
+                              <Download size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label="Restore">
+                            <ActionIcon
+                              variant="subtle"
+                              aria-label={`Restore ${backup.name}`}
+                              onClick={() => setPending({ kind: 'restore', backup })}
+                            >
+                              <RotateCcw size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </>
+                      )}
+                      <Tooltip label="Delete">
                         <ActionIcon
                           variant="subtle"
                           color="red"

@@ -13,6 +13,9 @@ public sealed class EventTokenService
     /// <summary>How long a token, and a stream opened with it, lasts.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
+    /// <summary>The same for a session that can be taken away by taking a person off a list.</summary>
+    public static readonly TimeSpan GuestLifetime = TimeSpan.FromMinutes(15);
+
     private const string Subject = "events";
 
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
@@ -23,7 +26,8 @@ public sealed class EventTokenService
     public EventTokenService(TimeProvider time) => _time = time;
 
     /// <summary>Mints a token.</summary>
-    public string Mint() => ExpiringToken.Create(_key, Subject, _time.GetUtcNow().Add(Lifetime));
+    /// <param name="lifetime">How long it lasts.</param>
+    public string Mint(TimeSpan lifetime) => ExpiringToken.Create(_key, Subject, _time.GetUtcNow().Add(lifetime));
 
     /// <summary>When <paramref name="token"/> ends, or <see langword="null"/> when it is not a valid token.</summary>
     /// <param name="token">What the caller sent.</param>

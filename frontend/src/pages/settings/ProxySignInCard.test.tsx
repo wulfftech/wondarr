@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within, type BoundFunctions, type queries } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProxyCheckResult, ProxySignIn } from '../../api/proxySignIn';
@@ -49,7 +49,8 @@ function install({
 
   installFetch(async (url, init) => {
     const input = vi.mocked(fetch).mock.calls.at(-1)?.[0];
-    const body = input instanceof Request ? await input.clone().text() : typeof init?.body === 'string' ? init.body : '';
+    const body =
+      input instanceof Request ? await input.clone().text() : typeof init?.body === 'string' ? init.body : '';
     calls.push({ url, method: init?.method ?? 'GET', headers: new Headers(init?.headers), body });
 
     if (url.endsWith('/login/proxy/check')) {
@@ -97,7 +98,7 @@ function install({
 }
 
 /** The form of the card, so its Save is not mistaken for another card's. */
-async function form(): Promise<ReturnType<typeof within>> {
+async function form(): Promise<BoundFunctions<typeof queries>> {
   const toggle = await screen.findByRole('switch', { name: 'Sign in through the proxy' });
 
   return within(toggle.closest('form') as HTMLFormElement);
@@ -115,7 +116,7 @@ describe('ProxySignInCard', () => {
     const card = await form();
 
     await user.click(card.getByRole('switch', { name: 'Sign in through the proxy' }));
-    await user.type(card.getByRole('textbox', { name: 'Allowed users' }), 'alice{Enter}');
+    await user.type(card.getByRole('combobox', { name: 'Allowed users' }), 'alice{Enter}');
     await user.click(card.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
@@ -156,6 +157,10 @@ describe('ProxySignInCard', () => {
 
     expect(await card.findByText('Not received')).toBeInTheDocument();
     expect(card.queryByText('User header', { selector: 'p' })).not.toBeInTheDocument();
+
+    // The result goes with what it was about.
+    await user.type(card.getByRole('textbox', { name: 'User header' }), 'x');
+    expect(card.queryByText('Not received')).not.toBeInTheDocument();
   });
 
   it('saves without a test when it only takes somebody off the list', async () => {
@@ -164,7 +169,7 @@ describe('ProxySignInCard', () => {
     renderApp();
     const card = await form();
 
-    await user.type(card.getByRole('textbox', { name: 'Allowed users' }), '{Backspace}');
+    await user.type(card.getByRole('combobox', { name: 'Allowed users' }), '{Backspace}');
     await user.click(card.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
@@ -201,6 +206,8 @@ describe('ProxySignInCard', () => {
     expect(screen.queryByRole('switch', { name: 'Sign in through the proxy' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Require the login everywhere' }));
+    expect(calls.some((call) => call.url.endsWith('/require-login'))).toBe(false);
+    await user.click(await screen.findByRole('button', { name: 'Require it' }));
     expect(await screen.findByRole('switch', { name: 'Sign in through the proxy' })).toBeInTheDocument();
   });
 

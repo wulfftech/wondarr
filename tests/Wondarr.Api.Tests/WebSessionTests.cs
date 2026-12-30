@@ -183,7 +183,7 @@ public sealed class WebSessionTests : IDisposable
         // Minted by a clock that runs an hour, less three seconds, behind the real one.
         var clock = new BehindTimeProvider(EventTokenService.Lifetime - TimeSpan.FromSeconds(3));
         using var factory = new WondarrAppFactory(configureServices: services => services.AddSingleton(new EventTokenService(clock)));
-        await using var connection = Connect(factory, factory.Services.GetRequiredService<EventTokenService>().Mint());
+        await using var connection = Connect(factory, factory.Services.GetRequiredService<EventTokenService>().Mint(EventTokenService.Lifetime));
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Closed += _ =>
         {
@@ -224,7 +224,7 @@ public sealed class WebSessionTests : IDisposable
     {
         var time = new ManualTimeProvider();
         var service = new EventTokenService(time);
-        var token = service.Mint();
+        var token = service.Mint(EventTokenService.Lifetime);
         var ends = time.GetUtcNow().Add(EventTokenService.Lifetime);
 
         service.Validate(token)!.Value.ToUnixTimeSeconds().Should().Be(ends.ToUnixTimeSeconds());
