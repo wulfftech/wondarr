@@ -324,7 +324,8 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
     /// Whether a song was imported from the torrent, or null while a queue item uses it or might: any
     /// state that is not final counts, and so does an item whose handle does not say which torrent it is
     /// for (its grab is running). Which client row the item names does not matter: two rows can point at
-    /// one qBittorrent.
+    /// one qBittorrent. An import that finished before Wondarr added the torrent was from an earlier add of
+    /// it and does not count.
     /// </summary>
     private static async Task<Imported?> ReadQueueAsync(WondarrDbContext database, AddedTorrent row, CancellationToken cancellationToken)
     {
@@ -336,7 +337,7 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
             .Where(item => item.SourceType == SourceTypes.Torznab
                 && ((item.State != QueueItemState.Imported && item.State != QueueItemState.Failed && item.State != QueueItemState.Cancelled)
                     || (item.State == QueueItemState.Imported && EF.Functions.Like(item.Handle!, pattern))))
-            .Select(item => new { item.State, item.Handle })
+            .Select(item => new { item.State, item.Handle, item.FinishedAt })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -355,7 +356,8 @@ public sealed partial class RemoveFinishedTorrentsCommandHandler : ICommandHandl
 
             if (item.State == QueueItemState.Imported)
             {
-                imported = uses ? Imported.Yes : imported;
+                // No finish time compares as false, so an item without one counts.
+                imported = uses && !(item.FinishedAt < row.AddedAt) ? Imported.Yes : imported;
             }
             else if (uses || !named)
             {
