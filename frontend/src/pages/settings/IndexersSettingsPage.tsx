@@ -297,9 +297,7 @@ function SearchOrder() {
       />
       <Switch
         label="Best quality first"
-        description={
-          settings.data.bestQualityFirstLocked ? 'Set by APP__SEARCH__BEST_QUALITY_FIRST' : undefined
-        }
+        description={settings.data.bestQualityFirstLocked ? 'Set by APP__SEARCH__BEST_QUALITY_FIRST' : undefined}
         checked={settings.data.bestQualityFirst}
         disabled={settings.data.bestQualityFirstLocked || save.isPending}
         onChange={(event) => {
