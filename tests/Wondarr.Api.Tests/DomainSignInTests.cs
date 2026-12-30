@@ -398,6 +398,18 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
+    public async Task The_health_page_says_when_the_domain_stops_working()
+    {
+        (await HealthAsync()).Should().Be("ok Sign-in OK");
+        await ConnectAsync("Wondarr Users");
+        (await HealthAsync()).Should().Be("ok Sign-in OK");
+        _domain.Failing = DomainFailure.Unreachable;
+        (await HealthAsync()).Should().StartWith("warning No domain controller of lab.test answers.");
+        _domain.Failing = DomainFailure.WrongPassword;
+        (await HealthAsync()).Should().StartWith("error lab.test no longer accepts Wondarr's account WONDARR$.");
+    }
+
+    [Fact]
     public async Task Windows_sign_in_asks_for_a_ticket_and_then_works_by_itself()
     {
         await ConnectAsync("Wondarr Users");
@@ -539,6 +551,18 @@ public sealed class DomainSignInTests : IDisposable
         using var response = await browser.SendAsync(request);
 
         return response.Headers.Location?.ToString();
+    }
+
+    private async Task<string> HealthAsync()
+    {
+        using var admin = Admin();
+
+        // 503 when something is wrong, with the same body.
+        using var response = await admin.GetAsync(Uri("/api/v1/health?refresh=true"));
+        var entries = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var entry = entries.EnumerateArray().Single(item => item.GetProperty("source").GetString() == nameof(SignInHealthCheck));
+
+        return $"{entry.GetProperty("type").GetString()} {entry.GetProperty("message").GetString()}";
     }
 
     private static async Task<bool> ManagesAccessAsync(HttpClient browser)

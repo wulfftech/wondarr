@@ -58,7 +58,7 @@ export default defineConfig({
         },
         {
           label: 'Guides',
-          items: [{ slug: 'guides/end-to-end' }, { slug: 'guides/request-page' }, { slug: 'guides/proxy-sign-in' }],
+          items: [{ slug: 'guides/end-to-end' }, { slug: 'guides/request-page' }, { slug: 'guides/proxy-sign-in' }, { slug: 'guides/domain-sign-in' }],
         },
         {
           label: 'Reference',

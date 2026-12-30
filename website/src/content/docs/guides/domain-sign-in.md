@@ -1,0 +1,78 @@
+---
+title: Sign in with a domain account
+description: Let people sign in to Wondarr with their Windows or Samba domain account, and on a domain PC without typing.
+---
+
+If your PCs are in a Windows or Samba domain, people can sign in to Wondarr with the same username and password. On a domain PC they can sign in without typing anything.
+
+It works beside Wondarr's own login, which stays as the way in when the domain is down.
+
+## Before you start
+
+- **https.** Open Wondarr through a reverse proxy with a certificate. Domain passwords are not taken over plain http.
+- **A full address**, such as `wondarr.example.lan`. For Windows sign-in, give it an address (A) record in DNS. With an alias (CNAME) the browser may ask the domain for the wrong name.
+- **DNS.** Wondarr finds the domain through DNS, so the container has to use a DNS server that knows it. In Docker Compose, add your domain controller under `dns:`.
+- **The clock** within five minutes of the domain's.
+- **Ports** 53, 88, 389 and 464 from Wondarr to the domain controller.
+
+## Connect
+
+In **Settings → General**, open Wondarr by its https address and go to **Domain**. If there is a **Require the login everywhere** button, press it first: with the login skipped for your own network, a list of allowed people would keep nobody out.
+
+There are two ways, with the same result: a computer account named `WONDARR`, with a long random password only Wondarr knows.
+
+| Way | What you do |
+|---|---|
+| **Join domain** | Type an admin's username and password. Wondarr uses them once and does not keep them. |
+| **Use a command** | Press **Make command**, run it in PowerShell as a domain admin, then press **Connect**. Wondarr changes the password in the command as soon as the domain allows it. |
+
+On a Samba domain, use **Join domain**.
+
+**Web addresses** are the names people open Wondarr by. They are needed for Windows sign-in, and changing them later needs an admin again.
+
+Then add the **Allowed groups and users** and press **Save**. Members of a group inside an allowed group count too.
+
+## Sign in
+
+On the login page, type the domain username as `name`, `DOMAIN\name` or `name@example.lan`. If Wondarr's own login has the same name, type `DOMAIN\name` for the domain account.
+
+## Windows sign-in
+
+Switch on **Windows sign-in** and save. The login page then has a **Sign in with Windows** button on computers. After it has worked once in a browser, that browser goes straight in from then on.
+
+The browser has to be told that it may sign in to this address:
+
+- **Edge and Chrome:** set the policy `AuthServerAllowlist` to `wondarr.example.lan`, for example with Group Policy.
+- **Firefox:** set `network.negotiate-auth.trusted-uris` to `https://wondarr.example.lan`.
+
+A PC outside the domain gets a password box from the browser instead. Cancel it and type your username and password on the page.
+
+A person in very many groups has a large ticket. If the proxy answers with "400 Bad Request", let it take larger headers. In nginx: `large_client_header_buffers 4 32k;`.
+
+## What people who come in this way can do
+
+Everything in the app, except what would let them back in after you take them off the list: they do not see the API key, and cannot download or restore a backup, change Wondarr's own login, or change the sign-in settings. For those, sign in with Wondarr's own login.
+
+For someone who should only ask for songs, use the [request page](/wondarr/guides/request-page/) instead. It has its own list of people.
+
+Wondarr asks the domain again every 15 minutes. Somebody whose account is disabled, whose password changed or who left the group is signed out then. While the domain does not answer, sessions go on for up to a day.
+
+## Wrong passwords
+
+Wondarr counts wrong passwords for each domain account and stops one try before your domain would lock the account. The person can try again when the domain's own waiting time is over.
+
+## When something does not work
+
+Press **Test** under **Domain**.
+
+| Result | What to do |
+|---|---|
+| Domain controller: Not found | The container's DNS server does not know the domain. |
+| Domain controller: No answer | A firewall or a wrong name under **Domain controller**. |
+| Domain controller: Clocks differ | Set the clock of the machine Wondarr runs on. |
+| Account: Refused | The account was deleted or reset. Press **Leave domain** and connect again. Some domains delete computer accounts that look unused; exclude this one. |
+| Account: No AES | The account uses old encryption. Delete it in the domain and connect again. |
+| Allowed groups and users: Missing | The group or user no longer exists. |
+| Web addresses: Missing | The address is no longer registered. Press **Change** and save it again. |
+
+To leave, press **Leave domain**. With an admin's login Wondarr deletes the account; without one it stays in the domain and you delete it there.

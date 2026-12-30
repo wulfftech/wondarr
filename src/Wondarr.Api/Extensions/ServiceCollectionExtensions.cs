@@ -85,6 +85,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDomainClient, DomainClient>();
         services.AddSingleton<PasswordAttempts>();
         services.AddSingleton<DomainSignInService>();
+        services.AddScoped<IHealthCheck, SignInHealthCheck>();
         services.AddLoginRateLimiting();
         services.AddSingleton<RequestPageLimits>();
 
