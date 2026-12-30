@@ -4,9 +4,19 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.29] — 2026-12-30
+
+An option to take the best quality first, and songs filed under the soundtrack they first came out on. Update by pulling `:0.1` (or `:0.1.29`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.28:** nothing to do; there is no database migration.
+
 ### Added
 
 - **Best quality first.** A switch under **Settings → Indexers** (`search.best_quality_first`), off by default. On, an automatic search asks the next source until a file meets the profile's cutoff, and the better quality is taken before the higher score. A file that may be another version of the song comes last.
+
+### Changed
+
+- Updated TanStack Query, React Router, Lucide, MailKit and other packages.
 
 ### Fixed
 
