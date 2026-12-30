@@ -65,7 +65,7 @@ public sealed partial class AuthenticationController : Controller
     public async Task<IActionResult> LoginForm(
         [FromQuery] bool loginFailed,
         [FromQuery] string? returnUrl,
-        [FromQuery] LoginProblem? problem,
+        [FromQuery] string? problem,
         [FromQuery] int? minutes,
         CancellationToken cancellationToken)
     {
@@ -93,7 +93,7 @@ public sealed partial class AuthenticationController : Controller
                 VariantFor(configured),
                 Url.IsLocalUrl(returnUrl) ? returnUrl : null,
                 notice: configured && Request.Query.ContainsKey("exists") ? "A login already exists. Sign in with it." : null,
-                error: loginFailed && problem is { } known ? LoginPage.Describe(known, minutes) : null,
+                error: loginFailed && Enum.TryParse<LoginProblem>(problem, out var known) ? LoginPage.Describe(known, minutes) : null,
                 host: Request.Host.Host,
                 proxyUser: proxyUser,
                 windowsSignIn: windows),

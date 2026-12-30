@@ -7272,7 +7272,7 @@ export interface paths {
                 query?: {
                     loginFailed?: boolean;
                     returnUrl?: string;
-                    problem?: components["schemas"]["LoginProblem"];
+                    problem?: string;
                     minutes?: number | string;
                 };
                 header?: never;
@@ -8907,7 +8907,6 @@ export interface components {
             message: string;
             exception: null | string;
         };
-        LoginProblem: number;
         /** @enum {string} */
         LoginRule: "everyone" | "localNetworkSkips" | "off";
         MakeDomainCommandResource: {

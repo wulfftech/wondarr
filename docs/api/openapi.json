@@ -6707,7 +6707,7 @@
             "name": "problem",
             "in": "query",
             "schema": {
-              "$ref": "#/components/schemas/LoginProblem"
+              "type": "string"
             }
           },
           {
@@ -10952,9 +10952,6 @@
             ]
           }
         }
-      },
-      "LoginProblem": {
-        "type": "integer"
       },
       "LoginRule": {
         "enum": [
