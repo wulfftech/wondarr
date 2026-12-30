@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -13,6 +14,7 @@ import type { components } from './schema';
 
 export type DomainSignIn = components['schemas']['DomainSignInResource'];
 export type DomainCheckItem = components['schemas']['DomainCheckItem'];
+export type DomainMatch = components['schemas']['DomainMatch'];
 
 export interface DomainPlace {
   domain: string;
@@ -41,6 +43,31 @@ export function useDomainSignIn(): UseQueryResult<DomainSignIn, Error> {
 
       if (!response.ok || data === undefined) {
         throw new ApiError(response.status, 'The domain settings could not be read.');
+      }
+
+      return data;
+    },
+  });
+}
+
+/** The groups and users of the domain with `term` in their names, or all of them. */
+export function useDomainDirectory(term: string, enabled: boolean): UseQueryResult<DomainMatch[], Error> {
+  const client = useApiClient();
+
+  return useQuery({
+    queryKey: ['domain-directory', term],
+    enabled,
+    retry: false,
+    // The list stays up while the next one is on its way.
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<DomainMatch[]> => {
+      const { data, error, response } = await client.GET('/api/v1/config/domain-sign-in/directory', {
+        params: { query: { term } },
+        signal,
+      });
+
+      if (!response.ok || data === undefined) {
+        throw new FieldsError(response.status, error, 'The groups and users could not be read.');
       }
 
       return data;

@@ -80,6 +80,8 @@ public sealed partial class DomainSignInService : IDisposable
 
     private const int MaxHosts = 10;
     private const int MaxAllowed = 100;
+    private const int MaxOffered = 100;
+    private const int MaxSearchLength = 256;
 
     // A page sends many requests at once; none waits longer than this for a check another one started.
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(3);
@@ -410,6 +412,40 @@ public sealed partial class DomainSignInService : IDisposable
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>The groups and users an admin can pick from: groups first, and names that begin with the text first.</summary>
+    /// <param name="typed">Part of a name, or nothing for all of them.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    public async Task<IReadOnlyList<DomainMatch>> BrowseAsync(string? typed, CancellationToken cancellationToken)
+    {
+        var state = await RequireConnectedAsync(cancellationToken).ConfigureAwait(false);
+        var text = string.IsNullOrWhiteSpace(typed)
+            ? string.Empty
+            : DomainLoginName.InDomain(typed, state.Settings.ShortDomainName, state.Target.Domain);
+
+        if (text is null or { Length: > MaxSearchLength })
+        {
+            return [];
+        }
+
+        var domainSid = state.Settings.DomainSid.Length > 0
+            ? state.Settings.DomainSid
+            : (await _client.IdentifyAsync(state.Target, state.Account!, cancellationToken).ConfigureAwait(false)).DomainSid;
+        var found = await _client.BrowseAsync(state.Target, state.Account!, text, cancellationToken).ConfigureAwait(false);
+
+        // The same rule as when the list is saved: what belongs to the domain controllers alone is not offered.
+        return
+        [
+            .. found
+                .Where(match => Sid.IsIn(match.Sid, domainSid))
+                .GroupBy(match => match.Kind)
+                .OrderBy(kind => kind.Key == DomainPrincipalKind.Group ? 0 : 1)
+                .SelectMany(kind => kind
+                    .OrderBy(match => match.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .ThenBy(match => match.Name, StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxOffered)),
+        ];
     }
 
     /// <summary>Tests the connection the way a sign-in uses it.</summary>

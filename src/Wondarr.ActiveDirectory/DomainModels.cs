@@ -36,6 +36,13 @@ public enum DomainPrincipalKind
 /// <param name="Kind">Which of the two.</param>
 public sealed record DomainPrincipal(string Sid, string Name, DomainPrincipalKind Kind);
 
+/// <summary>A user or a security group somebody can pick from a list.</summary>
+/// <param name="Sid">Its identifier.</param>
+/// <param name="Name">Its account name.</param>
+/// <param name="FullName">The name it is shown by, when that is another one.</param>
+/// <param name="Kind">Which of the two.</param>
+public sealed record DomainMatch(string Sid, string Name, string? FullName, DomainPrincipalKind Kind);
+
 /// <summary>What the directory says about a user now.</summary>
 /// <param name="Sid">The user.</param>
 /// <param name="Name">The account name.</param>
@@ -107,6 +114,13 @@ public interface IDomainClient
     /// <param name="name">An account name, a group's displayed name, a <c>name@domain</c> or an identifier.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     Task<IReadOnlyList<DomainPrincipal>> FindAsync(DomainTarget target, DomainAccount account, string name, CancellationToken cancellationToken);
+
+    /// <summary>The security groups and the enabled users with a text in one of their names, in no order; some of them when there are hundreds.</summary>
+    /// <param name="target">The domain.</param>
+    /// <param name="account">Wondarr's account.</param>
+    /// <param name="text">Part of a name, or nothing for all of them.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<IReadOnlyList<DomainMatch>> BrowseAsync(DomainTarget target, DomainAccount account, string text, CancellationToken cancellationToken);
 
     /// <summary>What the directory says about a user now, or <see langword="null"/> when there is no such user.</summary>
     /// <param name="target">The domain.</param>

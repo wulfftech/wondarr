@@ -33,6 +33,9 @@ public sealed class DomainClient : IDomainClient, IDisposable
     private const long SecurityGroupType = 0x10000000;
     private const long LocalSecurityGroupType = 0x20000000;
 
+    /// <summary>How many groups, and how many users, one look through the directory reads.</summary>
+    private const int MaxMatches = 500;
+
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan MaxWork = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaxChange = TimeSpan.FromMinutes(2);
@@ -258,6 +261,47 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 return (IReadOnlyList<DomainPrincipal>)(found.Find(principal => principal.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } exact
                     ? [exact]
                     : found);
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<DomainMatch>> BrowseAsync(
+        DomainTarget target,
+        DomainAccount account,
+        string text,
+        CancellationToken cancellationToken) =>
+        WithOwnDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                var found = new List<DomainMatch>();
+
+                // Asked for apart, so that a domain with many users still shows its groups.
+                foreach (var kind in new[] { LdapFilter.Any(OfType(SecurityGroupType), OfType(LocalSecurityGroupType)), OfType(UserType) })
+                {
+                    var entries = await directory.SearchAsync(
+                        DomainNames.BaseDn(target.Domain),
+                        LdapScope.Subtree,
+                        text.Length == 0
+                            ? kind
+                            : LdapFilter.All(
+                                kind,
+                                LdapFilter.Any(
+                                    LdapFilter.Contains("sAMAccountName", text),
+                                    LdapFilter.Contains("displayName", text),
+                                    LdapFilter.Contains("cn", text))),
+                        MaxMatches,
+                        ["objectSid", "sAMAccountName", "sAMAccountType", "displayName", "cn", "userAccountControl"],
+                        cancellationToken).ConfigureAwait(false);
+
+                    found.AddRange(entries.Select(ReadMatch).OfType<DomainMatch>());
+                }
+
+                return (IReadOnlyList<DomainMatch>)found;
+
+                static LdapFilter OfType(long type) =>
+                    LdapFilter.Equal("sAMAccountType", type.ToString(System.Globalization.CultureInfo.InvariantCulture));
             },
             cancellationToken);
 
@@ -659,6 +703,23 @@ public sealed class DomainClient : IDomainClient, IDisposable
             SecurityGroupType or LocalSecurityGroupType => new DomainPrincipal(Sid.Read(sid), name, DomainPrincipalKind.Group),
             _ => null,
         };
+    }
+
+    /// <summary>What a list shows of an object. A disabled user cannot sign in, so there is no use in picking one.</summary>
+    private static DomainMatch? ReadMatch(LdapEntry entry)
+    {
+        if (ReadPrincipal(entry) is not { } principal || ((entry.Number("userAccountControl") ?? 0) & DisabledFlag) != 0)
+        {
+            return null;
+        }
+
+        var fullName = entry.Text("displayName") ?? entry.Text("cn");
+
+        return new DomainMatch(
+            principal.Sid,
+            principal.Name,
+            string.Equals(fullName, principal.Name, StringComparison.OrdinalIgnoreCase) ? null : fullName,
+            principal.Kind);
     }
 
     private static LockoutPolicy? ReadPolicy(IReadOnlyList<LdapEntry> entries, string threshold, string window)

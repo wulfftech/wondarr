@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DomainCheckItem, DomainSignIn } from '../../api/domainSignIn';
+import type { DomainCheckItem, DomainMatch, DomainSignIn } from '../../api/domainSignIn';
 import { HEALTH_ENTRIES, SYSTEM_STATUS } from '../../test/fixtures';
 import { createTestConfig, installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
 
@@ -27,6 +27,11 @@ const CONNECTED: DomainSignIn = {
     { sid: 'S-1-5-21-1-2-3-1106', name: 'alice', kind: 'user' },
   ],
 };
+const DIRECTORY: DomainMatch[] = [
+  { sid: 'S-1-5-21-1-2-3-1107', name: 'Family', fullName: null, kind: 'group' },
+  { sid: 'S-1-5-21-1-2-3-1105', name: 'Wondarr Users', fullName: null, kind: 'group' },
+  { sid: 'S-1-5-21-1-2-3-1108', name: 'bob', fullName: 'Robert Example', kind: 'user' },
+];
 const COMMAND = "New-ADComputer WONDARR -AccountPassword 'made-up'";
 
 let calls: { path: string; method: string; body: unknown }[];
@@ -54,6 +59,14 @@ function install(start: DomainSignIn, answers: Record<string, () => Response> = 
     if (path.startsWith('/api/v1/config/domain-sign-in')) {
       const action = path.slice('/api/v1/config/domain-sign-in'.length);
       calls.push({ path: action, method, body: text === '' ? null : JSON.parse(text) });
+
+      if (action === '/directory' && answers['GET /directory'] === undefined) {
+        const term = (new URL(url, 'http://localhost').searchParams.get('term') ?? '').toLowerCase();
+
+        return jsonResponse(
+          DIRECTORY.filter((match) => `${match.name} ${match.fullName ?? ''}`.toLowerCase().includes(term)),
+        );
+      }
 
       return answers[`${method} ${action}`]?.() ?? jsonResponse(start);
     }
@@ -156,7 +169,7 @@ describe('DomainCard', () => {
     expect(screen.queryByLabelText('Admin password')).not.toBeInTheDocument();
   });
 
-  it('saves the allowed names and the Windows switch', async () => {
+  it('picks groups and users out of the domain, and saves them with the Windows switch', async () => {
     const user = userEvent.setup();
     install(CONNECTED, { 'PUT ': () => jsonResponse({ ...CONNECTED, windowsSignIn: true }) });
     renderApp();
@@ -164,11 +177,49 @@ describe('DomainCard', () => {
     const toggle = await screen.findByRole('switch', { name: 'Windows sign-in' });
     const card = within(toggle.closest('form') as HTMLFormElement);
     await user.click(toggle);
-    await user.type(card.getByRole('combobox', { name: 'Allowed groups and users' }), 'bob{Enter}');
+    const picker = card.getByRole('combobox', { name: 'Allowed groups and users' });
+    await user.click(picker);
+
+    // Everything is there before anything is typed, except what is on the list already.
+    expect(await screen.findByRole('option', { name: 'Family' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Wondarr Users' })).not.toBeInTheDocument();
+
+    // A name that is only shown in the directory finds its owner as well.
+    await user.type(picker, 'robert');
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name: 'Family' })).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('option', { name: 'bob Robert Example' }));
+    expect(picker).toHaveValue('');
     await user.click(card.getByRole('button', { name: 'Save' }));
 
     expect(await card.findByText('Saved')).toBeInTheDocument();
-    expect(sent('')).toEqual({ allowed: ['Wondarr Users', 'alice', 'bob'], windowsSignIn: true });
+    expect(sent('')).toEqual({
+      allowed: ['S-1-5-21-1-2-3-1105', 'S-1-5-21-1-2-3-1106', 'S-1-5-21-1-2-3-1108'],
+      windowsSignIn: true,
+    });
+  });
+
+  it('takes no name the domain does not have', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED);
+    renderApp();
+
+    await user.type(await screen.findByRole('combobox', { name: 'Allowed groups and users' }), 'nobody{Enter}');
+
+    expect(await screen.findByText('No matches')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false);
+  });
+
+  it('says so when the domain cannot be searched', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED, { 'GET /directory': () => refusal('controller', 'The domain controller does not answer.') });
+    renderApp();
+
+    await user.click(await screen.findByRole('combobox', { name: 'Allowed groups and users' }));
+
+    expect(await screen.findByText('The domain controller does not answer.')).toBeInTheDocument();
   });
 
   it('names what the test found', async () => {

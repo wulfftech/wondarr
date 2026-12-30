@@ -355,7 +355,7 @@ public sealed class DomainSignInTests : IDisposable
         {
             (HttpMethod.Get, Settings), (HttpMethod.Put, Settings), (HttpMethod.Post, Settings + "/join"), (HttpMethod.Post, Settings + "/command"),
             (HttpMethod.Post, Settings + "/connect"), (HttpMethod.Post, Settings + "/hosts"), (HttpMethod.Post, Settings + "/test"),
-            (HttpMethod.Post, Settings + "/leave"), (HttpMethod.Put, "/api/v1/auth/user"), (HttpMethod.Get, "/api/v1/config/proxy-sign-in"),
+            (HttpMethod.Get, Settings + "/directory"), (HttpMethod.Post, Settings + "/leave"), (HttpMethod.Put, "/api/v1/auth/user"), (HttpMethod.Get, "/api/v1/config/proxy-sign-in"),
         })
         {
             using var request = Web(method, path);
@@ -385,6 +385,32 @@ public sealed class DomainSignInTests : IDisposable
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
             (await response.Content.ReadAsStringAsync()).Should().Contain(message);
         }
+    }
+
+    [Fact]
+    public async Task The_groups_and_users_of_the_domain_can_be_picked()
+    {
+        await ConnectAsync("Wondarr Users");
+        _domain.AddGroup("Family");
+        _domain.AddGroup("All users");
+        using var admin = Admin();
+
+        (await BrowseAsync(admin, string.Empty)).Select(match => match.Name)
+            .Should().Equal(["All users", "Family", "Wondarr Users", "alice", "bob", "mallory"], "groups come first, and the controllers' own are left out");
+        (await BrowseAsync(admin, "%20LAB%5Cal%20")).Select(match => match.Name).Should().Equal("All users", "alice", "mallory");
+        (await BrowseAsync(admin, "OTHER%5Calice")).Should().BeEmpty();
+        (await BrowseAsync(admin, new string('a', 300))).Should().BeEmpty();
+
+        // What was picked is saved by its identifier, which stays the same when the domain renames it.
+        var family = (await BrowseAsync(admin, "fam")).Single();
+        using var saved = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = new[] { family.Sid }, windowsSignIn = false });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("allowed")[0].GetProperty("name").GetString().Should().Be("Family");
+
+        _domain.Failing = DomainFailure.Unreachable;
+        using var away = await admin.GetAsync(Uri(Settings + "/directory"));
+        away.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await away.Content.ReadAsStringAsync()).Should().Contain("The domain controller does not answer.");
     }
 
     [Fact]
@@ -660,6 +686,13 @@ public sealed class DomainSignInTests : IDisposable
         using var response = await browser.GetAsync(Uri("/initialize.json"));
 
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("managesAccess").GetBoolean();
+    }
+
+    private static async Task<List<(string Name, string Sid)>> BrowseAsync(HttpClient admin, string term)
+    {
+        var found = await admin.GetFromJsonAsync<JsonElement>(Uri($"{Settings}/directory?term={term}"));
+
+        return [.. found.EnumerateArray().Select(match => (match.GetProperty("name").GetString()!, match.GetProperty("sid").GetString()!))];
     }
 
     private static async Task<List<string>> TestAsync(HttpClient admin)

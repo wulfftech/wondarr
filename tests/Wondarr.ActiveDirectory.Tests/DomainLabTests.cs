@@ -238,6 +238,26 @@ public sealed class DomainLabTests : IDisposable
     }
 
     [LabFact]
+    public async Task Groups_and_enabled_users_can_be_browsed()
+    {
+        var account = await JoinAsync(Host);
+
+        var all = (await _client.BrowseAsync(Target, account, string.Empty, None)).Select(match => match.Name).ToList();
+        all.Should().Contain(["Wondarr Users", "Family", "Domain Users", "alice", "bob"]);
+        all.Should().NotContain(["Newsletter", "DC1$", "disabled", "krbtgt"]);
+
+        (await NamesAsync("ondarr use")).Should().Equal("Wondarr Users");
+        (await NamesAsync("ALIC")).Should().Equal("alice");
+        (await NamesAsync("crowd")).Should().HaveCount(301, "300 groups and the one user in them");
+        (await NamesAsync("*")).Should().BeEmpty();
+        (await NamesAsync("*)(objectClass=*")).Should().BeEmpty();
+        (await _client.BrowseAsync(Target, account, "family", None)).Single().Kind.Should().Be(DomainPrincipalKind.Group);
+
+        async Task<List<string>> NamesAsync(string text) =>
+            [.. (await _client.BrowseAsync(Target, account, text, None)).Select(match => match.Name)];
+    }
+
+    [LabFact]
     public async Task The_lockout_limit_is_read()
     {
         var account = await JoinAsync(Host);

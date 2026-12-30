@@ -7153,6 +7153,37 @@
         }
       }
     },
+    "/api/v1/config/domain-sign-in/directory": {
+      "get": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "parameters": [
+          {
+            "name": "term",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DomainMatch"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/domain-sign-in/hosts": {
       "post": {
         "tags": [
@@ -9098,6 +9129,32 @@
         "properties": {
           "command": {
             "type": "string"
+          }
+        }
+      },
+      "DomainMatch": {
+        "required": [
+          "sid",
+          "name",
+          "fullName",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DomainPrincipalKind"
           }
         }
       },

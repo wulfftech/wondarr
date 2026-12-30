@@ -8,6 +8,7 @@ import {
   Group,
   Input,
   Modal,
+  MultiSelect,
   PasswordInput,
   SegmentedControl,
   Stack,
@@ -18,10 +19,12 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { Check, CircleAlert } from 'lucide-react';
+import { useDebouncedValue } from '@mantine/hooks';
+import { Check, CircleAlert, User, Users } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import {
   useConnectDomain,
+  useDomainDirectory,
   useDomainSignIn,
   useJoinDomain,
   useLeaveDomain,
@@ -31,6 +34,7 @@ import {
   useTestDomain,
   type AdminLogin,
   type DomainCheckItem,
+  type DomainMatch,
   type DomainSignIn,
 } from '../../api/domainSignIn';
 import { FieldsError } from '../../api/errors';
@@ -326,10 +330,85 @@ function LeaveDialog({ settings, onClose }: { settings: DomainSignIn; onClose: (
   );
 }
 
+type Entry = Pick<DomainMatch, 'sid' | 'name' | 'kind'> & { fullName?: string | null };
+
+/** Groups and users out of the domain's own directory; nothing else can be put in. */
+function DirectoryPicker({
+  value,
+  onChange,
+  error,
+}: {
+  value: Entry[];
+  onChange: (value: Entry[]) => void;
+  error?: string | undefined;
+}) {
+  const [term, setTerm] = useState('');
+  const [opened, setOpened] = useState(false);
+  const [debounced] = useDebouncedValue(term.trim(), 250);
+  const directory = useDomainDirectory(debounced, opened);
+
+  const found = directory.data ?? [];
+  // What is picked stays known when the list no longer shows it.
+  const entries = new Map<string, Entry>([...value, ...found].map((entry) => [entry.sid, entry]));
+  const ofKind = (kind: Entry['kind']) =>
+    [...entries.values()].filter((entry) => entry.kind === kind).map(({ sid, name }) => ({ value: sid, label: name }));
+
+  return (
+    <MultiSelect
+      label="Allowed groups and users"
+      searchable
+      hidePickedOptions
+      data={[
+        { group: 'Groups', items: ofKind('group') },
+        { group: 'Users', items: ofKind('user') },
+      ]}
+      value={value.map((entry) => entry.sid)}
+      searchValue={term}
+      error={error ?? directory.error?.message}
+      loading={opened && directory.isFetching}
+      maxDropdownHeight={320}
+      // The server has searched already, in more names than the one shown.
+      filter={({ options }) => options}
+      nothingFoundMessage={opened && directory.isSuccess && !directory.isFetching ? 'No matches' : undefined}
+      renderOption={({ option }) => {
+        const entry = entries.get(option.value);
+
+        return (
+          <Group gap="xs" wrap="nowrap">
+            {entry?.kind === 'group' ? <Users size={16} aria-hidden /> : <User size={16} aria-hidden />}
+            <Text size="sm">{option.label}</Text>
+            {entry?.fullName != null && (
+              <Text size="sm" c="dimmed" truncate>
+                {entry.fullName}
+              </Text>
+            )}
+          </Group>
+        );
+      }}
+      onKeyDown={(event) => {
+        // Enter takes the marked entry. With none marked it must not send the form with half a name typed.
+        if (event.key === 'Enter' && term !== '') {
+          event.preventDefault();
+        }
+      }}
+      onSearchChange={setTerm}
+      onDropdownOpen={() => {
+        setOpened(true);
+      }}
+      onDropdownClose={() => {
+        setOpened(false);
+      }}
+      onChange={(sids) => {
+        onChange(sids.flatMap((sid) => entries.get(sid) ?? []));
+      }}
+    />
+  );
+}
+
 function ConnectedForm({ settings }: { settings: DomainSignIn }) {
   const save = useSaveDomainSignIn();
   const test = useTestDomain();
-  const [allowed, setAllowed] = useState(settings.allowed.map((entry) => entry.name));
+  const [allowed, setAllowed] = useState<Entry[]>(settings.allowed);
   const [windowsSignIn, setWindowsSignIn] = useState(settings.windowsSignIn);
   const [dialog, setDialog] = useState<'hosts' | 'leave' | null>(null);
   const errors = fieldErrorsOf(save.error);
@@ -347,11 +426,10 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
           event.preventDefault();
           test.reset();
           save.mutate(
-            { allowed, windowsSignIn },
+            { allowed: allowed.map((entry) => entry.sid), windowsSignIn },
             {
               onSuccess: (saved) => {
-                // The domain's own spelling of the names.
-                setAllowed(saved.allowed.map((entry) => entry.name));
+                setAllowed(saved.allowed);
               },
             },
           );
@@ -395,8 +473,7 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
               </Table.Tr>
             </Table.Tbody>
           </Table>
-          <TagsInput
-            label="Allowed groups and users"
+          <DirectoryPicker
             value={allowed}
             error={errors.allowed}
             onChange={(value) => {

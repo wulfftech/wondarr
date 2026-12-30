@@ -30,7 +30,7 @@ On a Samba domain, use **Join domain**.
 
 **Web addresses** are the names people open Wondarr by. They are needed for Windows sign-in, and changing them later needs an admin again.
 
-Then add the **Allowed groups and users** and press **Save**. Members of a group inside an allowed group count too.
+Then pick the **Allowed groups and users** and press **Save**. The box lists your domain's groups and users; type part of a name to narrow it. Disabled users and built-in groups such as Administrators are not listed. Members of a group inside an allowed group count too.
 
 ## Sign in
 

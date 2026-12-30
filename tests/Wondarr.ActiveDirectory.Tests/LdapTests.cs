@@ -40,6 +40,15 @@ public sealed class LdapTests
     }
 
     [Fact]
+    public void A_search_for_part_of_a_name_is_written_the_way_the_standard_says()
+    {
+        var message = LdapMessage.Search(2, "DC=a", LdapScope.Subtree, LdapFilter.All(LdapFilter.Equal("cn", "x"), LdapFilter.Contains("cn", "*")), 5, ["cn"]);
+
+        // The star is a byte like any other: it is inside the part to look for, not a pattern.
+        Convert.ToHexStringLower(message).Should().EndWith("a014" + "a307" + "0402636e" + "040178" + "a409" + "0402636e" + "3003" + "81012a" + "3004" + "0402636e");
+    }
+
+    [Fact]
     public void An_answer_is_read_with_its_values()
     {
         var writer = new AsnWriter(AsnEncodingRules.BER);

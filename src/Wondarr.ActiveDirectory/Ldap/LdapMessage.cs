@@ -34,7 +34,12 @@ internal abstract record LdapFilter
 
     public static LdapFilter Equal(string attribute, byte[] value) => new Equality(attribute, value);
 
-    public static LdapFilter Any(params LdapFilter[] filters) => new Or(filters);
+    /// <summary>Matches a value with <paramref name="part"/> anywhere in it.</summary>
+    public static LdapFilter Contains(string attribute, string part) => new Substring(attribute, Encoding.UTF8.GetBytes(part));
+
+    public static LdapFilter Any(params LdapFilter[] filters) => new Several(1, filters);
+
+    public static LdapFilter All(params LdapFilter[] filters) => new Several(0, filters);
 
     /// <summary>Matches everything.</summary>
     public static LdapFilter Everything { get; } = new Present("objectClass");
@@ -53,11 +58,28 @@ internal abstract record LdapFilter
         }
     }
 
-    private sealed record Or(LdapFilter[] Filters) : LdapFilter
+    private sealed record Substring(string Attribute, byte[] Part) : LdapFilter
     {
         public override void Write(AsnWriter writer)
         {
-            using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, 1)))
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 4)))
+            {
+                writer.WriteOctetString(Encoding.UTF8.GetBytes(Attribute));
+
+                using (writer.PushSequence())
+                {
+                    writer.WriteOctetString(Part, new Asn1Tag(TagClass.ContextSpecific, 1));
+                }
+            }
+        }
+    }
+
+    /// <summary>All of the filters (tag 0) or any of them (tag 1).</summary>
+    private sealed record Several(int Tag, LdapFilter[] Filters) : LdapFilter
+    {
+        public override void Write(AsnWriter writer)
+        {
+            using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, Tag)))
             {
                 foreach (var filter in Filters)
                 {

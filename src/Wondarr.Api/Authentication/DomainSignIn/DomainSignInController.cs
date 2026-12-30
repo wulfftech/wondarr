@@ -87,6 +87,29 @@ public sealed partial class DomainSignInController : ControllerBase
             ownAccount: true,
             needsHttps: false);
 
+    /// <summary>Lists the groups and users of the domain that can be allowed in.</summary>
+    /// <param name="term">Part of a name, or nothing for all of them.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    [HttpGet("directory")]
+    public async Task<ActionResult<IReadOnlyList<DomainMatch>>> BrowseDomain([FromQuery] string? term, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _domain.BrowseAsync(term, cancellationToken).ConfigureAwait(false));
+        }
+        catch (DomainSignInException exception)
+        {
+            return Refused(exception.Field, exception.Message);
+        }
+        catch (DomainException exception)
+        {
+            LogBrowseFailed(_logger, exception);
+            var (field, message) = Describe(exception, ownAccount: true);
+
+            return Refused(field, message);
+        }
+    }
+
     /// <summary>Replaces the web addresses, with an admin's login.</summary>
     /// <param name="resource">The admin and the addresses.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -156,6 +179,9 @@ public sealed partial class DomainSignInController : ControllerBase
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The domain settings could not be changed")]
     private static partial void LogFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The groups and users of the domain could not be read")]
+    private static partial void LogBrowseFailed(ILogger logger, Exception exception);
 
     private DomainSignInResource Resource(DomainSignInState state) => ToResource(
         state,
@@ -246,7 +272,7 @@ public sealed record MakeDomainCommandResource(string? Domain, string? Controlle
 public sealed record DomainCommandResource(string Command);
 
 /// <summary>Who may come in.</summary>
-/// <param name="Allowed">Names of users and security groups.</param>
+/// <param name="Allowed">Names or identifiers of users and security groups.</param>
 /// <param name="WindowsSignIn">The Windows sign-in switch.</param>
 public sealed record UpdateDomainSignInResource(IReadOnlyList<string>? Allowed, bool WindowsSignIn);
 

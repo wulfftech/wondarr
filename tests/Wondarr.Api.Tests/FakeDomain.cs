@@ -115,6 +115,22 @@ internal sealed class FakeDomain : IDomainClient
         ]);
     }
 
+    public Task<IReadOnlyList<DomainMatch>> BrowseAsync(DomainTarget target, DomainAccount account, string text, CancellationToken cancellationToken)
+    {
+        CheckAccount(account);
+
+        return Task.FromResult<IReadOnlyList<DomainMatch>>(
+        [
+            .. _people.Values.Where(person => person.IsActive && person.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .Select(person => new DomainMatch(person.Sid, person.Name, null, DomainPrincipalKind.User)),
+            .. _groups.Where(group => group.Key.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .Select(group => new DomainMatch(group.Value, group.Key, null, DomainPrincipalKind.Group)),
+            .. "Administrators".Contains(text, StringComparison.OrdinalIgnoreCase)
+                ? [new DomainMatch("S-1-5-32-544", "Administrators", null, DomainPrincipalKind.Group)]
+                : Array.Empty<DomainMatch>(),
+        ]);
+    }
+
     public Task<DomainUser?> GetUserAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken)
     {
         CheckAccount(account);
