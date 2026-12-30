@@ -109,7 +109,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
                     if (result.Code == LdapResult.ConstraintViolation)
                     {
-                        throw new DomainException(DomainFailure.AddressTaken, $"The directory refused the account with error {result.Code}: {result.Message}");
+                        throw new DomainException(DomainFailure.AddressTaken, "Another account has this web address.");
                     }
 
                     Expect(result, "new account");
@@ -228,10 +228,12 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 var entries = await directory.SearchAsync(
                     DomainNames.BaseDn(target.Domain),
                     LdapScope.Subtree,
-                    LdapFilter.Any(
-                        LdapFilter.Equal("sAMAccountName", name),
-                        LdapFilter.Equal("userPrincipalName", name),
-                        LdapFilter.Equal("cn", name)),
+                    name.StartsWith("S-1-", StringComparison.Ordinal) && Sid.TryToBytes(name) is { } sid
+                        ? LdapFilter.Equal("objectSid", sid)
+                        : LdapFilter.Any(
+                            LdapFilter.Equal("sAMAccountName", name),
+                            LdapFilter.Equal("userPrincipalName", name),
+                            LdapFilter.Equal("cn", name)),
                     50,
                     ["objectSid", "sAMAccountName", "sAMAccountType"],
                     cancellationToken).ConfigureAwait(false);

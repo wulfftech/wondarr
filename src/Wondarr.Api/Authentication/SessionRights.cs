@@ -3,12 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Wondarr.Api.Authentication.DomainSignIn;
 using Wondarr.Api.Authentication.ProxySignIn;
 
 namespace Wondarr.Api.Authentication;
 
 /// <summary>
-/// Which sessions may decide who gets in. Someone who comes in through the proxy has the whole app except what
+/// Which sessions may decide who gets in. Someone who comes in through the proxy or the domain has the whole app except what
 /// would still let them in after they are taken off the list: the API key, the backups that hold it, Wondarr's
 /// own login and the sign-in settings. Those need Wondarr's own login or the API key.
 /// </summary>
@@ -18,7 +19,8 @@ internal static class SessionRights
     public const string AuthTypeClaim = "AuthType";
 
     /// <summary>Whether <paramref name="user"/> may see the API key and change who gets in.</summary>
-    public static bool ManagesAccess(ClaimsPrincipal user) => !user.HasClaim(AuthTypeClaim, ProxySession.AuthType);
+    public static bool ManagesAccess(ClaimsPrincipal user) =>
+        !user.HasClaim(AuthTypeClaim, ProxySession.AuthType) && !user.HasClaim(AuthTypeClaim, DomainSession.AuthType);
 }
 
 /// <summary>Answers 403 to a session that may not decide who gets in (<see cref="SessionRights"/>).</summary>

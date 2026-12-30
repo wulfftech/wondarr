@@ -6702,6 +6702,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "problem",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LoginProblem"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -6989,6 +7008,234 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProxyCheckResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in": {
+      "get": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDomainSignInResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDomainSignInResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/join": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinDomainResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinDomainResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/command": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeDomainCommandResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeDomainCommandResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainCommandResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/connect": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/hosts": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDomainHostsResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDomainHostsResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/test": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DomainCheckItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/domain-sign-in/leave": {
+      "post": {
+        "tags": [
+          "DomainSignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveDomainResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveDomainResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSignInResource"
                 }
               }
             }
@@ -8821,6 +9068,123 @@
           }
         }
       },
+      "DomainCheckItem": {
+        "required": [
+          "name",
+          "ok",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DomainCommandResource": {
+        "required": [
+          "command"
+        ],
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          }
+        }
+      },
+      "DomainPrincipal": {
+        "required": [
+          "sid",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DomainPrincipalKind"
+          }
+        }
+      },
+      "DomainPrincipalKind": {
+        "enum": [
+          "user",
+          "group"
+        ],
+        "type": "string"
+      },
+      "DomainSignInResource": {
+        "required": [
+          "connected",
+          "secure",
+          "currentHost",
+          "domain",
+          "controller",
+          "accountName",
+          "hosts",
+          "allowed",
+          "windowsSignIn"
+        ],
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "secure": {
+            "type": "boolean"
+          },
+          "currentHost": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "domain": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "controller": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DomainPrincipal"
+            }
+          },
+          "windowsSignIn": {
+            "type": "boolean"
+          }
+        }
+      },
       "DownloadClientFieldResource": {
         "required": [
           "name",
@@ -10292,8 +10656,70 @@
           }
         }
       },
+      "JoinDomainResource": {
+        "required": [
+          "domain",
+          "controller",
+          "adminUsername",
+          "adminPassword",
+          "hosts"
+        ],
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "controller": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adminUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adminPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hosts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "JsonElement": {},
       "JsonNode": {},
+      "LeaveDomainResource": {
+        "type": "object",
+        "properties": {
+          "adminUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adminPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "LibraryLayout": {
         "enum": [
           "flat",
@@ -10527,6 +10953,9 @@
           }
         }
       },
+      "LoginProblem": {
+        "type": "integer"
+      },
       "LoginRule": {
         "enum": [
           "everyone",
@@ -10534,6 +10963,37 @@
           "off"
         ],
         "type": "string"
+      },
+      "MakeDomainCommandResource": {
+        "required": [
+          "domain",
+          "controller",
+          "hosts"
+        ],
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "controller": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hosts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "MatchBulkRequestResource": {
         "required": [
@@ -15053,6 +15513,37 @@
           }
         }
       },
+      "SetDomainHostsResource": {
+        "required": [
+          "adminUsername",
+          "adminPassword",
+          "hosts"
+        ],
+        "type": "object",
+        "properties": {
+          "adminUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adminPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hosts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SongAddResource": {
         "required": [
           "mbRecordingId",
@@ -17319,6 +17810,27 @@
           }
         }
       },
+      "UpdateDomainSignInResource": {
+        "required": [
+          "allowed",
+          "windowsSignIn"
+        ],
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "windowsSignIn": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateResource": {
         "required": [
           "currentVersion",
@@ -17979,6 +18491,9 @@
     },
     {
       "name": "ProxySignIn"
+    },
+    {
+      "name": "DomainSignIn"
     },
     {
       "name": "Album"

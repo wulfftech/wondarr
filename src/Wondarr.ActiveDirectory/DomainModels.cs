@@ -103,7 +103,7 @@ public interface IDomainClient
     /// <summary>The users and security groups a typed name can mean.</summary>
     /// <param name="target">The domain.</param>
     /// <param name="account">Wondarr's account.</param>
-    /// <param name="name">An account name, a group's displayed name or a <c>name@domain</c>.</param>
+    /// <param name="name">An account name, a group's displayed name, a <c>name@domain</c> or an identifier.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     Task<IReadOnlyList<DomainPrincipal>> FindAsync(DomainTarget target, DomainAccount account, string name, CancellationToken cancellationToken);
 

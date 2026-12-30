@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Wondarr.Api.Authentication.DomainSignIn;
 using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
@@ -44,11 +45,11 @@ internal static class FormsSession
     /// <summary>
     /// Rejects a ticket whose stamp no longer matches the stored credentials. A ticket without a
     /// stamp (issued before stamps existed) is rejected too: it signs in again once. A session the proxy
-    /// started has a stamp of its own and is checked against the proxy settings instead.
+    /// started, or a domain account, has a stamp of its own and is checked against those settings instead.
     /// </summary>
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
-        if (await IsCurrentAsync(context.HttpContext, context.Principal).ConfigureAwait(false))
+        if (await IsCurrentAsync(context.HttpContext, context.Principal, context.Properties.IssuedUtc).ConfigureAwait(false))
         {
             return;
         }
@@ -63,16 +64,27 @@ internal static class FormsSession
         }
     }
 
-    private static async Task<bool> IsCurrentAsync(HttpContext context, ClaimsPrincipal? principal)
+    private static async Task<bool> IsCurrentAsync(HttpContext context, ClaimsPrincipal? principal, DateTimeOffset? issued)
     {
         var stamp = principal?.FindFirst(StampClaim)?.Value;
+        var startedBy = principal?.FindFirst(SessionRights.AuthTypeClaim)?.Value;
 
-        if (principal?.FindFirst(SessionRights.AuthTypeClaim)?.Value == ProxySession.AuthType)
+        if (startedBy == DomainSession.AuthType)
+        {
+            return DomainSession.Read(principal!) is { } session &&
+                issued is { } started &&
+                await context.RequestServices
+                    .GetRequiredService<DomainSignInService>()
+                    .IsSessionValidAsync(session.Sid, session.PasswordSet, session.Stamp, started, context.RequestAborted)
+                    .ConfigureAwait(false);
+        }
+
+        if (startedBy == ProxySession.AuthType)
         {
             var proxy = context.RequestServices.GetRequiredService<ProxySignInService>();
             var state = await proxy.GetAsync(context.RequestAborted).ConfigureAwait(false);
 
-            return proxy.IsSessionValid(context.Request, state, principal.FindFirst("user")?.Value, stamp);
+            return proxy.IsSessionValid(context.Request, state, principal!.FindFirst("user")?.Value, stamp);
         }
 
         var credentials = context.RequestServices.GetRequiredService<ICredentialStore>();

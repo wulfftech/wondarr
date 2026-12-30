@@ -64,6 +64,9 @@ var configured = builder.Configuration.GetSection("Server").Get<ServerOptions>()
 var bindAddress = string.IsNullOrWhiteSpace(configured.BindAddress) ? "*" : configured.BindAddress;
 builder.WebHost.UseUrls($"http://{bindAddress}:{configured.Port}");
 
+// A browser's domain ticket lists every group its owner is in, and all of it is one header.
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestHeadersTotalSize = 64 * 1024);
+
 var app = builder.Build();
 
 if (adoptedLegacyDatabase)

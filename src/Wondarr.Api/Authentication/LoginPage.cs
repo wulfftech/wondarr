@@ -2,6 +2,28 @@ using System.Text.Encodings.Web;
 
 namespace Wondarr.Api.Authentication;
 
+/// <summary>Why a sign-in failed, where "wrong username or password" would send the person the wrong way.</summary>
+public enum LoginProblem
+{
+    /// <summary>The right password of somebody who is not on the allowed list.</summary>
+    NotAllowed,
+
+    /// <summary>The domain wants the password changed.</summary>
+    PasswordExpired,
+
+    /// <summary>Too many wrong passwords for this account.</summary>
+    TooMany,
+
+    /// <summary>The domain did not answer.</summary>
+    Unavailable,
+
+    /// <summary>The page was opened over plain http.</summary>
+    Https,
+
+    /// <summary>The browser had no usable ticket.</summary>
+    Windows,
+}
+
 /// <summary>
 /// The server-rendered login form behind <c>GET /login</c>. Deliberately self-contained: inline
 /// CSS, no scripts, no build step, so it works before the SPA is served (P0-08).
@@ -82,6 +104,12 @@ internal static class LoginPage
         </form>
         """;
 
+    private const string WindowsForm = """
+        <form method="get" action="__FORM_ACTION__">
+        __RETURN_URL__<button class="alt" type="submit">Sign in with Windows</button>
+        </form>
+        """;
+
     private const string RemoteHint =
         """<p class="hint">No login exists yet. Create it from a device on the same network as Wondarr, or under Settings → General.</p>""";
 
@@ -114,6 +142,20 @@ internal static class LoginPage
         LocalHostRequired,
     }
 
+    /// <summary>The words for a sign-in that failed for more than a wrong password.</summary>
+    /// <param name="problem">What went wrong.</param>
+    /// <param name="minutes">How long to wait, after too many wrong passwords.</param>
+    public static string Describe(LoginProblem problem, int? minutes) => problem switch
+    {
+        LoginProblem.NotAllowed => "This account may not use Wondarr.",
+        LoginProblem.PasswordExpired => "Your domain password has to be changed first.",
+        LoginProblem.TooMany => $"Too many wrong passwords for this account. Try again in {Math.Clamp(minutes ?? 1, 1, 1440)} min.",
+        LoginProblem.Unavailable => "The domain does not answer. Use Wondarr's own login, or try again later.",
+        LoginProblem.Https => "Open Wondarr by its https address to use a domain account.",
+        LoginProblem.Windows => "Windows sign-in did not work. Type your username and password.",
+        _ => "Incorrect username or password.",
+    };
+
     /// <summary>Renders the page for the given URL base and state.</summary>
     /// <param name="urlBase">The URL base the app is served under.</param>
     /// <param name="loginFailed">Whether to show the "incorrect username or password" error.</param>
@@ -123,6 +165,7 @@ internal static class LoginPage
     /// <param name="username">The username to keep filled in on the create form. A password is never echoed.</param>
     /// <param name="notice">A plain notice to show above the sign-in form.</param>
     /// <param name="proxyUser">The person the proxy names, who signed out and can come back with one click.</param>
+    /// <param name="windowsSignIn">Whether to offer signing in with the ticket of a domain PC.</param>
     /// <param name="host">The <c>Host</c> the caller used, without a port. Only the untrusted-host and local-host-required pages show it.</param>
     public static string Render(
         string urlBase,
@@ -133,7 +176,8 @@ internal static class LoginPage
         string? username = null,
         string? notice = null,
         string? host = null,
-        string? proxyUser = null)
+        string? proxyUser = null,
+        bool windowsSignIn = false)
     {
         // Carry returnUrl through the form so a retry still lands on the page first asked for;
         // POST /login and POST /login/setup re-validate it as a local URL before redirecting.
@@ -177,6 +221,17 @@ internal static class LoginPage
                     body += ProxyForm
                         .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/proxy{query}"), StringComparison.Ordinal)
                         .Replace(UsernameToken, encoder.Encode(proxyUser), StringComparison.Ordinal);
+                }
+
+                if (windowsSignIn)
+                {
+                    // A form sent with GET drops the query of its address, so the way back goes in a field.
+                    var field = string.IsNullOrEmpty(returnUrl)
+                        ? string.Empty
+                        : $"""<input type="hidden" name="returnUrl" value="{encoder.Encode(returnUrl)}">""";
+                    body += WindowsForm
+                        .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/windows"), StringComparison.Ordinal)
+                        .Replace("__RETURN_URL__", field, StringComparison.Ordinal);
                 }
 
                 if (!string.IsNullOrEmpty(notice))

@@ -32,7 +32,7 @@ internal static class ProxySession
             new AuthenticationProperties
             {
                 AllowRefresh = false,
-                ExpiresUtc = DateTimeOffset.UtcNow.Add(Lifetime),
+                ExpiresUtc = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().Add(Lifetime),
             }).ConfigureAwait(false);
     }
 }

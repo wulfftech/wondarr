@@ -1,7 +1,9 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Wondarr.ActiveDirectory;
 using Wondarr.Api.Authentication;
+using Wondarr.Api.Authentication.DomainSignIn;
 using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Api.Frontend;
 using Wondarr.Api.Requests;
@@ -80,6 +82,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<EventTokenService>();
         services.AddSingleton<WebClientTokens>();
         services.AddSingleton<ProxySignInService>();
+        services.AddSingleton<IDomainClient, DomainClient>();
+        services.AddSingleton<PasswordAttempts>();
+        services.AddSingleton<DomainSignInService>();
         services.AddLoginRateLimiting();
         services.AddSingleton<RequestPageLimits>();
 

@@ -68,6 +68,20 @@ public static class Sid
         return bytes;
     }
 
+    /// <summary>Makes the stored form, or <see langword="null"/> when the value is not a security identifier.</summary>
+    /// <param name="value">The written form.</param>
+    public static byte[]? TryToBytes(string value)
+    {
+        try
+        {
+            return ToBytes(value);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Whether <paramref name="sid"/> belongs to the domain <paramref name="domainSid"/>, not to another one or to the machine itself.</summary>
     /// <param name="sid">The identifier of a user or group.</param>
     /// <param name="domainSid">The identifier of the domain.</param>

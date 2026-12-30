@@ -33,6 +33,8 @@ public static class LoginRateLimiting
     /// <summary>The message after a 429 from the concurrency cap rather than the per-address window.</summary>
     public const string BusyMessage = "Wondarr is busy checking other sign-ins. Try again in a few seconds.";
 
+    private const string DomainSettingsPath = "/api/v1/config/domain-sign-in";
+
     // Only the per-address window knows when it resets; the concurrency cap does not, and clears in seconds.
     private const int BusyRetryAfterSeconds = 5;
 
@@ -87,9 +89,16 @@ public static class LoginRateLimiting
     }
 
     // Routing ignores case and a trailing slash, so the limiter must too: every request that can reach
-    // either action is limited.
-    private static bool IsLoginPost(HttpRequest request) =>
-        HttpMethods.IsPost(request.Method) && Normalise(request.Path) is "/login" or "/login/setup";
+    // one of these actions is limited. The settings ones try an admin's password on the domain, and a ticket
+    // costs work to check; asking for the ticket does not.
+    private static bool IsLoginPost(HttpRequest request) => Normalise(request.Path) switch
+    {
+        "/login" or "/login/setup" => HttpMethods.IsPost(request.Method),
+        "/login/windows" => request.Headers.Authorization.Count > 0,
+        DomainSettingsPath + "/join" or DomainSettingsPath + "/connect" or DomainSettingsPath + "/hosts" or DomainSettingsPath + "/leave" =>
+            HttpMethods.IsPost(request.Method),
+        _ => false,
+    };
 
     private static string Normalise(PathString path) =>
         (path.Value ?? string.Empty).TrimEnd('/').ToLowerInvariant();
@@ -136,6 +145,15 @@ public static class LoginRateLimiting
     {
         context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: windowRejected ? TooManyAttemptsMessage : BusyMessage)
+                .ExecuteAsync(context)
+                .ConfigureAwait(false);
+            return;
+        }
+
         context.Response.ContentType = "text/html; charset=utf-8";
 
         // The form posts the page itself, so a bare 429 would leave the user on a blank browser error.
