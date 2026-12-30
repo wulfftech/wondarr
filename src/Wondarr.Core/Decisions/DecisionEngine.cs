@@ -544,6 +544,28 @@ public sealed class DecisionEngine
             return;
         }
 
+        // A title that is the song plus a work credit ("Mangal Rang (From Ramayana)") is filed under the
+        // composer as often as under the singer. The length has to match. The sound check proves the
+        // recording, and a miss is remembered. A file whose own name is someone else is not tried.
+        if (WorkCreditMatches(context, candidate)
+            && FileNameNamesOtherArtist(context.MainArtists, context.SongTitle, candidate) is null
+            && !ArtistNamed(context, candidate))
+        {
+            if (context.CompilationMisses < LearnedEvidence.CompilationMissLimit)
+            {
+                return;
+            }
+
+            rejections.Add(new Rejection(
+                RejectionReason.ArtistMismatch,
+                string.Concat(
+                    "Artist mismatch: the title names the song and a work, and ",
+                    context.CompilationMisses.ToString(CultureInfo.InvariantCulture),
+                    " such files were other recordings.")));
+
+            return;
+        }
+
         // A compilation path ("Various Artists", "OST") never stands in for the artist, and a token or
         // two of the artist's name in a folder (the "Days" of "Nine Days") is not the artist either: the
         // artist must be the file name's or a whole folder's (an artist folder above an OST album), or
@@ -601,11 +623,10 @@ public sealed class DecisionEngine
     }
 
     /// <summary>
-    /// Whether a candidate passes the artist rule only because its own title is the song's in full on a
-    /// compilation path: neither the file name nor a whole folder names one of the song's artists, and the file
-    /// name names no other artist (such a file fails the rule, though a manual grab may still fetch it). The import
-    /// counts such files that the fingerprint check shows to be other recordings
-    /// (<see cref="LearnedEvidence.CompilationMissLimit"/>).
+    /// Whether a candidate passes the artist rule only on its title: a full title on a compilation path,
+    /// or the song's title plus a work credit. Neither the file name nor a whole folder names one of the
+    /// song's artists, and the file name names no other artist. The import counts such files that the
+    /// fingerprint check shows to be other recordings (<see cref="LearnedEvidence.CompilationMissLimit"/>).
     /// </summary>
     /// <param name="mainArtists">The song's main artists.</param>
     /// <param name="songTitle">The song's title as MusicBrainz lists it.</param>
@@ -621,13 +642,65 @@ public sealed class DecisionEngine
         ArgumentNullException.ThrowIfNull(songTitle);
         ArgumentNullException.ThrowIfNull(candidate);
 
-        return mainArtists.Count > 0
-            && !IsUnlistedContainer(candidate)
-            && ContainsCompilationMarker(candidate.RemotePath)
-            && !CompilationPathNamesArtist(mainArtists, candidate)
-            && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags)
-            && FileNameNamesOtherArtist(mainArtists, songTitle, candidate) is null;
+        if (mainArtists.Count == 0 || IsUnlistedContainer(candidate) || FileNameNamesOtherArtist(mainArtists, songTitle, candidate) is not null)
+        {
+            return false;
+        }
+
+        return (ContainsCompilationMarker(candidate.RemotePath)
+                && !CompilationPathNamesArtist(mainArtists, candidate)
+                && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags))
+            || (WorkCreditTitle(songTitle, candidate) && !CompilationPathNamesArtist(mainArtists, candidate));
     }
+
+    /// <summary>Whether the file's title is the song's plus a parenthetical the song's title does not have.</summary>
+    private static bool WorkCreditTitle(string songTitle, Candidate candidate)
+    {
+        if (songTitle.Contains('(') || songTitle.Contains('['))
+        {
+            return false;
+        }
+
+        var song = TextMatching.Normalize(VersionFlagParser.Parse(songTitle).BaseTitle);
+
+        return CreditsTheWork(CandidateTitle(candidate), song)
+            || CreditsTheWork(Path.GetFileNameWithoutExtension(LastSegment(candidate.RemotePath)), song);
+    }
+
+    /// <summary>
+    /// Whether the file's title is the song's plus a parenthetical the song's title does not have, and the
+    /// length is within tolerance. The parenthetical is a work credit, not another song.
+    /// </summary>
+    private static bool WorkCreditMatches(DecisionContext context, Candidate candidate)
+    {
+        return context.SongDurationMs is { } songMs
+            && candidate.DurationMs is { } candidateMs
+            && Math.Abs(songMs - candidateMs) <= Tolerance(context)
+            && WorkCreditTitle(context.SongTitle, candidate);
+    }
+
+    /// <summary>Whether <paramref name="text"/> is the song plus one parenthetical work credit.</summary>
+    private static bool CreditsTheWork(string text, string song)
+    {
+        if (!Parenthetical.IsMatch(text))
+        {
+            return false;
+        }
+
+        var bare = LeadingTrackNumber.Replace(Parenthetical.Replace(text, " "), " ");
+
+        return TextMatching.Normalize(bare) == song;
+    }
+
+    /// <summary>One parenthetical group, round or square.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Parenthetical = new(
+        @"\s*[\(\[][^\)\]]+[\)\]]\s*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A leading track number and its separator, so the title can be compared without it.</summary>
+    private static readonly System.Text.RegularExpressions.Regex LeadingTrackNumber = new(
+        @"^\s*\d{1,3}\s*[-.]?\s*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Whether the artist is genuinely matched: on a compilation path only the file name or a whole

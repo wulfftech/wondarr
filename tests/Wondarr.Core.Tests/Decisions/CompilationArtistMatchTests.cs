@@ -68,6 +68,21 @@ public sealed class CompilationArtistMatchTests
         Judge(Context(), remotePath).Rejections.Should().BeEmpty();
 
     [Fact]
+    public void Passes_a_file_filed_under_someone_else_when_the_title_names_the_work() =>
+        Judge(Context(), @"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (From Ramayana).mp3").Rejections.Should().BeEmpty();
+
+    [Fact]
+    public void Refuses_that_file_once_such_matches_were_other_recordings()
+    {
+        var decision = Judge(
+            Context() with { CompilationMisses = 2 },
+            @"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (From Ramayana).mp3");
+
+        decision.Rejections.Should().ContainSingle().Which.Reason.Should().Be(RejectionReason.ArtistMismatch);
+        decision.Accepted.Should().BeFalse();
+    }
+
+    [Fact]
     public void Passes_a_compilation_file_whose_artist_field_is_the_album_folder()
     {
         Judge(Context(), @"@@b\Various Artists\Kids Hits\Kids Hits - 05 - Sugar and Spice.mp3").Rejections.Should().BeEmpty();
