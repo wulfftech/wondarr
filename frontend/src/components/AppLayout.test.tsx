@@ -284,4 +284,31 @@ describe('AppLayout', () => {
 
     expect(names.indexOf('Toggle the colour scheme') - names.indexOf('Send feedback')).toBe(1);
   });
+
+  it('lists Settings and System last, with the System pages under System', async () => {
+    const user = userEvent.setup();
+    renderLayout();
+
+    const nav = screen.getByRole('navigation');
+    const system = within(nav).getByRole('button', { name: 'System' });
+
+    expect(within(nav).queryByRole('link', { name: 'Updates' })).not.toBeInTheDocument();
+
+    await user.click(system);
+
+    for (const name of ['Status', 'Updates', 'Tasks', 'Backup', 'Logs']) {
+      expect(await within(nav).findByRole('link', { name })).toBeVisible();
+    }
+
+    const labels = [...nav.querySelectorAll('a, button')].map((item) => item.textContent);
+    expect(labels.slice(labels.indexOf('Settings'))).toEqual([
+      'Settings',
+      'System',
+      'Status',
+      'Updates',
+      'Tasks',
+      'Backup',
+      'Logs',
+    ]);
+  });
 });

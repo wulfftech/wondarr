@@ -4,6 +4,7 @@ import {
   Badge,
   Burger,
   Group,
+  Image,
   NavLink as MantineNavLink,
   Text,
   Tooltip,
@@ -23,6 +24,7 @@ import {
   Plus,
   Radio,
   ScrollText,
+  Server,
   Settings,
   Star,
   Sun,
@@ -39,6 +41,7 @@ import { useMusicVideosEnabled } from '../api/musicVideos';
 import { useMatchQueueTotal } from '../api/references';
 import { useRequestStatus } from '../api/requests';
 import { isProblem } from '../api/types';
+import iconUrl from '../../public/icon.svg';
 import { FeedbackButton } from './FeedbackButton';
 import { UpdateBadge } from './UpdateBadge';
 
@@ -51,12 +54,21 @@ const NAV_ITEMS = [
   { to: '/requests', match: ['/requests'], label: 'Requests', icon: Inbox },
   { to: '/activity', match: ['/activity'], label: 'Activity', icon: Activity },
   { to: '/settings', match: ['/settings'], label: 'Settings', icon: Settings },
-  { to: '/system/status', match: ['/system/status'], label: 'System', icon: HeartPulse },
+] as const;
+
+/** Under System, which opens by itself while one of them is on screen. */
+const SYSTEM_ITEMS = [
+  { to: '/system/status', match: ['/system/status'], label: 'Status', icon: HeartPulse },
   { to: '/system/updates', match: ['/system/updates'], label: 'Updates', icon: Download },
   { to: '/system/tasks', match: ['/system/tasks'], label: 'Tasks', icon: Timer },
   { to: '/system/backup', match: ['/system/backup'], label: 'Backup', icon: Archive },
   { to: '/system/logs', match: ['/system/logs'], label: 'Logs', icon: ScrollText },
 ] as const;
+
+/** Whether the page at `pathname` belongs to a menu item. */
+function isOpen(pathname: string, match: readonly string[]): boolean {
+  return match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 /** The count of health checks that are not `ok`, or `null` while the list is unknown. */
 function useProblemCount(): number | null {
@@ -147,6 +159,18 @@ export function AppLayout() {
   const pendingRequests = Number(requests?.pending ?? 0);
   const { pathname } = useLocation();
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
+  const inSystem = pathname.startsWith('/system/');
+  const [systemOpened, setSystemOpened] = useState(inSystem);
+  const [wasInSystem, setWasInSystem] = useState(inSystem);
+
+  // Arriving at a System page any other way (a badge, a link) opens the group; leaving keeps it as it is.
+  if (inSystem !== wasInSystem) {
+    setWasInSystem(inSystem);
+
+    if (inSystem) {
+      setSystemOpened(true);
+    }
+  }
 
   // Below the breakpoint the navbar covers the page, so every navigation closes it.
   useEffect(() => {
@@ -163,7 +187,10 @@ export function AppLayout() {
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={navOpened} onClick={toggleNav} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />
-            <Text fw={600}>{instanceName}</Text>
+            <Group gap={8} wrap="nowrap">
+              <Image src={iconUrl} alt="" w={26} h={26} />
+              <Text fw={600}>{instanceName}</Text>
+            </Group>
           </Group>
           <Group gap="sm" wrap="nowrap">
             {showDisconnected && (
@@ -194,7 +221,7 @@ export function AppLayout() {
               key={to}
               component={NavLink}
               to={to}
-              active={match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))}
+              active={isOpen(pathname, match)}
               label={label}
               // Following the link to the page already open changes no pathname, so close on the tap itself.
               onClick={closeNav}
@@ -219,6 +246,27 @@ export function AppLayout() {
             />
           ),
         )}
+        <MantineNavLink
+          component="button"
+          type="button"
+          label="System"
+          leftSection={<Server size={16} />}
+          childrenOffset="md"
+          opened={systemOpened}
+          onChange={setSystemOpened}
+        >
+          {SYSTEM_ITEMS.map(({ to, match, label, icon: Icon }) => (
+            <MantineNavLink
+              key={to}
+              component={NavLink}
+              to={to}
+              active={isOpen(pathname, match)}
+              label={label}
+              onClick={closeNav}
+              leftSection={<Icon size={16} />}
+            />
+          ))}
+        </MantineNavLink>
       </AppShell.Navbar>
 
       <AppShell.Main>
