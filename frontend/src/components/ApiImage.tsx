@@ -2,6 +2,7 @@ import { Image, type ImageProps } from '@mantine/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { apiOrigin } from '../api/client';
 import { useAppConfig } from '../api/context';
+import { sessionFetch } from '../api/session';
 
 interface ApiImageProps extends Omit<ImageProps, 'src'> {
   /** The API path, from the URL base on: `/api/v1/…`. */
@@ -13,8 +14,8 @@ interface ApiImageProps extends Omit<ImageProps, 'src'> {
 }
 
 /**
- * A picture the API serves. An `<img>` cannot send the API key, and the API answers 401 without it, so the
- * picture is fetched with the key and shown from memory.
+ * A picture the API serves. An `<img>` cannot send the session header, and the API answers 401 without it, so the
+ * picture is fetched with it and shown from memory.
  */
 export function ApiImage({ path, pending = null, fallback = null, ...image }: ApiImageProps) {
   const config = useAppConfig();
@@ -26,11 +27,7 @@ export function ApiImage({ path, pending = null, fallback = null, ...image }: Ap
 
     const load = async () => {
       try {
-        const response = await fetch(`${apiOrigin(config)}${path}`, {
-          headers: { 'X-Api-Key': config.apiKey },
-          credentials: 'same-origin',
-          signal: controller.signal,
-        });
+        const response = await sessionFetch(`${apiOrigin(config)}${path}`, { signal: controller.signal });
         const blob = response.ok ? await response.blob() : null;
 
         if (controller.signal.aborted) {

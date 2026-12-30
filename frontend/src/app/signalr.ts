@@ -2,17 +2,21 @@ import { HubConnectionBuilder, type HubConnection, type IRetryPolicy } from '@mi
 import type { QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { AppConfig } from '../api/bootstrap';
+import { apiOrigin } from '../api/client';
+import { ApiError } from '../api/errors';
 import { HEALTH_QUERY_KEY, TASKS_QUERY_KEY } from '../api/hooks';
 import { MUSIC_VIDEO_KEY } from '../api/musicVideos';
 import { INTERACTIVE_SEARCH_QUERY_KEY, QUEUE_QUERY_KEY } from '../api/queue';
 import { MATCH_QUEUE_QUERY_KEY } from '../api/references';
 import { COMMANDS_QUERY_KEY, invalidateLibrary, isFinished, SONGS_QUERY_KEY } from '../api/songs';
+import { sessionFetch } from '../api/session';
+import type { components } from '../api/schema';
 import { asHealthEntries } from '../api/types';
 import { REQUESTS_QUERY_KEY } from '../api/requests';
 import { UPDATE_QUERY_KEY } from '../api/update';
 import { HISTORY_QUERY_KEY, WANTED_QUERY_KEY } from '../api/wanted';
 
-/** The hub the API broadcasts on. Guarded by the `SignalR` policy, hence the API key. */
+/** The hub the API broadcasts on. Guarded by the `SignalR` policy, hence the event token. */
 const HUB_PATH = 'signalr/events';
 
 /** The event name the server sends every message under. */
@@ -182,6 +186,24 @@ export function applyEventMessage(queryClient: QueryClient, message: unknown): v
   }
 }
 
+/**
+ * Asks for the token that opens the stream: a WebSocket cannot send the session header. SignalR asks again for each
+ * new connection, and the server closes the stream when its token ends, so a stream never outlives the session by
+ * more than an hour.
+ */
+async function fetchEventToken(config: AppConfig): Promise<string> {
+  const response = await sessionFetch(`${apiOrigin(config)}/api/v1/system/event-token`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status, 'The live updates could not be opened.');
+  }
+
+  return ((await response.json()) as components['schemas']['EventTokenResource']).token;
+}
+
 /** Called with `false` while the stream is down and `true` once it is up again. */
 type StatusListener = (connected: boolean) => void;
 
@@ -205,7 +227,7 @@ export function connectEventStream(
   onStatus: StatusListener = () => undefined,
 ): EventStream {
   const connection = new HubConnectionBuilder()
-    .withUrl(eventStreamUrl(config), { accessTokenFactory: () => config.apiKey })
+    .withUrl(eventStreamUrl(config), { accessTokenFactory: () => fetchEventToken(config) })
     .withAutomaticReconnect(neverGiveUpRetryPolicy)
     .build();
 

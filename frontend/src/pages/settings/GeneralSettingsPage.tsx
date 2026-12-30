@@ -40,8 +40,7 @@ function maskedKey(apiKey: string): string {
   return apiKey.length > 4 ? `${MASK}${apiKey.slice(-4)}` : MASK;
 }
 
-function ApiKeyBlock() {
-  const { apiKey } = useAppConfig();
+function ApiKeyBlock({ apiKey }: { apiKey: string }) {
   const [shown, setShown] = useState(false);
 
   return (
@@ -511,12 +510,14 @@ function InstanceCard() {
  * checks, and how this instance is reached.
  */
 export function GeneralSettingsPage() {
+  const { apiKey } = useAppConfig();
+
   return (
     <Stack gap="md">
       <Card withBorder padding="md">
         <Stack gap="lg">
           <Title order={4}>Security</Title>
-          <ApiKeyBlock />
+          {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
           <LoginBlock />
           <LocalHostBlock />
         </Stack>

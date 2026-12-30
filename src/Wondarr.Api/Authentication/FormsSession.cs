@@ -56,7 +56,13 @@ internal static class FormsSession
         }
 
         context.RejectPrincipal();
-        await context.HttpContext.SignOutAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false);
+
+        // A page polls the API all the time. A poll that was on its way while the login was changed must not
+        // delete the cookie the change has just issued, so only a page load clears a dead one.
+        if (!WebSessionAuthenticationHandler.IsWebRequest(context.HttpContext.Request))
+        {
+            await context.HttpContext.SignOutAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

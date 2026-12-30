@@ -70,6 +70,15 @@ describe('GeneralSettingsPage', () => {
     expect(screen.getByTestId('api-key')).toHaveTextContent('••••••••cdef');
   });
 
+  it('has no API key block for a session that may not have the key', async () => {
+    install({ configured: true, username: 'alice' }, NO_CONTENT);
+
+    renderApp(createTestConfig({ apiKey: null }));
+
+    await screen.findByText(/alice/);
+    expect(screen.queryByTestId('api-key')).not.toBeInTheDocument();
+  });
+
   it('shows the configured username, or that there is none', async () => {
     install({ configured: true, username: 'alice' }, NO_CONTENT);
 

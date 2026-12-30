@@ -508,6 +508,25 @@
         }
       }
     },
+    "/api/v1/system/event-token": {
+      "post": {
+        "tags": [
+          "EventToken"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTokenResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/status": {
       "get": {
         "tags": [
@@ -8905,6 +8924,26 @@
           },
           "isWeak": {
             "type": "boolean"
+          }
+        }
+      },
+      "EventTokenResource": {
+        "required": [
+          "token",
+          "expiresInSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -17538,6 +17577,9 @@
     },
     {
       "name": "DownloadToken"
+    },
+    {
+      "name": "EventToken"
     },
     {
       "name": "System"

@@ -28,8 +28,8 @@ namespace Wondarr.Api.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds the controllers and the authentication pipeline the *arrs use: an API key on
-    /// <c>/api/v1</c> by default, and the configured UI method for everything else.
+    /// Adds the controllers and the authentication pipeline the *arrs use: an API key, or the web UI's own
+    /// session, on <c>/api/v1</c> by default, and the configured UI method for everything else.
     /// </summary>
     public static IServiceCollection AddWondarrApi(this IServiceCollection services, WondarrPaths paths)
     {
@@ -69,13 +69,14 @@ public static class ServiceCollectionExtensions
             });
 
             // Require authentication on everything except the actions marked [AllowAnonymous].
-            options.FallbackPolicy = new AuthorizationPolicyBuilder("API")
+            options.FallbackPolicy = new AuthorizationPolicyBuilder("API", WebSessionAuthenticationHandler.SchemeName)
                 .RequireAuthenticatedUser()
                 .Build();
         });
 
         services.AddAppAuthentication();
         services.AddSingleton<DownloadTokenService>();
+        services.AddSingleton<EventTokenService>();
         services.AddLoginRateLimiting();
         services.AddSingleton<RequestPageLimits>();
 

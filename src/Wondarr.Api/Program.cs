@@ -113,9 +113,11 @@ app.UseAuthorization();
 app.UseMiddleware<UrlBaseMiddleware>(urlBase);
 app.MapControllers();
 
-// Browsers cannot set headers on a WebSocket handshake, so the SignalR scheme also accepts the key
-// as ?access_token= — which is why the hub gets its own policy rather than the API fallback.
-app.MapHub<EventsHub>("/signalr/events").RequireAuthorization("SignalR");
+// Browsers cannot set headers on a WebSocket handshake, so the SignalR scheme also accepts the key, or the
+// web UI's event token, as ?access_token= — which is why the hub gets its own policy rather than the API
+// fallback. A stream opened with an event token is closed when the token ends.
+app.MapHub<EventsHub>("/signalr/events", options => options.CloseOnAuthenticationExpiration = true)
+    .RequireAuthorization("SignalR");
 
 // The API's description and its reference page at /docs are served without a key: they describe the
 // open-source API surface and carry no data, and a browser opening /docs cannot send X-Api-Key.

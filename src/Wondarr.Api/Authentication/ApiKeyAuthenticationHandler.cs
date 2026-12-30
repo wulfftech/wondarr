@@ -35,6 +35,12 @@ public sealed class ApiKeyAuthenticationOptions : AuthenticationSchemeOptions
     /// the one path it was minted for, in place of the key.
     /// </summary>
     public bool AcceptDownloadToken { get; set; }
+
+    /// <summary>
+    /// Whether a token minted by <see cref="EventTokenService"/> authenticates in place of the key. The
+    /// ticket then ends when the token does.
+    /// </summary>
+    public bool AcceptEventToken { get; set; }
 }
 
 /// <summary>
@@ -47,6 +53,7 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
 
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly DownloadTokenService _downloadTokens;
+    private readonly EventTokenService _eventTokens;
 
     /// <summary>Initialises a new instance of the <see cref="ApiKeyAuthenticationHandler"/> class.</summary>
     public ApiKeyAuthenticationHandler(
@@ -54,11 +61,13 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
         ILoggerFactory logger,
         UrlEncoder encoder,
         IOptionsMonitor<ServerOptions> serverOptions,
-        DownloadTokenService downloadTokens)
+        DownloadTokenService downloadTokens,
+        EventTokenService eventTokens)
         : base(options, logger, encoder)
     {
         _serverOptions = serverOptions;
         _downloadTokens = downloadTokens;
+        _eventTokens = eventTokens;
     }
 
     /// <inheritdoc />
@@ -72,6 +81,15 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
             var tokenIdentity = new ClaimsIdentity([new Claim("DownloadToken", "true")], Options.AuthenticationType);
 
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(tokenIdentity), Options.Scheme)));
+        }
+
+        if (Options.AcceptEventToken && _eventTokens.Validate(providedApiKey) is { } ends)
+        {
+            var eventIdentity = new ClaimsIdentity([new Claim("EventToken", "true")], Options.AuthenticationType);
+            var eventProperties = new AuthenticationProperties { ExpiresUtc = ends };
+
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(new ClaimsPrincipal(eventIdentity), eventProperties, Options.Scheme)));
         }
 
         if (string.IsNullOrWhiteSpace(providedApiKey) || string.IsNullOrWhiteSpace(configuredApiKey))

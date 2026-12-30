@@ -1,7 +1,4 @@
-using System.Buffers.Text;
-using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Wondarr.Api.Authentication;
@@ -33,52 +30,11 @@ public sealed partial class DownloadTokenService
     public static bool IsDownloadPath(string? path) => path is not null && DownloadPathPattern().IsMatch(path);
 
     /// <summary>Mints a token for exactly <paramref name="path"/>.</summary>
-    public string Mint(string path)
-    {
-        var expires = _time.GetUtcNow().Add(Lifetime).ToUnixTimeSeconds();
-        var expiry = expires.ToString(CultureInfo.InvariantCulture);
-
-        return $"{expiry}.{Base64Url.EncodeToString(Sign(path, expiry))}";
-    }
+    public string Mint(string path) => ExpiringToken.Create(_key, path, _time.GetUtcNow().Add(Lifetime));
 
     /// <summary>Whether <paramref name="token"/> was minted for exactly <paramref name="path"/> and has not expired.</summary>
-    public bool IsValid(string? token, string path)
-    {
-        if (string.IsNullOrEmpty(token) || !IsDownloadPath(path))
-        {
-            return false;
-        }
-
-        var dot = token.IndexOf('.', StringComparison.Ordinal);
-
-        if (dot <= 0 || !long.TryParse(token.AsSpan(0, dot), NumberStyles.None, CultureInfo.InvariantCulture, out var expires))
-        {
-            return false;
-        }
-
-        if (expires < _time.GetUtcNow().ToUnixTimeSeconds())
-        {
-            return false;
-        }
-
-        byte[] provided;
-
-        try
-        {
-            provided = Base64Url.DecodeFromChars(token.AsSpan(dot + 1));
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        return CryptographicOperations.FixedTimeEquals(
-            Sign(path, expires.ToString(CultureInfo.InvariantCulture)),
-            provided);
-    }
-
-    private byte[] Sign(string path, string expiry) =>
-        HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes($"{path}\n{expiry}"));
+    public bool IsValid(string? token, string path) =>
+        IsDownloadPath(path) && ExpiringToken.Validate(_key, path, token, _time.GetUtcNow()) is not null;
 
     [GeneratedRegex(@"^(/api/v1/system/backup/[^/]+/download|/api/v1/log/file/[^/]+)$", RegexOptions.CultureInvariant)]
     private static partial Regex DownloadPathPattern();

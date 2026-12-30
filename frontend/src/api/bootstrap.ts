@@ -4,8 +4,11 @@ import { ApiError } from './errors';
 export interface AppConfig {
   /** The API root, including the URL base, e.g. `/wondarr/api/v1`. */
   apiRoot: string;
-  /** The API key. Never log or render this. */
-  apiKey: string;
+  /**
+   * The API key, for the settings page to show; `null` for a session that may not have it. The web UI itself
+   * works on its session (see `session.ts`) and never sends the key. Never log this.
+   */
+  apiKey: string | null;
   /** The configured URL base, or an empty string for the site root. */
   urlBase: string;
   /** The display name of this instance. */
@@ -71,7 +74,7 @@ export async function loadAppConfig(fetchImpl: typeof fetch = fetch): Promise<Ap
 
   return {
     apiRoot: readString(payload, 'apiRoot'),
-    apiKey: readString(payload, 'apiKey'),
+    apiKey: payload.apiKey === null ? null : readString(payload, 'apiKey'),
     urlBase: readString(payload, 'urlBase'),
     instanceName: readString(payload, 'instanceName'),
     version: readString(payload, 'version'),

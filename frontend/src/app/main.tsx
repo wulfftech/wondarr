@@ -6,7 +6,7 @@ import { loadAppConfig } from '../api/bootstrap';
 import { App } from './App';
 
 /**
- * Boots the shell: read `initialize.json` (which carries the URL base and the API key), then render.
+ * Boots the shell: read `initialize.json` (which carries the URL base), then render.
  * A failure before that point leaves a plain message in the document instead of a blank page.
  */
 async function start(): Promise<void> {
