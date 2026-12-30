@@ -12,7 +12,7 @@ namespace Wondarr.Core.Decisions;
 /// <summary>
 /// The one copy of the compilation-miss rule (MATCHING_ENGINE.md §6.2) that the import, the file remover and
 /// the learned-evidence backfill share: a candidate that passed the artist rule on a compilation path only on
-/// its title and its length (<see cref="DecisionEngine.PassesArtistOnTitleAlone"/>) and that turned out not to be the
+/// its full title (<see cref="DecisionEngine.PassesArtistOnTitleAlone"/>) and that turned out not to be the
 /// song counts one miss for the song, as one permanent blocklist row.
 /// </summary>
 internal static class LearnedMisses

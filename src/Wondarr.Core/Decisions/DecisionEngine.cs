@@ -544,25 +544,14 @@ public sealed class DecisionEngine
             return;
         }
 
-        // A title that is the song plus a work credit ("Mangal Rang (From Ramayana)") is filed under the
-        // composer as often as under the singer. The length has to match. The sound check proves the
-        // recording, and a miss is remembered. A file whose own name is someone else is not tried.
+        // A title that is the song plus a "from" credit ("Mangal Rang (From Ramayana)") is filed under the
+        // composer as often as under the singer. The length has to match, and the sound check proves the
+        // recording. A compilation miss is a different file and does not refuse this one. A file whose own
+        // name is someone else is not tried.
         if (WorkCreditMatches(context, candidate)
             && FileNameNamesOtherArtist(context.MainArtists, context.SongTitle, candidate) is null
             && !ArtistNamed(context, candidate))
         {
-            if (context.CompilationMisses < LearnedEvidence.CompilationMissLimit)
-            {
-                return;
-            }
-
-            rejections.Add(new Rejection(
-                RejectionReason.ArtistMismatch,
-                string.Concat(
-                    "Artist mismatch: the title names the song and a work, and ",
-                    context.CompilationMisses.ToString(CultureInfo.InvariantCulture),
-                    " such files were other recordings.")));
-
             return;
         }
 
@@ -623,10 +612,10 @@ public sealed class DecisionEngine
     }
 
     /// <summary>
-    /// Whether a candidate passes the artist rule only on its title: a full title on a compilation path,
-    /// or the song's title plus a work credit. Neither the file name nor a whole folder names one of the
-    /// song's artists, and the file name names no other artist. The import counts such files that the
-    /// fingerprint check shows to be other recordings (<see cref="LearnedEvidence.CompilationMissLimit"/>).
+    /// Whether a candidate passes the artist rule only because its own title is the song's in full on a
+    /// compilation path: neither the file name nor a whole folder names one of the song's artists, and the file
+    /// name names no other artist. The import counts such files that the fingerprint check shows to be other
+    /// recordings (<see cref="LearnedEvidence.CompilationMissLimit"/>). A "from" credit is not one of these.
     /// </summary>
     /// <param name="mainArtists">The song's main artists.</param>
     /// <param name="songTitle">The song's title as MusicBrainz lists it.</param>
@@ -647,10 +636,9 @@ public sealed class DecisionEngine
             return false;
         }
 
-        return (ContainsCompilationMarker(candidate.RemotePath)
-                && !CompilationPathNamesArtist(mainArtists, candidate)
-                && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags))
-            || (WorkCreditTitle(songTitle, candidate) && !CompilationPathNamesArtist(mainArtists, candidate));
+        return ContainsCompilationMarker(candidate.RemotePath)
+            && !CompilationPathNamesArtist(mainArtists, candidate)
+            && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags);
     }
 
     /// <summary>Whether the file's title is the song's plus a parenthetical the song's title does not have.</summary>
@@ -668,8 +656,9 @@ public sealed class DecisionEngine
     }
 
     /// <summary>
-    /// Whether the file's title is the song's plus a parenthetical the song's title does not have, and the
-    /// length is within tolerance. The parenthetical is a work credit, not another song.
+    /// Whether the file's title is the song's plus a "from" credit, and the length is within tolerance.
+    /// The same "from" a bracket uses to name a film (<c>SoulseekFilenameParser</c>). Another bracket,
+    /// such as "(Official Audio)" or "(Remastered)", is not one.
     /// </summary>
     private static bool WorkCreditMatches(DecisionContext context, Candidate candidate)
     {
@@ -679,10 +668,10 @@ public sealed class DecisionEngine
             && WorkCreditTitle(context.SongTitle, candidate);
     }
 
-    /// <summary>Whether <paramref name="text"/> is the song plus one parenthetical work credit.</summary>
+    /// <summary>Whether <paramref name="text"/> is the song plus a "from" credit.</summary>
     private static bool CreditsTheWork(string text, string song)
     {
-        if (!Parenthetical.IsMatch(text))
+        if (!Parenthetical.Matches(text).Any(NamesAWork))
         {
             return false;
         }
@@ -690,6 +679,15 @@ public sealed class DecisionEngine
         var bare = LeadingTrackNumber.Replace(Parenthetical.Replace(text, " "), " ");
 
         return TextMatching.Normalize(bare) == song;
+    }
+
+    /// <summary>Whether a bracket names a work: its words start with "from" and name something after it.</summary>
+    private static bool NamesAWork(System.Text.RegularExpressions.Match match)
+    {
+        var inner = match.Value.Trim().TrimStart('(', '[').TrimEnd(')', ']');
+        var words = TextMatching.Normalize(inner);
+
+        return words.StartsWith("from ", StringComparison.Ordinal) && words.Length > "from ".Length;
     }
 
     /// <summary>One parenthetical group, round or square.</summary>

@@ -7,7 +7,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 ### Fixed
 
 - A download is no longer refused as a different recording when MusicBrainz has no length for the recording its fingerprint matched. The title and artist must match, and the file must be as long as the song you added. A file refused for this before stays blocklisted until you remove its entries under **Activity → Blocklist**.
-- A file whose title is the song plus a work credit, such as "Mangal Rang (From Ramayana)", is tried when the length matches, even if the path names the composer rather than the singer. The sound check still decides, and after two such files are other recordings the artist is required again.
+- A file whose title is the song plus a "from" credit, such as "Mangal Rang (From Ramayana)", is tried when the length matches, even if the path names the composer rather than the singer. Another bracket, such as "(Official Audio)", is not one. The sound check still decides. A compilation miss does not refuse it.
 
 ## [0.1.29] — 2026-12-30
 
