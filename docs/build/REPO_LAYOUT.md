@@ -12,6 +12,7 @@ wondarr/
 │   │                              #   Decisions (rejections, scoring), Searching, Importing, Verification,
 │   │                              #   Identity, Metadata, Organizer, Tagging, References, ImportLists, Plex,
 │   │                              #   Notifications, Jobs, Persistence (EF Core, migrations), …
+│   ├── Wondarr.ActiveDirectory/   # Windows and Samba domains: Kerberos, a small LDAP client (ADR-0016)
 │   ├── Wondarr.Sources.Slskd/     # slskd HTTP client, the bundled-process supervisor, settings rendering
 │   ├── Wondarr.Sources.YouTube/   # YouTube Music (InnerTube) search, the yt-dlp runner, output policy
 │   ├── Wondarr.Sources.Torznab/   # Torznab, Newznab, Prowlarr, Gazelle; qBittorrent and SABnzbd
