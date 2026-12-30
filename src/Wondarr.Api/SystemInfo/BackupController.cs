@@ -3,6 +3,7 @@
 // backup's file name, a restore is staged and applied on the next start (Lidarr swaps the files in
 // place), and validation failures answer 400 problem details rather than throwing.
 
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Backup;
 using Microsoft.AspNetCore.Mvc;
 
@@ -73,6 +74,7 @@ public sealed class BackupController : ControllerBase
     /// <param name="id">The backup's id (its file name).</param>
     /// <returns>The zip, or 404 when no such backup exists.</returns>
     [HttpGet("{id}/download")]
+    [ManagesAccess]
     [Produces("application/zip")]
     [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK, "application/zip")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -90,6 +92,7 @@ public sealed class BackupController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><c>{ restartRequired: true }</c>, or 400 problem details when the archive is not a valid backup.</returns>
     [HttpPost("restore/{id}")]
+    [ManagesAccess]
     [Produces("application/json")]
     [ProducesResponseType<RestoreResource>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -101,6 +104,7 @@ public sealed class BackupController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><c>{ restartRequired: true }</c>, or 400 problem details when the archive is not a valid backup.</returns>
     [HttpPost("restore/upload")]
+    [ManagesAccess]
     [RequestSizeLimit(MaximumUploadBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaximumUploadBytes)]
     [Produces("application/json")]

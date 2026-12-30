@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
 using Microsoft.AspNetCore.Authentication;
@@ -42,15 +43,12 @@ internal static class FormsSession
 
     /// <summary>
     /// Rejects a ticket whose stamp no longer matches the stored credentials. A ticket without a
-    /// stamp (issued before stamps existed) is rejected too: it signs in again once.
+    /// stamp (issued before stamps existed) is rejected too: it signs in again once. A session the proxy
+    /// started has a stamp of its own and is checked against the proxy settings instead.
     /// </summary>
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
-        var credentials = context.HttpContext.RequestServices.GetRequiredService<ICredentialStore>();
-        var current = await credentials.GetStampAsync(context.HttpContext.RequestAborted).ConfigureAwait(false);
-        var ticketStamp = context.Principal?.FindFirst(StampClaim)?.Value;
-
-        if (current is not null && string.Equals(current, ticketStamp, StringComparison.Ordinal))
+        if (await IsCurrentAsync(context.HttpContext, context.Principal).ConfigureAwait(false))
         {
             return;
         }
@@ -63,6 +61,24 @@ internal static class FormsSession
         {
             await context.HttpContext.SignOutAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false);
         }
+    }
+
+    private static async Task<bool> IsCurrentAsync(HttpContext context, ClaimsPrincipal? principal)
+    {
+        var stamp = principal?.FindFirst(StampClaim)?.Value;
+
+        if (principal?.FindFirst(SessionRights.AuthTypeClaim)?.Value == ProxySession.AuthType)
+        {
+            var proxy = context.RequestServices.GetRequiredService<ProxySignInService>();
+            var state = await proxy.GetAsync(context.RequestAborted).ConfigureAwait(false);
+
+            return proxy.IsSessionValid(context.Request, state, principal.FindFirst("user")?.Value, stamp);
+        }
+
+        var credentials = context.RequestServices.GetRequiredService<ICredentialStore>();
+        var current = await credentials.GetStampAsync(context.RequestAborted).ConfigureAwait(false);
+
+        return current is not null && string.Equals(current, stamp, StringComparison.Ordinal);
     }
 
     /// <summary>

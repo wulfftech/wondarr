@@ -11,6 +11,8 @@ export interface AppConfig {
    * works on its session (see `session.ts`) and never sends the key. Never log this.
    */
   apiKey: string | null;
+  /** Whether this session may change who gets in; false for somebody who came in through the proxy. */
+  managesAccess: boolean;
   /** The configured URL base, or an empty string for the site root. */
   urlBase: string;
   /** The display name of this instance. */
@@ -38,6 +40,9 @@ function readString(source: Record<string, unknown>, key: string): string {
 
   return value;
 }
+
+/** The relative URL that ends the session and lands on the login page. */
+export const LOGOUT_PATH = 'logout';
 
 /** Sends the browser to the login page, keeping the URL base, then reports that it did. */
 export function redirectToLogin(): void {
@@ -78,6 +83,7 @@ export async function loadAppConfig(fetchImpl: typeof fetch = fetch): Promise<Ap
     apiRoot: readString(payload, 'apiRoot'),
     clientToken: readString(payload, 'clientToken'),
     apiKey: payload.apiKey === null ? null : readString(payload, 'apiKey'),
+    managesAccess: payload.managesAccess === true,
     urlBase: readString(payload, 'urlBase'),
     instanceName: readString(payload, 'instanceName'),
     version: readString(payload, 'version'),

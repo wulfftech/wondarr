@@ -1,0 +1,551 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using FluentAssertions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Wondarr.Api.Authentication;
+using Wondarr.Api.Authentication.ProxySignIn;
+using Wondarr.Api.Extensions;
+using Xunit;
+
+namespace Wondarr.Api.Tests;
+
+/// <summary>
+/// Sign-in by a reverse proxy that names the person in a header: who gets in, that nobody can without the
+/// proxy's key, what ends a session, and what such a session may not do.
+/// </summary>
+public sealed class ProxySignInTests : IDisposable
+{
+    private const string ProxyAddress = "192.168.1.2";
+    private const string UserHeader = "Remote-User";
+    private const string Username = "admin";
+    private const string Password = "correct horse battery";
+    private const string Settings = "/api/v1/config/proxy-sign-in";
+
+    private readonly List<WondarrAppFactory> _factories = [];
+
+    [Fact]
+    public async Task A_person_the_proxy_names_goes_straight_in_and_lands_where_they_were_going()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using var response = await ThroughProxyAsync(factory, browser, "/login?returnUrl=%2Fsongs%3Fpage%3D2", "Alice");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+        response.Headers.Location!.ToString().Should().Be("/songs?page=2");
+        (await ApiStatusAsync(factory, browser, "Alice")).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("/login")]
+    [InlineData("/login?returnUrl=/login")]
+    [InlineData("/login?returnUrl=/logout")]
+    [InlineData("/login?returnUrl=/LOGIN/%3Fa=b")]
+    [InlineData("/login?returnUrl=https://evil.example/")]
+    public async Task It_never_goes_round_in_circles_or_to_another_site(string path)
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using var response = await ThroughProxyAsync(factory, browser, path, "alice");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+        response.Headers.Location!.ToString().Should().Be("/");
+    }
+
+    [Fact]
+    public async Task The_name_counts_for_nothing_without_the_right_key()
+    {
+        using var factory = await CreateAsync("alice");
+
+        foreach (var keys in new string[][] { [], ["wrong"], [KeyOf(factory), "wrong"], [KeyOf(factory).ToUpperInvariant()] })
+        {
+            using var browser = Browser(factory);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/login", UriKind.Relative));
+            request.Headers.Add(UserHeader, "alice");
+
+            if (keys.Length > 0)
+            {
+                request.Headers.Add(ProxySignInService.KeyHeader, keys);
+            }
+
+            using var response = await browser.SendAsync(request);
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK, "the login page is shown");
+            response.Headers.Contains("Set-Cookie").Should().BeFalse();
+        }
+    }
+
+    [Theory]
+    [InlineData("mallory")]
+    [InlineData("alice,mallory")]
+    [InlineData("alice@example.com")]
+    public async Task Anyone_else_gets_the_login_page(string name)
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using var response = await ThroughProxyAsync(factory, browser, "/login", name);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.Contains("Set-Cookie").Should().BeFalse();
+        (await response.Content.ReadAsStringAsync()).Should().NotContain("Continue as");
+    }
+
+    [Fact]
+    public async Task Two_name_headers_are_nobody()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/login", UriKind.Relative));
+        request.Headers.Add(ProxySignInService.KeyHeader, KeyOf(factory));
+        request.Headers.Add(UserHeader, ["alice", "alice"]);
+
+        using var response = await browser.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_name_alone_opens_nothing_but_the_login()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        (await ApiStatusAsync(factory, browser, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Taking_a_person_off_the_list_ends_their_session()
+    {
+        using var factory = await CreateAsync("alice", "bob");
+        using var alice = await SignedInAsync(factory, "alice");
+        using var bob = await SignedInAsync(factory, "bob");
+
+        await SaveAsync(factory, enabled: true, "bob");
+
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+        (await ApiStatusAsync(factory, bob, "bob")).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Switching_off_ends_the_sessions_for_good()
+    {
+        using var factory = await CreateAsync("alice");
+        using var alice = await SignedInAsync(factory, "alice");
+
+        await SaveAsync(factory, enabled: false, "alice");
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+
+        await PassCheckAsync(factory);
+        await SaveAsync(factory, enabled: true, "alice");
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_new_key_ends_the_sessions_and_the_old_key()
+    {
+        using var factory = await CreateAsync("alice");
+        using var alice = await SignedInAsync(factory, "alice");
+        var oldKey = KeyOf(factory);
+
+        using var admin = Admin(factory);
+        using (var made = await admin.PostAsync(new Uri(Settings + "/key", UriKind.Relative), null))
+        {
+            made.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        KeyOf(factory).Should().NotBe(oldKey);
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+        using var response = await ThroughProxyAsync(factory, alice, "/login", "alice", oldKey);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "the login page is shown");
+    }
+
+    [Fact]
+    public async Task A_different_person_at_the_proxy_replaces_the_session()
+    {
+        using var factory = await CreateAsync("alice", "bob");
+        using var browser = await SignedInAsync(factory, "alice");
+
+        (await ApiStatusAsync(factory, browser, "bob")).Should().Be(HttpStatusCode.Unauthorized);
+
+        // A path the proxy lets through without a sign-in names nobody, and ends nothing.
+        (await ApiStatusAsync(factory, browser, name: null)).Should().Be(HttpStatusCode.OK);
+
+        using var response = await ThroughProxyAsync(factory, browser, "/login", "bob");
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+        (await ApiStatusAsync(factory, browser, "bob")).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task After_signing_out_the_page_waits_for_a_click()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = await SignedInAsync(factory, "alice");
+
+        using (var logout = await ThroughProxyAsync(factory, browser, "/logout", "alice"))
+        {
+            logout.StatusCode.Should().Be(HttpStatusCode.Found);
+        }
+
+        using (var page = await ThroughProxyAsync(factory, browser, "/login", "alice"))
+        {
+            page.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await page.Content.ReadAsStringAsync()).Should().Contain("Continue as alice").And.Contain("action=\"/login/proxy\"");
+        }
+
+        using (var click = await ThroughProxyAsync(factory, browser, "/login/proxy", "alice", method: HttpMethod.Post))
+        {
+            click.StatusCode.Should().Be(HttpStatusCode.Found);
+        }
+
+        (await ApiStatusAsync(factory, browser, "alice")).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Such_a_session_never_gets_what_would_let_it_back_in()
+    {
+        using var factory = await CreateAsync("alice");
+        using var alice = await SignedInAsync(factory, "alice");
+        using var admin = Admin(factory);
+        using var made = await admin.PostAsync(new Uri("/api/v1/system/backup", UriKind.Relative), null);
+        var backup = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        using (var bootstrap = await alice.GetAsync(new Uri("/initialize.json", UriKind.Relative)))
+        {
+            var body = await bootstrap.Content.ReadAsStringAsync();
+            body.Should().NotContain(factory.ApiKey);
+            using var json = JsonDocument.Parse(body);
+            json.RootElement.GetProperty("apiKey").ValueKind.Should().Be(JsonValueKind.Null);
+            json.RootElement.GetProperty("managesAccess").GetBoolean().Should().BeFalse();
+        }
+
+        (HttpMethod Method, string Path, object? Body)[] refused =
+        [
+            (HttpMethod.Get, Settings, null),
+            (HttpMethod.Put, Settings, new { enabled = true, userHeader = UserHeader, allowedUsers = new[] { "alice", "mallory" } }),
+            (HttpMethod.Post, Settings + "/key", null),
+            (HttpMethod.Put, "/api/v1/auth/user", new { username = "alice", password = "a password of mine" }),
+            (HttpMethod.Put, "/api/v1/config/security", new { requireLocalHost = false }),
+            (HttpMethod.Post, "/api/v1/config/security/require-login", null),
+            (HttpMethod.Get, $"/api/v1/system/backup/{backup}/download", null),
+            (HttpMethod.Post, $"/api/v1/system/backup/restore/{backup}", null),
+            (HttpMethod.Post, "/api/v1/system/backup/restore/upload", null),
+            (HttpMethod.Post, "/api/v1/system/download-token", new { path = $"/api/v1/system/backup/{backup}/download" }),
+        ];
+
+        foreach (var (method, path, body) in refused)
+        {
+            using var request = Web(factory, method, path);
+            request.Content = body is null ? null : JsonContent.Create(body);
+            using var response = await alice.SendAsync(request);
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{method} {path}");
+        }
+
+        // The rest of the app is theirs, a log file included.
+        using var log = Web(factory, HttpMethod.Post, "/api/v1/system/download-token");
+        log.Content = JsonContent.Create(new { path = "/api/v1/log/file/wondarr-1.json" });
+        using var allowed = await alice.SendAsync(log);
+        allowed.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Wondarrs_own_login_still_works_beside_the_proxy()
+    {
+        using var factory = await CreateAsync("alice");
+        using var browser = Browser(factory);
+
+        using (var login = await browser.PostAsync(
+            new Uri("/login", UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = Username, ["password"] = Password })))
+        {
+            login.StatusCode.Should().Be(HttpStatusCode.Found);
+        }
+
+        // The proxy names somebody else all along, and that does not take the owner's session away.
+        using var request = Web(factory, HttpMethod.Get, Settings, KeyOf(factory), "alice");
+        using var response = await browser.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task It_stops_when_the_local_network_may_skip_the_login()
+    {
+        using var factory = Create(("Server:AuthRequired", "DisabledForLocalAddresses"));
+        await SetLoginAsync(factory);
+
+        using var refused = await PutAsync(factory, enabled: true, "alice");
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("Require the login everywhere first.");
+    }
+
+    [Fact]
+    public async Task Switching_on_needs_a_proxy_that_passed_the_check_and_somebody_to_let_in()
+    {
+        using var factory = Create();
+        await SetLoginAsync(factory);
+        (await SettingsAsync(factory)).GetProperty("key").GetString().Should().HaveLength(64);
+
+        using (var untested = await PutAsync(factory, enabled: true, "alice"))
+        {
+            untested.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await untested.Content.ReadAsStringAsync()).Should().Contain("Test the proxy first.");
+        }
+
+        await PassCheckAsync(factory);
+
+        using (var nobody = await PutAsync(factory, enabled: true))
+        {
+            nobody.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await nobody.Content.ReadAsStringAsync()).Should().Contain("Add at least one user.");
+        }
+
+        using var saved = await PutAsync(factory, enabled: true, " alice ", "ALICE");
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SettingsAsync(factory)).GetProperty("allowedUsers").EnumerateArray().Select(user => user.GetString())
+            .Should().Equal("alice");
+    }
+
+    [Fact]
+    public async Task The_check_tells_a_good_proxy_from_one_that_lets_a_made_up_name_through()
+    {
+        using var factory = Create();
+        await SetLoginAsync(factory);
+        await SettingsAsync(factory);
+        const string probe = "made-up-0123456789abcdef";
+
+        (await CheckAsync(factory, probe, key: null, probe)).Should().Be("False unknown ");
+        (await CheckAsync(factory, probe, KeyOf(factory), probe)).Should().Be("True notOverwritten ");
+        (await CheckAsync(factory, probe, KeyOf(factory), "alice", probe)).Should().Be("True notOverwritten ");
+        (await CheckAsync(factory, probe, KeyOf(factory))).Should().Be("True missing ");
+        (await CheckAsync(factory, probe, KeyOf(factory), "alice")).Should().Be("True received alice");
+    }
+
+    [Theory]
+    [InlineData("X-Api-Key")]
+    [InlineData("Cookie")]
+    [InlineData("X-Forwarded-For")]
+    [InlineData("X-Wondarr-Proxy-Key")]
+    [InlineData("Remote User")]
+    [InlineData("")]
+    public async Task A_header_that_means_something_else_cannot_carry_the_name(string header)
+    {
+        using var factory = Create();
+        await SetLoginAsync(factory);
+        using var admin = Admin(factory);
+
+        using var response = await admin.PutAsJsonAsync(
+            new Uri(Settings, UriKind.Relative),
+            new { enabled = false, userHeader = header, allowedUsers = Array.Empty<string>() });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task The_key_is_stored_encrypted()
+    {
+        using var factory = await CreateAsync("alice");
+        await using var scope = factory.Services.CreateAsyncScope();
+
+        var stored = await scope.ServiceProvider
+            .GetRequiredService<Core.Persistence.ISettingsRepository>()
+            .GetAsync<JsonElement>(ProxySignInService.SettingKey, CancellationToken.None);
+
+        stored.GetRawText().Should().NotContain(KeyOf(factory)).And.Contain("alice");
+    }
+
+    [Fact]
+    public async Task Behind_the_proxy_one_persons_wrong_passwords_do_not_lock_out_the_rest()
+    {
+        using var factory = await CreateAsync("alice");
+
+        for (var attempt = 0; attempt < LoginRateLimiting.AttemptsPerMinute; attempt++)
+        {
+            (await WrongPasswordAsync(factory, "8.8.8.8")).Should().Be(HttpStatusCode.Found);
+        }
+
+        (await WrongPasswordAsync(factory, "8.8.8.8")).Should().Be(HttpStatusCode.TooManyRequests);
+
+        // The visitor can write what comes before the proxy's own entry, and it changes nothing.
+        (await WrongPasswordAsync(factory, "1.2.3.4, 8.8.8.8")).Should().Be(HttpStatusCode.TooManyRequests);
+        (await WrongPasswordAsync(factory, "8.8.4.4")).Should().Be(HttpStatusCode.Found);
+    }
+
+    [Fact]
+    public async Task Requiring_the_login_everywhere_needs_a_login_to_exist()
+    {
+        using var factory = Create(("Server:AuthRequired", "DisabledForLocalAddresses"));
+        using var admin = Admin(factory);
+
+        using var refused = await admin.PostAsync(new Uri("/api/v1/config/security/require-login", UriKind.Relative), null);
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("Set a username and password first.");
+    }
+
+    public void Dispose()
+    {
+        foreach (var factory in _factories)
+        {
+            factory.Dispose();
+        }
+    }
+
+    private static HttpClient Browser(WondarrAppFactory factory) => factory.CreateClient(ProxyAddress);
+
+    private static HttpClient Admin(WondarrAppFactory factory)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", factory.ApiKey);
+
+        return client;
+    }
+
+    private static string KeyOf(WondarrAppFactory factory) =>
+        factory.Services.GetRequiredService<ProxySignInService>().Loaded!.Key!;
+
+    private static HttpRequestMessage Web(WondarrAppFactory factory, HttpMethod method, string path, string? key = null, string? name = null)
+    {
+        var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        request.Headers.Add(WebSessionAuthenticationHandler.HeaderName, factory.Services.GetRequiredService<WebClientTokens>().Create());
+
+        if (key is not null)
+        {
+            request.Headers.Add(ProxySignInService.KeyHeader, key);
+        }
+
+        if (name is not null)
+        {
+            request.Headers.Add(UserHeader, name);
+        }
+
+        return request;
+    }
+
+    private static async Task<HttpResponseMessage> ThroughProxyAsync(
+        WondarrAppFactory factory,
+        HttpClient browser,
+        string path,
+        string name,
+        string? key = null,
+        HttpMethod? method = null)
+    {
+        using var request = new HttpRequestMessage(method ?? HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.Add(ProxySignInService.KeyHeader, key ?? KeyOf(factory));
+        request.Headers.Add(UserHeader, name);
+
+        return await browser.SendAsync(request);
+    }
+
+    private static async Task<HttpClient> SignedInAsync(WondarrAppFactory factory, string name)
+    {
+        var browser = Browser(factory);
+        using var response = await ThroughProxyAsync(factory, browser, "/login", name);
+        response.StatusCode.Should().Be(HttpStatusCode.Found);
+
+        return browser;
+    }
+
+    private static async Task<HttpStatusCode> ApiStatusAsync(WondarrAppFactory factory, HttpClient browser, string? name)
+    {
+        using var request = Web(factory, HttpMethod.Get, "/api/v1/system/status", KeyOf(factory), name);
+        using var response = await browser.SendAsync(request);
+
+        return response.StatusCode;
+    }
+
+    private static async Task<HttpStatusCode> WrongPasswordAsync(WondarrAppFactory factory, string forwardedFor)
+    {
+        using var browser = Browser(factory);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/login", UriKind.Relative))
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = Username, ["password"] = "wrong password" }),
+        };
+        request.Headers.Add(ProxySignInService.KeyHeader, KeyOf(factory));
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        using var response = await browser.SendAsync(request);
+
+        return response.StatusCode;
+    }
+
+    private static async Task<string> CheckAsync(WondarrAppFactory factory, string probe, string? key, params string[] names)
+    {
+        using var admin = Admin(factory);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/login/proxy/check", UriKind.Relative))
+        {
+            Content = JsonContent.Create(new { userHeader = UserHeader, probe }),
+        };
+
+        if (key is not null)
+        {
+            request.Headers.Add(ProxySignInService.KeyHeader, key);
+        }
+
+        if (names.Length > 0)
+        {
+            request.Headers.Add(UserHeader, names);
+        }
+
+        using var response = await admin.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        return $"{result.GetProperty("keyReceived").GetBoolean()} {result.GetProperty("userHeader").GetString()} {result.GetProperty("user").GetString()}";
+    }
+
+    private static async Task PassCheckAsync(WondarrAppFactory factory) =>
+        (await CheckAsync(factory, "made-up-0123456789abcdef", KeyOf(factory), "alice")).Should().Be("True received alice");
+
+    private static async Task<JsonElement> SettingsAsync(WondarrAppFactory factory)
+    {
+        using var admin = Admin(factory);
+
+        return await admin.GetFromJsonAsync<JsonElement>(new Uri(Settings, UriKind.Relative));
+    }
+
+    private static async Task<HttpResponseMessage> PutAsync(WondarrAppFactory factory, bool enabled, params string[] users)
+    {
+        using var admin = Admin(factory);
+
+        return await admin.PutAsJsonAsync(
+            new Uri(Settings, UriKind.Relative),
+            new { enabled, userHeader = UserHeader, allowedUsers = users });
+    }
+
+    private static async Task SaveAsync(WondarrAppFactory factory, bool enabled, params string[] users)
+    {
+        using var response = await PutAsync(factory, enabled, users);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private static async Task SetLoginAsync(WondarrAppFactory factory)
+    {
+        using var admin = Admin(factory);
+        using var response = await admin.PutAsJsonAsync(
+            new Uri("/api/v1/auth/user", UriKind.Relative),
+            new { username = Username, password = Password });
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    private async Task<WondarrAppFactory> CreateAsync(params string[] users)
+    {
+        var factory = Create();
+        await SetLoginAsync(factory);
+        await SettingsAsync(factory);
+        await PassCheckAsync(factory);
+        await SaveAsync(factory, enabled: true, users);
+
+        return factory;
+    }
+
+    private WondarrAppFactory Create(params (string Key, string Value)[] settings)
+    {
+        var factory = new WondarrAppFactory(TestConfiguration.Of(settings.Length > 0 ? settings : [("Server:AuthRequired", "Enabled")]));
+        _factories.Add(factory);
+
+        return factory;
+    }
+}

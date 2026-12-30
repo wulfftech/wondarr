@@ -30,6 +30,7 @@ public sealed class AuthUserController : ControllerBase
 
     /// <summary>Creates or replaces the credentials.</summary>
     [HttpPut]
+    [ManagesAccess]
     public async Task<IActionResult> Put([FromBody] UpdateAuthUserResource resource, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(resource.Username) || resource.Username.Length > MaxUsernameLength)
@@ -52,7 +53,7 @@ public sealed class AuthUserController : ControllerBase
 
         await _credentials.SetAsync(resource.Username, resource.Password, cancellationToken).ConfigureAwait(false);
 
-        if (session.Succeeded)
+        if (session.Succeeded && SessionRights.ManagesAccess(session.Principal))
         {
             await HttpContext.SignInAsync(
                 nameof(AuthenticationMethod.Forms),

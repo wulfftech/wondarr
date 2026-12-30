@@ -4,6 +4,14 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Proxy sign-in.** Authelia, Authentik or another sign-in proxy can sign people in, so nobody signs in twice. Under **Settings → General**, off by default: copy a key into the proxy and list who may come in. See [Sign in through a proxy](https://wulfftech.github.io/wondarr/guides/proxy-sign-in/).
+
+### Changed
+
+- The web UI works on your login session and no longer sends the API key. The API key works as before for other tools.
+
 ### Fixed
 
 - A download is no longer refused as a different recording when MusicBrainz has no length for the recording its fingerprint matched. The title and artist must match, and the file must be as long as the song you added. A file refused for this before stays blocklisted until you remove its entries under **Activity → Blocklist**.

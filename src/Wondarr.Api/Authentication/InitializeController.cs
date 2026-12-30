@@ -42,7 +42,8 @@ public sealed class InitializeController : ControllerBase
         return Ok(new InitializeResource(
             $"{options.UrlBase}/api/v1",
             _tokens.Create(),
-            options.ApiKey,
+            SessionRights.ManagesAccess(User) ? options.ApiKey : null,
+            SessionRights.ManagesAccess(User),
             options.UrlBase,
             "Wondarr",
             InformationalVersion));
@@ -56,14 +57,16 @@ public sealed class InitializeController : ControllerBase
 /// <summary>The <c>initialize.json</c> body. Carries the API key, so never log it.</summary>
 /// <param name="ApiRoot">The API root, including the URL base.</param>
 /// <param name="ClientToken">What the web UI sends in <c>X-Wondarr-Client</c> with every API request.</param>
-/// <param name="ApiKey">The configured API key.</param>
+/// <param name="ApiKey">The configured API key, or <see langword="null"/> for a session that may not have it.</param>
+/// <param name="ManagesAccess">Whether this session may change who gets in (<see cref="SessionRights"/>).</param>
 /// <param name="UrlBase">The configured URL base, or an empty string.</param>
 /// <param name="InstanceName">The display name of this instance.</param>
 /// <param name="Version">The informational version of the running assembly.</param>
 public sealed record InitializeResource(
     string ApiRoot,
     string ClientToken,
-    string ApiKey,
+    string? ApiKey,
+    bool ManagesAccess,
     string UrlBase,
     string InstanceName,
     string Version);

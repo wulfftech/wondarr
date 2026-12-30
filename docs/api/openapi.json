@@ -6873,6 +6873,129 @@
         }
       }
     },
+    "/api/v1/config/security/require-login": {
+      "post": {
+        "tags": [
+          "SecuritySettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecuritySettingsResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/proxy-sign-in": {
+      "get": {
+        "tags": [
+          "ProxySignIn"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySignInResource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ProxySignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxySignInUpdateResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxySignInUpdateResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/proxy-sign-in/key": {
+      "post": {
+        "tags": [
+          "ProxySignIn"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySignInResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/login/proxy/check": {
+      "post": {
+        "tags": [
+          "ProxySignIn"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyCheckResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyCheckResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyCheckResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/album/lookup": {
       "get": {
         "tags": [
@@ -10404,6 +10527,14 @@
           }
         }
       },
+      "LoginRule": {
+        "enum": [
+          "everyone",
+          "localNetworkSkips",
+          "off"
+        ],
+        "type": "string"
+      },
       "MatchBulkRequestResource": {
         "required": [
           "ids"
@@ -13242,6 +13373,119 @@
           }
         }
       },
+      "ProxyCheckResource": {
+        "required": [
+          "userHeader",
+          "probe"
+        ],
+        "type": "object",
+        "properties": {
+          "userHeader": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "probe": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProxyCheckResult": {
+        "required": [
+          "keyReceived",
+          "userHeader",
+          "user"
+        ],
+        "type": "object",
+        "properties": {
+          "keyReceived": {
+            "type": "boolean"
+          },
+          "userHeader": {
+            "$ref": "#/components/schemas/ProxyHeaderVerdict"
+          },
+          "user": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProxyHeaderVerdict": {
+        "enum": [
+          "unknown",
+          "received",
+          "missing",
+          "notOverwritten"
+        ],
+        "type": "string"
+      },
+      "ProxySignInResource": {
+        "required": [
+          "enabled",
+          "keyHeader",
+          "key",
+          "userHeader",
+          "allowedUsers"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "keyHeader": {
+            "type": "string"
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "userHeader": {
+            "type": "string"
+          },
+          "allowedUsers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProxySignInUpdateResource": {
+        "required": [
+          "enabled",
+          "userHeader",
+          "allowedUsers"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "userHeader": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowedUsers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "QualityDefinitionResource": {
         "required": [
           "id",
@@ -14778,7 +15022,9 @@
       "SecuritySettingsResource": {
         "required": [
           "requireLocalHost",
-          "requireLocalHostLocked"
+          "requireLocalHostLocked",
+          "loginRule",
+          "loginRuleLocked"
         ],
         "type": "object",
         "properties": {
@@ -14786,6 +15032,12 @@
             "type": "boolean"
           },
           "requireLocalHostLocked": {
+            "type": "boolean"
+          },
+          "loginRule": {
+            "$ref": "#/components/schemas/LoginRule"
+          },
+          "loginRuleLocked": {
             "type": "boolean"
           }
         }
@@ -17724,6 +17976,9 @@
     },
     {
       "name": "SecuritySettings"
+    },
+    {
+      "name": "ProxySignIn"
     },
     {
       "name": "Album"

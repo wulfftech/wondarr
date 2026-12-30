@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HEALTH_ENTRIES, SYSTEM_STATUS } from '../../test/fixtures';
-import { installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
+import { createTestConfig, installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
 
 beforeEach(() => {
   resetLocation('/system/backup');
@@ -64,6 +64,18 @@ function install(restore: Response = jsonResponse({ restartRequired: true })): v
 }
 
 describe('BackupPage', () => {
+  it('offers no download or restore to a session that may not have the API key', async () => {
+    install();
+
+    renderApp(createTestConfig({ apiKey: null, managesAccess: false }));
+
+    expect(await screen.findByRole('button', { name: `Delete ${BACKUP.name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back up now' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Download ${BACKUP.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Restore ${BACKUP.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restore from file/ })).not.toBeInTheDocument();
+  });
+
   it('lists the backups with their size and type', async () => {
     install();
 

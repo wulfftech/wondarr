@@ -36,6 +36,8 @@ internal static class LoginPage
         button { width: 100%; margin-top: 1.25rem; padding: 0.6rem; border: 0; border-radius: 0.25rem;
                  background: #6d5efc; color: #fff; font-size: 1rem; cursor: pointer; }
         .error { margin: 0 0 1rem; color: #ff8a8a; }
+        .alt { background: #34343c; }
+        form + form { margin-top: 0; }
         .hint { margin: 1rem 0 0; color: #b9b9c3; font-size: 0.875rem; }
         </style>
         </head>
@@ -72,6 +74,12 @@ internal static class LoginPage
         <button type="submit">Create login</button>
         </form>
         <p class="hint">No login exists yet. Choose the username and password you will sign in with.</p>
+        """;
+
+    private const string ProxyForm = """
+        <form method="post" action="__FORM_ACTION__">
+        <button class="alt" type="submit">Continue as __USERNAME__</button>
+        </form>
         """;
 
     private const string RemoteHint =
@@ -114,6 +122,7 @@ internal static class LoginPage
     /// <param name="error">An error to show in place of the login-failed one.</param>
     /// <param name="username">The username to keep filled in on the create form. A password is never echoed.</param>
     /// <param name="notice">A plain notice to show above the sign-in form.</param>
+    /// <param name="proxyUser">The person the proxy names, who signed out and can come back with one click.</param>
     /// <param name="host">The <c>Host</c> the caller used, without a port. Only the untrusted-host and local-host-required pages show it.</param>
     public static string Render(
         string urlBase,
@@ -123,7 +132,8 @@ internal static class LoginPage
         string? error = null,
         string? username = null,
         string? notice = null,
-        string? host = null)
+        string? host = null,
+        string? proxyUser = null)
     {
         // Carry returnUrl through the form so a retry still lands on the page first asked for;
         // POST /login and POST /login/setup re-validate it as a local URL before redirecting.
@@ -161,6 +171,13 @@ internal static class LoginPage
                 break;
             default:
                 body = SignInForm.Replace(FormActionToken, encoder.Encode($"{urlBase}/login{query}"), StringComparison.Ordinal);
+
+                if (proxyUser is not null)
+                {
+                    body += ProxyForm
+                        .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/proxy{query}"), StringComparison.Ordinal)
+                        .Replace(UsernameToken, encoder.Encode(proxyUser), StringComparison.Ordinal);
+                }
 
                 if (!string.IsNullOrEmpty(notice))
                 {

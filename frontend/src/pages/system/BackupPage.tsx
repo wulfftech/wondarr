@@ -27,6 +27,7 @@ import {
   useUploadRestore,
   type BackupResource,
 } from '../../api/system';
+import { useAppConfig } from '../../api/context';
 import { EmptyState, ErrorState, LoadingState } from '../../components/DataState';
 
 /** A byte count the way a file list shows it. */
@@ -59,6 +60,8 @@ type Pending =
  * answer again and then reloads — the settings, including the API key, are the backup's from then on.
  */
 export function BackupPage() {
+  // A backup holds the API key, so a session that may not have the key cannot download or restore one.
+  const { managesAccess } = useAppConfig();
   const download = useDownload();
   const backups = useBackups();
   const create = useCreateBackup();
@@ -129,7 +132,8 @@ export function BackupPage() {
       <Group justify="space-between">
         <Title order={2}>Backup</Title>
         <Group gap="sm">
-          <FileButton
+          {managesAccess && (
+<FileButton
             onChange={(file) => file !== null && setPending({ kind: 'upload', file })}
             accept=".zip,application/zip"
           >
@@ -139,6 +143,7 @@ export function BackupPage() {
               </Button>
             )}
           </FileButton>
+)}
           <Button leftSection={<Archive size={16} />} loading={create.isPending} onClick={() => create.mutate()}>
             Back up now
           </Button>
@@ -176,7 +181,9 @@ export function BackupPage() {
                   <Table.Td>{new Date(backup.time).toLocaleString()}</Table.Td>
                   <Table.Td>
                     <Group gap={4} wrap="nowrap">
-                      <Tooltip label="Download">
+                      {managesAccess && (
+<>
+<Tooltip label="Download">
                         <ActionIcon
                           variant="subtle"
                           onClick={() => download.mutate(backupDownloadTarget(backup.id))}
@@ -194,7 +201,9 @@ export function BackupPage() {
                           <RotateCcw size={16} />
                         </ActionIcon>
                       </Tooltip>
-                      <Tooltip label="Delete">
+</>
+)}
+<Tooltip label="Delete">
                         <ActionIcon
                           variant="subtle"
                           color="red"

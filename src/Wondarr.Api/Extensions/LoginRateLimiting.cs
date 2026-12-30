@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
 using Wondarr.Api.Authentication;
+using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Core.Configuration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -49,7 +50,7 @@ public static class LoginRateLimiting
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => IsLoginPost(context.Request)
                 ? RateLimitPartition.GetFixedWindowLimiter(
-                    PartitionKey(context.GetRemoteIp()),
+                    PartitionKey(CallerAddress(context)),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = AttemptsPerMinute,
@@ -60,6 +61,29 @@ public static class LoginRateLimiting
 
             options.OnRejected = WriteRejectionAsync;
         });
+    }
+
+    /// <summary>
+    /// The address to count. Behind a proxy every visitor shares the proxy's, so one person's wrong passwords
+    /// would lock out the rest; when the proxy proves itself with its key, the address it added counts.
+    /// </summary>
+    private static IPAddress? CallerAddress(HttpContext context)
+    {
+        // The settings are in memory once anyone has opened the login page, which comes before a post to it.
+        var state = context.RequestServices.GetRequiredService<ProxySignInService>().Loaded;
+
+        if (state is { Settings.Enabled: true } && ProxySignInService.HasKey(context.Request, state))
+        {
+            // The last entry is the one the proxy itself added; a visitor can write the ones before it.
+            var forwarded = context.Request.Headers["X-Forwarded-For"].ToString().Split(',')[^1].Trim();
+
+            if (IPAddress.TryParse(forwarded, out var address))
+            {
+                return address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+            }
+        }
+
+        return context.GetRemoteIp();
     }
 
     // Routing ignores case and a trailing slash, so the limiter must too: every request that can reach

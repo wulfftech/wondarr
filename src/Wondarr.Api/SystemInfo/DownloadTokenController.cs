@@ -34,7 +34,13 @@ public sealed class DownloadTokenController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        return Ok(new DownloadTokenResource(_tokens.Mint(request!.Path!), (int)DownloadTokenService.Lifetime.TotalSeconds));
+        // The token opens the download by itself, so the rule has to hold here as well.
+        if (DownloadTokenService.IsBackupPath(request!.Path) && !SessionRights.ManagesAccess(User))
+        {
+            return ManagesAccessAttribute.Refusal();
+        }
+
+        return Ok(new DownloadTokenResource(_tokens.Mint(request.Path!), (int)DownloadTokenService.Lifetime.TotalSeconds));
     }
 }
 

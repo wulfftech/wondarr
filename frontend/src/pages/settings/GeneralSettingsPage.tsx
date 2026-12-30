@@ -16,6 +16,7 @@ import {
 import { CircleAlert } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { AuthUserUpdateError, useAuthUser, useSetAuthUser } from '../../api/auth';
+import { LOGOUT_PATH } from '../../api/bootstrap';
 import { useAppConfig } from '../../api/context';
 import { useSystemStatus } from '../../api/hooks';
 import {
@@ -30,6 +31,7 @@ import { useSaveSecuritySettings, useSecuritySettings } from '../../api/security
 import { useSaveUpdateSettings, useUpdateSettings, type UpdateSettings } from '../../api/update';
 import { ErrorState, LoadingState } from '../../components/DataState';
 import { FeedbackSettingsCard } from './FeedbackSettingsCard';
+import { ProxySignInCard } from './ProxySignInCard';
 
 const MASK = '••••••••';
 const MAX_USERNAME_LENGTH = 64;
@@ -506,22 +508,34 @@ function InstanceCard() {
 }
 
 /**
- * Settings → General: the API key, the login account, the optional metadata keys, the feedback token, update
+ * Settings → General: the API key, the login account, sign-in through a proxy, the optional metadata keys, the feedback token, update
  * checks, and how this instance is reached.
  */
 export function GeneralSettingsPage() {
-  const { apiKey } = useAppConfig();
+  const { apiKey, managesAccess } = useAppConfig();
 
   return (
     <Stack gap="md">
       <Card withBorder padding="md">
         <Stack gap="lg">
           <Title order={4}>Security</Title>
-          {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
-          <LoginBlock />
-          <LocalHostBlock />
+          {managesAccess ? (
+            <>
+              {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
+              <LoginBlock />
+              <LocalHostBlock />
+            </>
+          ) : (
+            // Somebody who came in through the proxy may not change who gets in; Wondarr's own login may.
+            <Group>
+              <Button component="a" href={LOGOUT_PATH} variant="default">
+                Sign in with Wondarr&apos;s own login
+              </Button>
+            </Group>
+          )}
         </Stack>
       </Card>
+      {managesAccess && <ProxySignInCard />}
       <MetadataServicesCard />
       <FeedbackSettingsCard />
       <UpdatesCard />
