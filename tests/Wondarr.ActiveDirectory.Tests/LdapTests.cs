@@ -135,6 +135,37 @@ public sealed class LdapTests
     }
 
     [Fact]
+    public void The_first_message_has_to_be_the_first_one()
+    {
+        var theirs = new SealedMessages(Key, fromAcceptor: false, 70, isAcceptor: true);
+        theirs.Seal("dropped"u8);
+        var second = theirs.Seal("second"u8);
+
+        FluentActions.Invoking(() => new SealedMessages(Key, fromAcceptor: false, 1, firstAnswer: 70).Open(second))
+            .Should().Throw<InvalidDataException>();
+        Encoding.UTF8.GetString(new SealedMessages(Key, fromAcceptor: false, 1, firstAnswer: 71).Open(second)).Should().Be("second");
+    }
+
+    [Fact]
+    public void A_message_is_taken_only_when_all_of_it_is_there()
+    {
+        var message = LdapMessage.Search(1, "DC=a", LdapScope.Base, LdapFilter.Equal("cn", new string('x', 300)), 1, []);
+        byte[] two = [.. message, .. message];
+
+        LdapMessage.MeasureFirst(two).Should().Be(message.Length);
+
+        foreach (var part in new[] { 0, 1, 2, 3, message.Length - 1 })
+        {
+            LdapMessage.MeasureFirst(message.AsSpan(0, part)).Should().BeNull($"only {part} bytes are there");
+        }
+
+        foreach (var wrong in new byte[][] { [0x31, 0x00], [0x30, 0x80], [0x30, 0x85, 0, 0, 0, 0, 0] })
+        {
+            FluentActions.Invoking(() => LdapMessage.MeasureFirst(wrong)).Should().Throw<InvalidDataException>();
+        }
+    }
+
+    [Fact]
     public void The_kerberos_answer_is_found_inside_the_sign_in_answer()
     {
         // NegTokenResp { accept-completed, the mechanism, the token } with and without the GSS framing.

@@ -27,14 +27,16 @@ internal sealed class SealedMessages
     /// <param name="key">The agreed key.</param>
     /// <param name="fromAcceptor">Whether the domain controller chose it.</param>
     /// <param name="firstNumber">The number of the first message out.</param>
+    /// <param name="firstAnswer">The number the first message back has to have; without one, any is taken.</param>
     /// <param name="isAcceptor">Whether this is the domain controller's side. Only tests take it.</param>
-    public SealedMessages(KerberosKey key, bool fromAcceptor, long firstNumber, bool isAcceptor = false)
+    public SealedMessages(KerberosKey key, bool fromAcceptor, long firstNumber, long? firstAnswer = null, bool isAcceptor = false)
     {
         _key = key;
         _crypto = CryptoService.CreateTransform(key.EncryptionType)
             ?? throw new DomainException(DomainFailure.WeakEncryption, $"The domain chose {key.EncryptionType}, which is not supported.");
         _subkeyFlag = fromAcceptor ? AcceptorSubkey : (byte)0;
         _outgoing = firstNumber;
+        _incoming = firstAnswer - 1;
         _isAcceptor = isAcceptor;
     }
 

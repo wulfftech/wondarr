@@ -43,17 +43,76 @@ public sealed class DomainLabTests : IDisposable
     }
 
     [LabFact]
-    public async Task Joining_again_at_the_same_address_takes_the_old_account_back()
+    public async Task Joining_again_at_the_same_address_replaces_the_old_account()
     {
         var first = await JoinAsync("again.lab.test");
         var second = await JoinAsync("again.lab.test");
 
-        second.Name.Should().Be(first.Name);
-        second.Password.Should().NotBe(first.Password);
-        await _client.IdentifyAsync(Target, second, None);
+        (await _client.IdentifyAsync(Target, second, None)).Sid.Should().NotBeNullOrEmpty();
+        (await _client.GetHostsAsync(Target, second, None)).Should().Equal("again.lab.test");
+        (await FailureAsync(() => _client.IdentifyAsync(Target, first, None))).Should().Be(DomainFailure.WrongPassword);
 
         var elsewhere = await JoinAsync("elsewhere.lab.test");
-        elsewhere.Name.Should().NotBe(first.Name);
+        elsewhere.Name.Should().NotBe(second.Name);
+    }
+
+    [LabFact]
+    public async Task An_account_that_only_looks_like_wondarrs_is_left_alone()
+    {
+        // A user account with the marker and the address, which an attacker could have made to be taken over.
+        (await FailureAsync(() => JoinAsync("planted.lab.test"))).Should().Be(DomainFailure.AddressTaken);
+    }
+
+    [LabFact]
+    public async Task A_computer_that_calls_itself_a_directory_is_not_believed()
+    {
+        // It owns ldap/fake.lab.test, as any computer can, but not the name only a domain controller has.
+        var account = await JoinAsync(Host);
+        (await FailureAsync(() => _client.FindAsync(new DomainTarget(Domain, "fake.lab.test"), account, "alice", None)))
+            .Should().Be(DomainFailure.Unexpected);
+    }
+
+    [LabFact]
+    public async Task An_account_that_needs_no_first_proof_still_needs_its_password()
+    {
+        var account = await JoinAsync(Host);
+
+        (await FailureAsync(() => _client.CheckPasswordAsync(Target, account, new DomainAccount("nopreauth", "wrong"), None)))
+            .Should().Be(DomainFailure.WrongPassword);
+        await _client.CheckPasswordAsync(Target, account, Person("nopreauth"), None);
+        (await FailureAsync(() => _client.CheckPasswordAsync(Target, account, new DomainAccount("alice", "   "), None)))
+            .Should().Be(DomainFailure.WrongPassword);
+    }
+
+    [LabFact]
+    public async Task A_password_the_domain_will_not_change_yet_is_kept()
+    {
+        var made = new DomainAccount("TOOYOUNG$", Secret("TOOYOUNG"));
+
+        // Whatever the domain says, the account that comes back is one that works.
+        var taken = await _client.TakeOverAsync(Target, made, None);
+        Console.WriteLine($"password changed: {taken.PasswordChanged}");
+        await _client.IdentifyAsync(Target, taken.Account, None);
+    }
+
+    [LabFact]
+    public async Task Wondarrs_own_stale_password_is_not_a_visitors_wrong_one()
+    {
+        var account = (await JoinAsync(Host)) with { Password = "gone" };
+
+        (await FailureAsync(() => _client.FindAsync(Target, account, "alice", None))).Should().Be(DomainFailure.NotAllowed);
+        (await FailureAsync(() => _client.GetHostsAsync(Target, account, None))).Should().Be(DomainFailure.NotAllowed);
+    }
+
+    [LabFact]
+    public async Task A_group_with_many_members_is_read_across_blocks()
+    {
+        // 300 groups make the answer longer than one block.
+        var account = await JoinAsync(Host);
+
+        (await UserAsync(account, "crowded")).GroupSids.Count.Should().BeGreaterThan(300);
+        var sid = await _client.CheckPasswordAsync(Target, account, Person("crowded"), None);
+        sid.Should().Be((await UserAsync(account, "crowded")).Sid);
     }
 
     [LabFact]

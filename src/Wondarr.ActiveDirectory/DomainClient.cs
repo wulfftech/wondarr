@@ -29,11 +29,12 @@ public sealed class DomainClient : IDomainClient, IDisposable
     private const string AesOnly = "24";
 
     private const long UserType = 0x30000000;
+    private const long ComputerType = 0x30000001;
     private const long SecurityGroupType = 0x10000000;
     private const long LocalSecurityGroupType = 0x20000000;
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan KerberosTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan MaxWork = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RememberController = TimeSpan.FromMinutes(10);
 
     private static readonly EncryptionType[] Aes =
@@ -75,11 +76,9 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
                 if (await FindOwnerAsync(directory, target, hosts, ownAccount: null, cancellationToken).ConfigureAwait(false) is { } earlier)
                 {
-                    // Wondarr's own account from an earlier install at the same address.
-                    Expect(await directory.ReplaceAsync(earlier.Dn, "unicodePwd", [PasswordValue(password)], cancellationToken).ConfigureAwait(false), "password change");
-                    Expect(await directory.ReplaceAsync(earlier.Dn, "servicePrincipalName", Values(hosts.Select(Spn)), cancellationToken).ConfigureAwait(false), "address change");
-
-                    return new DomainAccount(earlier.Text("sAMAccountName")!, password);
+                    // Wondarr's own account from an earlier install at the same address. It is replaced and not taken
+                    // over: whoever made it could have left themselves rights on it, and a new one has none of those.
+                    Expect(await directory.DeleteAsync(earlier.Dn, cancellationToken).ConfigureAwait(false), "deletion of the old account");
                 }
 
                 var container = await ComputersContainerAsync(directory, target, cancellationToken).ConfigureAwait(false);
@@ -107,7 +106,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
                         continue;
                     }
 
-                    if (result.Code == LdapResult.ConstraintViolation)
+                    if (result.Code == LdapResult.ConstraintViolation && IsAboutAddress(result.Message))
                     {
                         throw new DomainException(DomainFailure.AddressTaken, "Another account has this web address.");
                     }
@@ -130,19 +129,33 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 await client.Authenticate(credential).ConfigureAwait(false);
                 CheckKeys(credential);
                 var password = NewPassword();
+                var changed = account with { Password = password };
 
                 try
                 {
                     await client.ChangePassword(Credential(target, account), password, cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is KerberosProtocolException or InvalidOperationException or SecurityException)
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    return new TakenAccount(account, PasswordChanged: false);
+                    // Refused, or the answer was lost. The library throws a bare Exception for a refusal, so the only
+                    // sure way to know which password counts now is to try them.
+                    if (await WorksAsync(target, controller, changed).ConfigureAwait(false))
+                    {
+                        return new TakenAccount(changed, PasswordChanged: true);
+                    }
+
+                    if (await WorksAsync(target, controller, account).ConfigureAwait(false))
+                    {
+                        return new TakenAccount(account, PasswordChanged: false);
+                    }
+
+                    throw;
                 }
 
-                return new TakenAccount(account with { Password = password }, PasswordChanged: true);
+                return new TakenAccount(changed, PasswordChanged: true);
             },
-            cancellationToken);
+            cancellationToken,
+            changes: true);
 
     /// <inheritdoc />
     public Task SetHostsAsync(
@@ -200,7 +213,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> GetHostsAsync(DomainTarget target, DomainAccount account, CancellationToken cancellationToken) =>
-        WithDirectoryAsync(
+        WithOwnDirectoryAsync(
             target,
             account,
             async directory =>
@@ -220,7 +233,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
         DomainAccount account,
         string name,
         CancellationToken cancellationToken) =>
-        WithDirectoryAsync(
+        WithOwnDirectoryAsync(
             target,
             account,
             async directory =>
@@ -249,7 +262,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
     /// <inheritdoc />
     public Task<DomainUser?> GetUserAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken) =>
-        WithDirectoryAsync(
+        WithOwnDirectoryAsync(
             target,
             account,
             async directory =>
@@ -278,7 +291,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
     /// <inheritdoc />
     public Task<LockoutPolicy> GetLockoutPolicyAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken) =>
-        WithDirectoryAsync(
+        WithOwnDirectoryAsync(
             target,
             account,
             async directory =>
@@ -305,7 +318,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
         ArgumentNullException.ThrowIfNull(user);
 
         // An empty password can mean "do not check" to a directory; it never gets that far.
-        if (string.IsNullOrWhiteSpace(user.Name) || string.IsNullOrEmpty(user.Password))
+        if (string.IsNullOrWhiteSpace(user.Name) || string.IsNullOrWhiteSpace(user.Password))
         {
             throw new DomainException(DomainFailure.WrongPassword, "The username or the password is empty.");
         }
@@ -320,7 +333,17 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
                 // The domain controller takes the password only as proof that this side knows it; it is never sent.
                 using var visitor = CreateClient(target, controller);
-                await visitor.Authenticate(Credential(target, user)).ConfigureAwait(false);
+
+                try
+                {
+                    await visitor.Authenticate(Credential(target, user)).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is SecurityException or CryptographicException)
+                {
+                    // An account that is set not to need the first proof: the wrong password shows only here.
+                    throw new DomainException(DomainFailure.WrongPassword, "The password does not open the domain controller's answer.", exception);
+                }
+
                 var logon = await ProveAsync(visitor, target, account, ownTicket, cancellationToken).ConfigureAwait(false);
 
                 return logon.UserSid.Value;
@@ -355,7 +378,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
             return ReadLogon(opened, target).UserSid.Value;
         }
-        catch (Exception exception) when (exception is not (DomainException or OperationCanceledException))
+        catch (Exception exception) when (exception is not DomainException && !cancellationToken.IsCancellationRequested)
         {
             // Whatever a browser sent, it ends here: the library throws many kinds of exceptions on bad input.
             throw new DomainException(DomainFailure.TicketRefused, "The ticket is not valid: " + exception.GetType().Name, exception);
@@ -394,7 +417,8 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 return known;
             case AggregateException { InnerException: { } inner }:
                 return Translate(inner);
-            case SocketException or TimeoutException or IOException or KerberosTransportException:
+            // The library cancels itself when a controller goes silent; a caller who cancels never gets here.
+            case SocketException or TimeoutException or IOException or KerberosTransportException or OperationCanceledException:
                 return new DomainException(DomainFailure.Unreachable, "The domain controller did not answer.", exception);
             case KerberosProtocolException { Error: { } error }:
                 var failure = error.ErrorCode switch
@@ -446,6 +470,29 @@ public sealed class DomainClient : IDomainClient, IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether a refusal is about the web address. Windows gives the number of its error for a name that is not
+    /// unique in the forest; Samba names the attribute.
+    /// </summary>
+    private static bool IsAboutAddress(string message) =>
+        message.Contains("21C7", StringComparison.OrdinalIgnoreCase) || message.Contains("servicePrincipalName", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<bool> WorksAsync(DomainTarget target, string controller, DomainAccount account)
+    {
+        using var client = CreateClient(target, controller);
+
+        try
+        {
+            await client.Authenticate(Credential(target, account)).ConfigureAwait(false);
+
+            return true;
+        }
+        catch (Exception exception) when (Translate(exception).Failure == DomainFailure.WrongPassword)
+        {
+            return false;
+        }
+    }
+
     private static void Expect(LdapResult result, string operation)
     {
         if (result.Code != LdapResult.Success)
@@ -458,11 +505,15 @@ public sealed class DomainClient : IDomainClient, IDisposable
         new(account.Name, account.Password, target.Domain.ToUpperInvariant());
 
     /// <summary>Signs Wondarr's own account in. A wrong password here is Wondarr's problem, not the visitor's.</summary>
-    private static async Task AuthenticateSelfAsync(KerberosClient client, DomainTarget target, DomainAccount account)
+    private static async Task<KerberosPasswordCredential> AuthenticateSelfAsync(KerberosClient client, DomainTarget target, DomainAccount account)
     {
+        var credential = Credential(target, account);
+
         try
         {
-            await client.Authenticate(Credential(target, account)).ConfigureAwait(false);
+            await client.Authenticate(credential).ConfigureAwait(false);
+
+            return credential;
         }
         catch (Exception exception) when (Translate(exception) is { Failure: DomainFailure.WrongPassword or DomainFailure.AccountUnavailable or DomainFailure.PasswordExpired } own)
         {
@@ -659,7 +710,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
                     LdapFilter.Equal("servicePrincipalName", "HOST/" + host),
                     LdapFilter.Equal("dNSHostName", host)),
                 5,
-                ["sAMAccountName", "servicePrincipalName", "description"],
+                ["sAMAccountName", "sAMAccountType", "description"],
                 cancellationToken).ConfigureAwait(false);
 
             foreach (var owner in owners)
@@ -671,7 +722,10 @@ public sealed class DomainClient : IDomainClient, IDisposable
                     continue;
                 }
 
-                if (ownAccount is null && owner.Text("description") == Marker && (earlier is null || earlier.Dn == owner.Dn))
+                if (ownAccount is null &&
+                    owner.Text("description") == Marker &&
+                    owner.Number("sAMAccountType") == ComputerType &&
+                    (earlier is null || earlier.Dn == owner.Dn))
                 {
                     earlier = owner;
                     continue;
@@ -719,8 +773,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
             async controller =>
             {
                 using var client = CreateClient(target, controller);
-                var credential = Credential(target, account);
-                await client.Authenticate(credential).ConfigureAwait(false);
+                var credential = await AuthenticateSelfAsync(client, target, account).ConfigureAwait(false);
                 CheckKeys(credential);
                 var name = new PrincipalName(PrincipalNameType.NT_PRINCIPAL, target.Domain.ToUpperInvariant(), [account.Name]);
 
@@ -740,7 +793,27 @@ public sealed class DomainClient : IDomainClient, IDisposable
         return validator;
     }
 
+    /// <summary>Opens the directory as an admin whose login was typed, to change something.</summary>
     private Task<T> WithDirectoryAsync<T>(
+        DomainTarget target,
+        DomainAccount admin,
+        Func<LdapConnection, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var client = CreateClient(target, controller);
+                await client.Authenticate(Credential(target, admin)).ConfigureAwait(false);
+                using var directory = await LdapConnection.OpenAsync(client, controller, target.Domain, cancellationToken).ConfigureAwait(false);
+
+                return await work(directory).ConfigureAwait(false);
+            },
+            cancellationToken,
+            changes: true);
+
+    /// <summary>Opens the directory as Wondarr's own account.</summary>
+    private Task<T> WithOwnDirectoryAsync<T>(
         DomainTarget target,
         DomainAccount account,
         Func<LdapConnection, Task<T>> work,
@@ -750,8 +823,8 @@ public sealed class DomainClient : IDomainClient, IDisposable
             async controller =>
             {
                 using var client = CreateClient(target, controller);
-                await client.Authenticate(Credential(target, account)).WaitAsync(KerberosTimeout, cancellationToken).ConfigureAwait(false);
-                using var directory = await LdapConnection.OpenAsync(client, controller, cancellationToken).ConfigureAwait(false);
+                await AuthenticateSelfAsync(client, target, account).ConfigureAwait(false);
+                using var directory = await LdapConnection.OpenAsync(client, controller, target.Domain, cancellationToken).ConfigureAwait(false);
 
                 return await work(directory).ConfigureAwait(false);
             },
@@ -761,7 +834,18 @@ public sealed class DomainClient : IDomainClient, IDisposable
     /// Runs <paramref name="work"/> against a domain controller, and against the next one when the first does not
     /// answer. The one that worked is kept: a new account takes a while to reach the others.
     /// </summary>
-    private async Task<T> WithControllerAsync<T>(DomainTarget target, Func<string, Task<T>> work, CancellationToken cancellationToken)
+    /// <param name="target">The domain.</param>
+    /// <param name="work">What to do.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="changes">
+    /// Whether the work changes the domain. That is never repeated on another controller: when only the answer
+    /// was lost, the second one would find the change made.
+    /// </param>
+    private async Task<T> WithControllerAsync<T>(
+        DomainTarget target,
+        Func<string, Task<T>> work,
+        CancellationToken cancellationToken,
+        bool changes = false)
     {
         if (!await _turns.WaitAsync(MaxWait, cancellationToken).ConfigureAwait(false))
         {
@@ -770,7 +854,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
         try
         {
-            return await TryControllersAsync(target, work, cancellationToken).ConfigureAwait(false);
+            return await TryControllersAsync(target, work, changes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -778,16 +862,21 @@ public sealed class DomainClient : IDomainClient, IDisposable
         }
     }
 
-    private async Task<T> TryControllersAsync<T>(DomainTarget target, Func<string, Task<T>> work, CancellationToken cancellationToken)
+    private async Task<T> TryControllersAsync<T>(DomainTarget target, Func<string, Task<T>> work, bool changes, CancellationToken cancellationToken)
     {
         DomainException? last = null;
 
         foreach (var controller in await ControllersAsync(target, cancellationToken).ConfigureAwait(false))
         {
+            var started = false;
+
             try
             {
                 await ProbeAsync(controller, cancellationToken).ConfigureAwait(false);
-                var result = await work(controller).ConfigureAwait(false);
+                started = true;
+
+                // Not every call of the library can be cancelled, so a controller that goes silent is left behind.
+                var result = await work(controller).WaitAsync(MaxWork, cancellationToken).ConfigureAwait(false);
 
                 lock (_gate)
                 {
@@ -796,11 +885,11 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
                 return result;
             }
-            catch (Exception exception) when (exception is not OperationCanceledException and not ArgumentException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 last = Translate(exception);
 
-                if (last.Failure != DomainFailure.Unreachable)
+                if (last.Failure != DomainFailure.Unreachable || (started && changes))
                 {
                     throw last;
                 }

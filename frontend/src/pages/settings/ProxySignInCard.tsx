@@ -1,6 +1,5 @@
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Code,
@@ -18,7 +17,6 @@ import {
 import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import {
-  ProxySignInError,
   useCheckProxy,
   useNewProxyKey,
   useProxySignIn,
@@ -26,8 +24,9 @@ import {
   type ProxyCheckResult,
   type ProxySignIn,
 } from '../../api/proxySignIn';
+import { FieldsError } from '../../api/errors';
 import { ErrorState, LoadingState } from '../../components/DataState';
-import { LoginRuleGate } from './LoginRuleGate';
+import { CheckList, CheckRow } from './CheckList';
 
 const MASK = '••••••••';
 
@@ -42,21 +41,10 @@ const HEADER_VERDICTS: Record<ProxyCheckResult['userHeader'], string> = {
   notOverwritten: 'Not overwritten',
 };
 
-function CheckRow({ label, ok, verdict }: { label: string; ok: boolean; verdict: string }) {
-  return (
-    <Group justify="space-between" component="li">
-      <Text size="sm">{label}</Text>
-      <Badge color={ok ? 'green' : 'red'} variant="light">
-        {verdict}
-      </Badge>
-    </Group>
-  );
-}
-
 function CheckResult({ result, userHeader }: { result: ProxyCheckResult; userHeader: string }) {
   return (
     <Stack gap="xs">
-      <Stack component="ul" gap={6} p={0} m={0} aria-label="Test">
+      <CheckList>
         <CheckRow label="Key" ok={result.keyReceived} verdict={result.keyReceived ? 'Received' : 'Not received'} />
         {result.keyReceived && (
           <CheckRow
@@ -65,7 +53,7 @@ function CheckResult({ result, userHeader }: { result: ProxyCheckResult; userHea
             verdict={result.user ?? HEADER_VERDICTS[result.userHeader]}
           />
         )}
-      </Stack>
+      </CheckList>
       {result.userHeader === 'notOverwritten' && (
         <Alert color="red" icon={<CircleAlert size={16} />}>
           The proxy passes on a {userHeader} header sent by the browser. Set it to overwrite the header, then test
@@ -156,8 +144,8 @@ function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
 
   const header = userHeader.trim();
   const fieldErrors = {
-    ...(check.error instanceof ProxySignInError ? check.error.fieldErrors : {}),
-    ...(save.error instanceof ProxySignInError ? save.error.fieldErrors : {}),
+    ...(check.error instanceof FieldsError ? check.error.fieldErrors : {}),
+    ...(save.error instanceof FieldsError ? save.error.fieldErrors : {}),
   };
   const failure = save.error ?? check.error;
   const general =
@@ -272,9 +260,7 @@ export function ProxySignInCard() {
     <Card withBorder padding="md">
       <Stack gap="md">
         <Title order={4}>Proxy sign-in</Title>
-        <LoginRuleGate>
-          <ProxySignInSettings />
-        </LoginRuleGate>
+        <ProxySignInSettings />
       </Stack>
     </Card>
   );

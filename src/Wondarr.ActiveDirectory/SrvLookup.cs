@@ -20,6 +20,7 @@ internal sealed record SrvRecord(string Host, int Priority, int Weight);
 internal static class SrvLookup
 {
     private const int SrvType = 33;
+    private const byte TruncatedFlag = 0x02;
     private const int MaxPointers = 32;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
@@ -36,7 +37,7 @@ internal static class SrvLookup
             {
                 return Order(await AskAsync(server, name, cancellationToken).ConfigureAwait(false));
             }
-            catch (Exception exception) when (exception is SocketException or TimeoutException or InvalidDataException)
+            catch (Exception exception) when (exception is SocketException or TimeoutException or IOException or InvalidDataException)
             {
                 last = exception;
             }
@@ -129,12 +130,32 @@ internal static class SrvLookup
     private static async Task<IReadOnlyList<SrvRecord>> AskAsync(IPAddress server, string name, CancellationToken cancellationToken)
     {
         var id = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue + 1);
+        var query = BuildQuery(id, name);
         using var udp = new UdpClient(server.AddressFamily);
         udp.Connect(server, 53);
-        await udp.SendAsync(BuildQuery(id, name), cancellationToken).ConfigureAwait(false);
-        var answer = await udp.ReceiveAsync(cancellationToken).AsTask().WaitAsync(Timeout, cancellationToken).ConfigureAwait(false);
+        await udp.SendAsync(query, cancellationToken).ConfigureAwait(false);
+        var answer = (await udp.ReceiveAsync(cancellationToken).AsTask().WaitAsync(Timeout, cancellationToken).ConfigureAwait(false)).Buffer;
 
-        return Parse(answer.Buffer, id);
+        // A domain with many controllers has more of them than fit in one packet.
+        return IsTruncated(answer)
+            ? Parse(await AskOverTcpAsync(server, query, cancellationToken).WaitAsync(Timeout, cancellationToken).ConfigureAwait(false), id)
+            : Parse(answer, id);
+    }
+
+    internal static bool IsTruncated(ReadOnlySpan<byte> answer) => answer.Length > 2 && (answer[2] & TruncatedFlag) != 0;
+
+    private static async Task<byte[]> AskOverTcpAsync(IPAddress server, byte[] query, CancellationToken cancellationToken)
+    {
+        using var tcp = new TcpClient(server.AddressFamily);
+        await tcp.ConnectAsync(server, 53, cancellationToken).ConfigureAwait(false);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync((byte[])[(byte)(query.Length >> 8), (byte)query.Length, .. query], cancellationToken).ConfigureAwait(false);
+        var head = new byte[2];
+        await stream.ReadExactlyAsync(head, cancellationToken).ConfigureAwait(false);
+        var answer = new byte[BinaryPrimitives.ReadUInt16BigEndian(head)];
+        await stream.ReadExactlyAsync(answer, cancellationToken).ConfigureAwait(false);
+
+        return answer;
     }
 
     private static List<IPAddress> DnsServers()

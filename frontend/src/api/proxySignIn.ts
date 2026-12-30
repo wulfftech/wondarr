@@ -7,10 +7,9 @@ import {
 } from '@tanstack/react-query';
 import { apiOrigin } from './client';
 import { useApiClient, useAppConfig } from './context';
-import { ApiError } from './errors';
+import { ApiError, FieldsError } from './errors';
 import type { components } from './schema';
 import { sessionFetch } from './session';
-import { firstMessage } from './update';
 
 /** Sign-in by a reverse proxy that names the person in a header (Settings → General → Proxy sign-in). */
 
@@ -24,27 +23,6 @@ export interface ProxySignInUpdate {
 }
 
 export const PROXY_SIGN_IN_QUERY_KEY = ['proxy-sign-in'] as const;
-
-/** A refused save, with the message of each field at fault. */
-export class ProxySignInError extends ApiError {
-  readonly fieldErrors: Record<string, string>;
-
-  constructor(status: number, problem: unknown, fallback: string) {
-    super(status, firstMessage(problem) ?? fallback);
-    this.name = 'ProxySignInError';
-    this.fieldErrors = {};
-
-    const errors = typeof problem === 'object' && problem !== null ? (problem as { errors?: unknown }).errors : null;
-
-    if (typeof errors === 'object' && errors !== null) {
-      for (const [field, messages] of Object.entries(errors)) {
-        if (Array.isArray(messages) && typeof messages[0] === 'string') {
-          this.fieldErrors[field] = messages[0];
-        }
-      }
-    }
-  }
-}
 
 /** The settings, the key included. */
 export function useProxySignIn(): UseQueryResult<ProxySignIn, Error> {
@@ -74,7 +52,7 @@ export function useSaveProxySignIn(): UseMutationResult<ProxySignIn, Error, Prox
       const { data, error, response } = await client.PUT('/api/v1/config/proxy-sign-in', { body });
 
       if (!response.ok || data === undefined) {
-        throw new ProxySignInError(response.status, error, 'The proxy sign-in settings could not be saved.');
+        throw new FieldsError(response.status, error, 'The proxy sign-in settings could not be saved.');
       }
 
       return data;
@@ -136,7 +114,7 @@ export function useCheckProxy(): UseMutationResult<ProxyCheckResult, Error, stri
       const body: unknown = await response.json().catch(() => undefined);
 
       if (!response.ok) {
-        throw new ProxySignInError(response.status, body, 'The proxy could not be tested.');
+        throw new FieldsError(response.status, body, 'The proxy could not be tested.');
       }
 
       return body as ProxyCheckResult;

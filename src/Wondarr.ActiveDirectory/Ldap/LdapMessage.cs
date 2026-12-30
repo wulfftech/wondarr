@@ -202,6 +202,46 @@ internal static class LdapMessage
         return End(writer, message);
     }
 
+    /// <summary>
+    /// How long the first message in <paramref name="data"/> is, or <see langword="null"/> when it is not all there.
+    /// </summary>
+    /// <exception cref="InvalidDataException">It does not start with a message.</exception>
+    public static int? MeasureFirst(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+        {
+            return null;
+        }
+
+        // A SEQUENCE with a length that is given: LDAP allows no other form (RFC 4511, 5.1).
+        if (data[0] != 0x30 || data[1] is 0x80 or > 0x84)
+        {
+            throw new InvalidDataException("The answer is not an LDAP message.");
+        }
+
+        long length = data[1];
+        var header = 2;
+
+        if (length > 0x80)
+        {
+            header += (int)length - 0x80;
+
+            if (data.Length < header)
+            {
+                return null;
+            }
+
+            length = 0;
+
+            foreach (var part in data[2..header])
+            {
+                length = (length << 8) | part;
+            }
+        }
+
+        return data.Length >= header + length ? (int)(header + length) : null;
+    }
+
     /// <summary>The number and the kind of a message, and the reader at its body.</summary>
     public static (int Id, LdapOperation Operation, AsnReader Body) Open(ReadOnlyMemory<byte> message)
     {

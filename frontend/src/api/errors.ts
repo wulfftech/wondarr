@@ -22,3 +22,25 @@ export function countOrThrow(value: unknown, status: number, message: string): n
 
   return count;
 }
+
+/** A refused change, with the first message of each field at fault (a validation problem's `errors`). */
+export class FieldsError extends ApiError {
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(status: number, problem: unknown, fallback: string) {
+    const fieldErrors: Record<string, string> = {};
+    const errors = typeof problem === 'object' && problem !== null ? (problem as { errors?: unknown }).errors : null;
+
+    if (typeof errors === 'object' && errors !== null) {
+      for (const [field, messages] of Object.entries(errors)) {
+        if (Array.isArray(messages) && typeof messages[0] === 'string') {
+          fieldErrors[field] = messages[0];
+        }
+      }
+    }
+
+    super(status, Object.values(fieldErrors)[0] ?? fallback);
+    this.name = 'FieldsError';
+    this.fieldErrors = fieldErrors;
+  }
+}

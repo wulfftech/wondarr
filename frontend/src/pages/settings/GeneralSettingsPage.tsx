@@ -30,7 +30,9 @@ import {
 import { useSaveSecuritySettings, useSecuritySettings } from '../../api/securitySettings';
 import { useSaveUpdateSettings, useUpdateSettings, type UpdateSettings } from '../../api/update';
 import { ErrorState, LoadingState } from '../../components/DataState';
+import { DomainCard } from './DomainCard';
 import { FeedbackSettingsCard } from './FeedbackSettingsCard';
+import { LoginRuleGate } from './LoginRuleGate';
 import { ProxySignInCard } from './ProxySignInCard';
 
 const MASK = '••••••••';
@@ -508,7 +510,7 @@ function InstanceCard() {
 }
 
 /**
- * Settings → General: the API key, the login account, sign-in through a proxy, the optional metadata keys, the feedback token, update
+ * Settings → General: the API key, the login account, sign-in with a domain or through a proxy, the optional metadata keys, the feedback token, update
  * checks, and how this instance is reached.
  */
 export function GeneralSettingsPage() {
@@ -526,7 +528,7 @@ export function GeneralSettingsPage() {
               <LocalHostBlock />
             </>
           ) : (
-            // Somebody who came in through the proxy may not change who gets in; Wondarr's own login may.
+            // Somebody who came in through the proxy or the domain may not change who gets in; Wondarr's own login may.
             <Group>
               <Button component="a" href={LOGOUT_PATH} variant="default">
                 Sign in with Wondarr&apos;s own login
@@ -535,7 +537,12 @@ export function GeneralSettingsPage() {
           )}
         </Stack>
       </Card>
-      {managesAccess && <ProxySignInCard />}
+      {managesAccess && (
+        <LoginRuleGate>
+          <DomainCard />
+          <ProxySignInCard />
+        </LoginRuleGate>
+      )}
       <MetadataServicesCard />
       <FeedbackSettingsCard />
       <UpdatesCard />

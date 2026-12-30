@@ -7272,6 +7272,8 @@ export interface paths {
                 query?: {
                     loginFailed?: boolean;
                     returnUrl?: string;
+                    problem?: components["schemas"]["LoginProblem"];
+                    minutes?: number | string;
                 };
                 header?: never;
                 path?: never;
@@ -7634,6 +7636,295 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ProxyCheckResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateDomainSignInResource"];
+                    "application/*+json": components["schemas"]["UpdateDomainSignInResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JoinDomainResource"];
+                    "application/*+json": components["schemas"]["JoinDomainResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MakeDomainCommandResource"];
+                    "application/*+json": components["schemas"]["MakeDomainCommandResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainCommandResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetDomainHostsResource"];
+                    "application/*+json": components["schemas"]["SetDomainHostsResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainCheckItem"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeaveDomainResource"];
+                    "application/*+json": components["schemas"]["LeaveDomainResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
                     };
                 };
             };
@@ -8184,6 +8475,32 @@ export interface components {
             /** Format: int64 */
             songId: null | number | string;
         };
+        DomainCheckItem: {
+            name: string;
+            ok: boolean;
+            problem: null | string;
+        };
+        DomainCommandResource: {
+            command: string;
+        };
+        DomainPrincipal: {
+            sid: string;
+            name: string;
+            kind: components["schemas"]["DomainPrincipalKind"];
+        };
+        /** @enum {string} */
+        DomainPrincipalKind: "user" | "group";
+        DomainSignInResource: {
+            connected: boolean;
+            secure: boolean;
+            currentHost: null | string;
+            domain: null | string;
+            controller: null | string;
+            accountName: string;
+            hosts: string[];
+            allowed: components["schemas"]["DomainPrincipal"][];
+            windowsSignIn: boolean;
+        };
         DownloadClientFieldResource: {
             name: string;
             label: string;
@@ -8520,8 +8837,19 @@ export interface components {
             apiKey: null | string;
             paths: null | components["schemas"]["LibraryPathResource"][];
         };
+        JoinDomainResource: {
+            domain: null | string;
+            controller: null | string;
+            adminUsername: null | string;
+            adminPassword: null | string;
+            hosts: null | string[];
+        };
         JsonElement: unknown;
         JsonNode: unknown;
+        LeaveDomainResource: {
+            adminUsername?: null | string;
+            adminPassword?: null | string;
+        };
         /** @enum {string} */
         LibraryLayout: "flat" | "artist" | "artistAlbum" | "plexamp";
         LibraryPathResource: {
@@ -8579,8 +8907,14 @@ export interface components {
             message: string;
             exception: null | string;
         };
+        LoginProblem: number;
         /** @enum {string} */
         LoginRule: "everyone" | "localNetworkSkips" | "off";
+        MakeDomainCommandResource: {
+            domain: null | string;
+            controller: null | string;
+            hosts: null | string[];
+        };
         MatchBulkRequestResource: {
             ids: null | (number | string)[];
             /** @default false */
@@ -9557,6 +9891,11 @@ export interface components {
         SecuritySettingsUpdateResource: {
             requireLocalHost?: null | boolean;
         };
+        SetDomainHostsResource: {
+            adminUsername: null | string;
+            adminPassword: null | string;
+            hosts: null | string[];
+        };
         SongAddResource: {
             mbRecordingId: null | string;
             /** Format: int64 */
@@ -10025,6 +10364,10 @@ export interface components {
         UpdateAuthUserResource: {
             username: null | string;
             password: null | string;
+        };
+        UpdateDomainSignInResource: {
+            allowed: null | string[];
+            windowsSignIn: boolean;
         };
         UpdateResource: {
             currentVersion: string;

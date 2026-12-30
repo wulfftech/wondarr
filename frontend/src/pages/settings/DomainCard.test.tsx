@@ -1,0 +1,234 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DomainCheckItem, DomainSignIn } from '../../api/domainSignIn';
+import { HEALTH_ENTRIES, SYSTEM_STATUS } from '../../test/fixtures';
+import { createTestConfig, installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
+
+const NOT_CONNECTED: DomainSignIn = {
+  connected: false,
+  secure: true,
+  currentHost: 'wondarr.example.lan',
+  domain: null,
+  controller: null,
+  accountName: '',
+  hosts: [],
+  allowed: [],
+  windowsSignIn: false,
+};
+const CONNECTED: DomainSignIn = {
+  ...NOT_CONNECTED,
+  connected: true,
+  domain: 'example.lan',
+  accountName: 'WONDARR$',
+  hosts: ['wondarr.example.lan'],
+  allowed: [
+    { sid: 'S-1-5-21-1-2-3-1105', name: 'Wondarr Users', kind: 'group' },
+    { sid: 'S-1-5-21-1-2-3-1106', name: 'alice', kind: 'user' },
+  ],
+};
+const COMMAND = "New-ADComputer WONDARR -AccountPassword 'made-up'";
+
+let calls: { path: string; method: string; body: unknown }[];
+
+beforeEach(() => {
+  resetLocation('/settings/general');
+  calls = [];
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function refusal(field: string, message: string): Response {
+  return jsonResponse({ title: 'One or more validation errors occurred.', errors: { [field]: [message] } }, 400);
+}
+
+function install(start: DomainSignIn, answers: Record<string, () => Response> = {}): void {
+  installFetch(async (url, init) => {
+    const input = vi.mocked(fetch).mock.calls.at(-1)?.[0];
+    const text = input instanceof Request ? await input.clone().text() : '';
+    const path = new URL(url, 'http://localhost').pathname;
+    const method = init?.method ?? 'GET';
+
+    if (path.startsWith('/api/v1/config/domain-sign-in')) {
+      const action = path.slice('/api/v1/config/domain-sign-in'.length);
+      calls.push({ path: action, method, body: text === '' ? null : JSON.parse(text) });
+
+      return answers[`${method} ${action}`]?.() ?? jsonResponse(start);
+    }
+
+    if (path === '/api/v1/config/security') {
+      return jsonResponse({
+        requireLocalHost: true,
+        requireLocalHostLocked: false,
+        loginRule: 'everyone',
+        loginRuleLocked: false,
+      });
+    }
+
+    if (path === '/api/v1/system/status') {
+      return jsonResponse(SYSTEM_STATUS);
+    }
+
+    if (path === '/api/v1/health') {
+      return jsonResponse(HEALTH_ENTRIES);
+    }
+
+    if (path === '/api/v1/auth/user') {
+      return jsonResponse({ configured: true, username: 'admin' });
+    }
+
+    return new Response('not found', { status: 404 });
+  });
+}
+
+function sent(path: string): unknown {
+  return calls.find((call) => call.path === path && call.method !== 'GET')?.body;
+}
+
+describe('DomainCard', () => {
+  it('joins with an admin login, and suggests the address the page was opened by', async () => {
+    const user = userEvent.setup();
+    install(NOT_CONNECTED, { 'POST /join': () => jsonResponse(CONNECTED) });
+    renderApp();
+
+    await user.type(await screen.findByLabelText('Domain name'), 'example.lan');
+    await user.type(screen.getByLabelText('Admin username'), 'admin');
+    await user.type(screen.getByLabelText('Admin password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Join domain' }));
+
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(sent('/join')).toEqual({
+      domain: 'example.lan',
+      controller: null,
+      hosts: ['wondarr.example.lan'],
+      adminUsername: 'admin',
+      adminPassword: 'secret',
+    });
+  });
+
+  it('shows a refusal at its field and forgets the password', async () => {
+    const user = userEvent.setup();
+    install(NOT_CONNECTED, {
+      'POST /join': () => refusal('adminPassword', 'The username or the password is wrong.'),
+    });
+    renderApp();
+
+    await user.type(await screen.findByLabelText('Domain name'), 'example.lan');
+    await user.type(screen.getByLabelText('Admin username'), 'admin');
+    await user.type(screen.getByLabelText('Admin password'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Join domain' }));
+
+    expect(await screen.findByText('The username or the password is wrong.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Admin password')).toHaveValue('');
+    expect(screen.getByLabelText('Admin username')).toHaveValue('admin');
+  });
+
+  it('makes a command and connects once it has been run', async () => {
+    const user = userEvent.setup();
+    install(NOT_CONNECTED, {
+      'POST /command': () => jsonResponse({ command: COMMAND }),
+      'POST /connect': () => refusal('command', 'The domain does not know the account. Run the command first.'),
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole('radio', { name: 'Use a command' }));
+    expect(screen.queryByLabelText('Admin password')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Domain name'), 'example.lan');
+    await user.click(screen.getByRole('button', { name: 'Make command' }));
+    expect(await screen.findByTestId('domain-command')).toHaveTextContent(COMMAND);
+
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText(/Run the command first/)).toBeInTheDocument();
+
+    // Another domain needs another command.
+    await user.type(screen.getByLabelText('Domain name'), 'x');
+    expect(screen.queryByTestId('domain-command')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make command' })).toBeInTheDocument();
+  });
+
+  it('asks for https before anything else', async () => {
+    install({ ...NOT_CONNECTED, secure: false });
+    renderApp();
+
+    expect(await screen.findByText('Open Wondarr by its https address to connect a domain.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Admin password')).not.toBeInTheDocument();
+  });
+
+  it('saves the allowed names and the Windows switch', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED, { 'PUT ': () => jsonResponse({ ...CONNECTED, windowsSignIn: true }) });
+    renderApp();
+
+    const toggle = await screen.findByRole('switch', { name: 'Windows sign-in' });
+    const card = within(toggle.closest('form') as HTMLFormElement);
+    await user.click(toggle);
+    await user.type(card.getByRole('combobox', { name: 'Allowed groups and users' }), 'bob{Enter}');
+    await user.click(card.getByRole('button', { name: 'Save' }));
+
+    expect(await card.findByText('Saved')).toBeInTheDocument();
+    expect(sent('')).toEqual({ allowed: ['Wondarr Users', 'alice', 'bob'], windowsSignIn: true });
+  });
+
+  it('names what the test found', async () => {
+    const user = userEvent.setup();
+    const items: DomainCheckItem[] = [
+      { name: 'controller', ok: true, problem: null },
+      { name: 'account', ok: false, problem: 'NotAllowed' },
+      { name: 'hosts', ok: false, problem: 'music.example.lan' },
+    ];
+    install(CONNECTED, { 'POST /test': () => jsonResponse(items) });
+    renderApp();
+
+    const toggle = await screen.findByRole('switch', { name: 'Windows sign-in' });
+    const card = within(toggle.closest('form') as HTMLFormElement);
+    await user.click(card.getByRole('button', { name: 'Test' }));
+
+    const list = await card.findByRole('list', { name: 'Test' });
+    expect(within(list).getByText('OK')).toBeInTheDocument();
+    expect(within(list).getByText('Refused')).toBeInTheDocument();
+    expect(within(list).getByText('Missing: music.example.lan')).toBeInTheDocument();
+  });
+
+  it('leaves without an admin login, after saying what stays behind', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED, { 'POST /leave': () => jsonResponse(NOT_CONNECTED) });
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Leave domain' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/WONDARR\$ stays in the domain/)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
+
+    expect(await screen.findByLabelText('Domain name')).toBeInTheDocument();
+    expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '' });
+  });
+
+  it('changes the web addresses with an admin login', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED, { 'POST /hosts': () => jsonResponse(CONNECTED) });
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Change web addresses' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Admin username'), 'admin');
+    await user.type(dialog.getByLabelText('Admin password'), 'secret');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent('/hosts')).toEqual({
+      hosts: ['wondarr.example.lan'],
+      adminUsername: 'admin',
+      adminPassword: 'secret',
+    });
+  });
+
+  it('is not there for a session that may not change who gets in', async () => {
+    install(CONNECTED);
+    renderApp(createTestConfig({ apiKey: null, managesAccess: false }));
+
+    await screen.findByRole('link', { name: "Sign in with Wondarr's own login" });
+    expect(calls).toHaveLength(0);
+  });
+});

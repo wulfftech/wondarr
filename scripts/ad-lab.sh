@@ -25,7 +25,7 @@ tests=tests/Wondarr.ActiveDirectory.Tests
 docker build -q -t wondarr-ad-lab "${tests}/lab" >/dev/null
 dotnet build "${tests}" --nologo -v q
 
-for person in ADMINISTRATOR ALICE BOB CAROL DISABLED MUSTCHANGE EXPIRED BYCOMMAND OLDCRYPTO; do
+for person in ADMINISTRATOR ALICE BOB CAROL DISABLED MUSTCHANGE EXPIRED NOPREAUTH CROWDED PLANTED BYCOMMAND OLDCRYPTO TOOYOUNG; do
     echo "LAB_${person}=Aa1$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 done > "${work}/lab.env"
 chmod 600 "${work}/lab.env"
@@ -49,7 +49,7 @@ done
 
 # The tests run in a plain container as well: Docker's own network is the only one that reaches the domain, and
 # a machine without Kerberos packages is what Wondarr's image is.
-docker run --rm --network "${name}" --dns "${address}" --env-file "${work}/lab.env" \
+docker run --rm --network "${name}" --dns "${address}" --add-host "fake.lab.test:${address}" --env-file "${work}/lab.env" \
     -e WONDARR_AD_LAB=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e HOME=/tmp -e DOTNET_ROOT=/dotnet \
     -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
     -v "${DOTNET_ROOT:-$HOME/.dotnet}:/dotnet:ro" -v "${root}:${root}:ro" -w "${root}" \

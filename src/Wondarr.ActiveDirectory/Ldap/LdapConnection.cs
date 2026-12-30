@@ -30,6 +30,7 @@ internal sealed class LdapConnection : IDisposable
 
     private readonly TcpClient _tcp = new();
     private readonly Queue<byte[]> _pending = new();
+    private byte[] _partial = [];
     private NetworkStream? _stream;
     private SealedMessages? _seal;
     private int _lastId;
@@ -40,7 +41,7 @@ internal sealed class LdapConnection : IDisposable
 
     /// <summary>Connects to <paramref name="controller"/> and signs in as whoever <paramref name="client"/> is.</summary>
     /// <exception cref="DomainException">The controller refused, or could not prove itself.</exception>
-    public static async Task<LdapConnection> OpenAsync(KerberosClient client, string controller, CancellationToken cancellationToken)
+    public static async Task<LdapConnection> OpenAsync(KerberosClient client, string controller, string domain, CancellationToken cancellationToken)
     {
         var connection = new LdapConnection();
 
@@ -49,7 +50,7 @@ internal sealed class LdapConnection : IDisposable
             await connection._tcp.ConnectAsync(controller, Port, cancellationToken).AsTask()
                 .WaitAsync(ConnectTimeout, cancellationToken).ConfigureAwait(false);
             connection._stream = connection._tcp.GetStream();
-            await connection.SignInAsync(client, controller, cancellationToken).ConfigureAwait(false);
+            await connection.SignInAsync(client, controller, domain, cancellationToken).ConfigureAwait(false);
 
             return connection;
         }
@@ -132,12 +133,14 @@ internal sealed class LdapConnection : IDisposable
             : throw new InvalidDataException($"The change was answered with {operation}.");
     }
 
-    private async Task SignInAsync(KerberosClient client, string controller, CancellationToken cancellationToken)
+    private async Task SignInAsync(KerberosClient client, string controller, string domain, CancellationToken cancellationToken)
     {
+        // The long form, with the domain at the end, is one only a domain controller has. The short one could belong
+        // to any computer, and in most domains any user may add one: it would then be a directory of their making.
         var context = await client.GetServiceTicket(
             new RequestServiceTicket
             {
-                ServicePrincipalName = $"ldap/{controller}",
+                ServicePrincipalName = $"ldap/{controller}/{domain}",
                 ApOptions = ApOptions.MutualRequired,
                 IncludeSequenceNumber = true,
                 CacheTicket = false,
@@ -179,13 +182,19 @@ internal sealed class LdapConnection : IDisposable
         }
 
         // Only the real domain controller can make this answer: it needs the key of its own account.
-        var key = context.AuthenticateServiceResponse(SpnegoAnswer.ReadApRep(result.ServerCredentials));
+        var answer = SpnegoAnswer.ReadApRep(result.ServerCredentials);
+        var key = context.AuthenticateServiceResponse(answer);
+        var details = KrbApRep.DecodeApplication(answer).EncryptedPart.Decrypt(
+            context.ServiceTicketSessionKey.AsKey(),
+            KeyUsage.EncApRepPart,
+            data => KrbEncApRepPart.DecodeApplication(data));
         var ours = context.ClientSubSessionKey ?? context.ServiceTicketSessionKey;
 
         _seal = new SealedMessages(
             new KerberosKey(key),
             fromAcceptor: !key.KeyValue.Span.SequenceEqual(ours.KeyValue.Span),
-            context.SequenceNumber ?? 0);
+            firstNumber: context.SequenceNumber ?? 0,
+            firstAnswer: details.SequenceNumber);
     }
 
     private async Task SendAsync(byte[] message, CancellationToken cancellationToken)
@@ -271,6 +280,33 @@ internal sealed class LdapConnection : IDisposable
 
     private async Task<byte[]> ReadSealedAsync(SealedMessages seal, CancellationToken cancellationToken)
     {
+        // The blocks carry a stream: one can hold several messages, and a message can go on in the next.
+        while (_pending.Count == 0)
+        {
+            var block = await ReadBlockAsync(seal, cancellationToken).ConfigureAwait(false);
+            _partial = [.. _partial, .. block];
+
+            if (_partial.Length > MaxSealedMessage)
+            {
+                throw new InvalidDataException("The answer is too long.");
+            }
+
+            var offset = 0;
+
+            while (LdapMessage.MeasureFirst(_partial.AsSpan(offset)) is { } length)
+            {
+                _pending.Enqueue(_partial[offset..(offset + length)]);
+                offset += length;
+            }
+
+            _partial = _partial[offset..];
+        }
+
+        return _pending.Dequeue();
+    }
+
+    private async Task<byte[]> ReadBlockAsync(SealedMessages seal, CancellationToken cancellationToken)
+    {
         var head = new byte[4];
         await _stream!.ReadExactlyAsync(head, cancellationToken).ConfigureAwait(false);
         var length = BinaryPrimitives.ReadInt32BigEndian(head);
@@ -282,16 +318,7 @@ internal sealed class LdapConnection : IDisposable
 
         var token = new byte[length];
         await _stream.ReadExactlyAsync(token, cancellationToken).ConfigureAwait(false);
-        var opened = seal.Open(token);
 
-        // One sealed block can hold several messages.
-        for (var offset = 0; offset < opened.Length;)
-        {
-            AsnDecoder.ReadEncodedValue(opened.AsSpan(offset), AsnEncodingRules.BER, out _, out _, out var used);
-            _pending.Enqueue(opened[offset..(offset + used)]);
-            offset += used;
-        }
-
-        return _pending.TryDequeue(out var first) ? first : throw new InvalidDataException("The answer is empty.");
+        return seal.Open(token);
     }
 }
