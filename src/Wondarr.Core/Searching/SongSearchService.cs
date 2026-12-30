@@ -1839,7 +1839,9 @@ public sealed partial class SongSearchService : ISongSearchService
     /// <summary>
     /// The decisions to store, best first: all of them up to the limit, and past it the best of the run with
     /// a fifth of the limit kept for each source. Soulseek alone can answer with hundreds of files that score
-    /// above every torrent, and a source with nothing in the list looks as if it had found nothing.
+    /// above every torrent, and a source with nothing in the list looks as if it had found nothing. The list
+    /// is the engine's order, so with best quality first the highest score can sit past the cut; the last try
+    /// goes to it, and it is kept.
     /// </summary>
     private static IEnumerable<CandidateDecision> StoredShare(IReadOnlyList<CandidateDecision> decisions, int limit)
     {
@@ -1854,6 +1856,18 @@ public sealed partial class SongSearchService : ISongSearchService
             .SelectMany(source => source.Take(limit / 5))
             .Select(entry => entry.Index)
             .ToHashSet();
+
+        var highest = 0;
+
+        for (var index = 1; index < decisions.Count; index++)
+        {
+            if (decisions[index].Score.Total > decisions[highest].Score.Total)
+            {
+                highest = index;
+            }
+        }
+
+        kept.Add(highest);
 
         for (var index = 0; index < decisions.Count && kept.Count < limit; index++)
         {

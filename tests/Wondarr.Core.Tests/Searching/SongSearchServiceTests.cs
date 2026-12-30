@@ -857,6 +857,37 @@ public async Task With_best_quality_first_the_last_of_several_tries_goes_to_the_
     (result.Outcome == SearchOutcome.Grabbed).Should().Be(tries > 1);
 }
 
+[Fact]
+public async Task With_best_quality_first_the_highest_score_is_stored_past_two_hundred_candidates()
+{
+    await using var host = await SearchTestHost.CreateAsync(options => options.BestQualityFirst = true);
+    var songId = await host.SeedSongAsync();
+
+    // A free slot puts this above the MP3-320s. Quality order stores those first, past the cap of 200.
+    var ready = SearchTestHost.Candidate(
+        "Music\\Aphex Twin\\Alpha 192.mp3", qualityId: 23, extension: "mp3", sizeBytes: null);
+    host.Provider.Candidates.Add(ready);
+
+    for (var index = 0; index < 250; index++)
+    {
+        host.Provider.Candidates.Add(SearchTestHost.Candidate(
+            $"Music\\Aphex Twin\\Alpha 320 {index:000}.mp3",
+            qualityId: 29,
+            extension: "mp3",
+            sizeBytes: null,
+            freeSlot: false,
+            speed: 0));
+    }
+
+    var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: false, Token);
+    var stored = await host.Runs.GetCandidatesAsync(result.SearchRunId, Token);
+
+    result.Decisions.MaxBy(decision => decision.Score.Total)!.Candidate.BlocklistKey
+        .Should().Be(ready.BlocklistKey);
+    stored.Should().HaveCount(200);
+    stored.Should().Contain(candidate => candidate.BlocklistKey == ready.BlocklistKey);
+}
+
 [Theory]
 [InlineData(false, 23, true)]
 [InlineData(true, 23, false)]

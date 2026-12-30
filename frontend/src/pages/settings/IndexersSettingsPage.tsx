@@ -298,9 +298,7 @@ function SearchOrder() {
       <Switch
         label="Best quality first"
         description={
-          settings.data.bestQualityFirstLocked
-            ? 'Set by APP__SEARCH__BEST_QUALITY_FIRST'
-            : "Search the next source until a file that is surely the song meets the profile's cutoff, and take the best quality before the highest score."
+          settings.data.bestQualityFirstLocked ? 'Set by APP__SEARCH__BEST_QUALITY_FIRST' : undefined
         }
         checked={settings.data.bestQualityFirst}
         disabled={settings.data.bestQualityFirstLocked || save.isPending}
