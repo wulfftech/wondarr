@@ -4,6 +4,10 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- A download is no longer refused as a different recording when MusicBrainz has no length for the recording its fingerprint matched. The title and artist must match, and the file must be as long as the song you added. A file refused for this before stays blocklisted until you remove it under **Activity → Blocklist**.
+
 ## [0.1.29] — 2026-12-30
 
 An option to take the best quality first, and songs filed under the soundtrack they first came out on. Update by pulling `:0.1` (or `:0.1.29`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.

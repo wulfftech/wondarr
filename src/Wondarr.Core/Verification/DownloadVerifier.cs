@@ -576,7 +576,8 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
     /// <summary>
     /// The best result holding a recording that is the same song: same bare title, an overlapping
     /// artist, the same hard version flags, and a length inside the tolerance. A recording that names a main
-    /// artist wins over one that names only another credited artist, whichever AcoustID lists first.
+    /// artist wins over one that names only another credited artist, whichever AcoustID lists first, and one
+    /// whose length agrees wins over one that has none.
     /// </summary>
     /// <remarks>
     /// The hard flags are what keep a live take from passing for the studio recording the song wants
@@ -587,15 +588,18 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
         IReadOnlyList<AcoustIdResult> results,
         double acceptScore,
         int probedDurationMs) =>
-        SameTitleMatch(request, request.MainArtists, results, acceptScore, probedDurationMs)
-        ?? SameTitleMatch(request, request.CreditedArtists ?? [], results, acceptScore, probedDurationMs);
+        SameTitleMatch(request, request.MainArtists, results, acceptScore, probedDurationMs, hasLength: true)
+        ?? SameTitleMatch(request, request.CreditedArtists ?? [], results, acceptScore, probedDurationMs, hasLength: true)
+        ?? SameTitleMatch(request, request.MainArtists, results, acceptScore, probedDurationMs, hasLength: false)
+        ?? SameTitleMatch(request, request.CreditedArtists ?? [], results, acceptScore, probedDurationMs, hasLength: false);
 
     private static (AcoustIdResult Result, AcoustIdRecording Recording)? SameTitleMatch(
         VerificationRequest request,
         IReadOnlyList<string> artists,
         IReadOnlyList<AcoustIdResult> results,
         double acceptScore,
-        int probedDurationMs)
+        int probedDurationMs,
+        bool hasLength)
     {
         // The song's own flags, not the ones its title would parse to: the song is the authority.
         var songTitle = TextMatching.Normalize(VersionFlagParser.Parse(request.SongTitle).BaseTitle);
@@ -612,7 +616,7 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
                 continue;
             }
 
-            foreach (var recording in result.Recordings)
+            foreach (var recording in result.Recordings.Where(entry => entry.DurationSeconds is not null == hasLength))
             {
                 if (IsSameSong(recording, songTitle, songHardFlags, songArtists, request, probedDurationMs))
                 {
@@ -656,8 +660,9 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
 
         if (recording.DurationSeconds is not { } durationSeconds)
         {
-            // A length the service did not give cannot confirm the length rule, so it is no match.
-            return false;
+            // MusicBrainz has no length for some recordings. The song's own length then has to vouch for the
+            // file, and step 2 has held the file against it; with neither, nothing confirms the length.
+            return request.SongDurationMs is not null && probedDurationMs > 0;
         }
 
         // A song with a stored length has had the file held against it already (step 2), so the recording is

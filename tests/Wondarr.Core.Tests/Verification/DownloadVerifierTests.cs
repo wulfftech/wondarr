@@ -772,8 +772,78 @@ public sealed class DownloadVerifierTests
         result.Outcome.Should().Be(VerificationOutcome.Passed);
     }
 
+    [Fact]
+    public async Task A_recording_without_a_length_is_the_song_when_the_file_matches_the_songs_own_length()
+    {
+        // Production, 2026-12-30: the MusicBrainz recording has no length, so the right file was refused twice.
+        var (verifier, _, _, _) = Create(
+            probe: Probed(Mp3 with { DurationMs = 213_000 }),
+            lookup: Lookup("Picking Up The Pieces", "Bob the Builder", null));
+
+        var result = await verifier.VerifyAsync(
+            Request(mbid: null, title: "Picking Up The Pieces (Album Version)", artist: "Bob The Builder", durationMs: 212_000),
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(VerificationOutcome.Passed);
+        result.FingerprintVerified.Should().BeTrue();
+        result.LearnedMbRecordingId.Should().Be("f0e1d2c3-b4a5-4968-8776-655443322110");
+    }
+
+    [Fact]
+    public async Task A_duplicate_without_a_length_passes_without_changing_the_mbid()
+    {
+        var (verifier, _, _, _) = Create(lookup: Lookup("Get Lucky", "Daft Punk", null));
+
+        var result = await verifier.VerifyAsync(Request(), CancellationToken.None);
+
+        result.Outcome.Should().Be(VerificationOutcome.Passed);
+        result.LearnedMbRecordingId.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Get Lucky", "Daft Punk", null, 369_000)]
+    [InlineData("Get Lucky", "Daft Punk", 369_000, 0)]
+    [InlineData("Get Lucky (Live)", "Daft Punk", 369_000, 369_000)]
+    [InlineData("Get Lucky", "Somebody Else", 369_000, 369_000)]
+    [InlineData("Other Song", "Daft Punk", 369_000, 369_000)]
+    public async Task A_recording_without_a_length_is_refused_when_nothing_else_vouches_for_it(
+        string title, string artist, int? songMs, int fileMs)
+    {
+        // In order: no length on the song, none on the file, a live take, another artist, another title.
+        var (verifier, _, _, _) = Create(
+            probe: Probed(Mp3 with { DurationMs = fileMs }),
+            lookup: Lookup(title, artist, null));
+
+        var result = await verifier.VerifyAsync(Request(mbid: null, durationMs: songMs), CancellationToken.None);
+
+        result.Outcome.Should().Be(VerificationOutcome.Failed);
+    }
+
+    [Fact]
+    public async Task A_recording_with_a_matching_length_is_learned_before_one_without_a_length()
+    {
+        const string withLength = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+        var lookup = new AcoustIdLookupResult(
+            AcoustIdStatus.Ok,
+            [
+                new AcoustIdResult(
+                    "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+                    0.95,
+                    [
+                        new AcoustIdRecording("f0e1d2c3-b4a5-4968-8776-655443322110", "Get Lucky", null, ["Daft Punk"]),
+                        new AcoustIdRecording(withLength, "Get Lucky", 369.0, ["Daft Punk"]),
+                    ]),
+            ],
+            null);
+        var (verifier, _, _, _) = Create(lookup: lookup);
+
+        var result = await verifier.VerifyAsync(Request(mbid: null), CancellationToken.None);
+
+        result.LearnedMbRecordingId.Should().Be(withLength);
+    }
+
     /// <summary>One AcoustID result at 0.95 holding one recording.</summary>
-    private static AcoustIdLookupResult Lookup(string title, string artist, double durationSeconds) =>
+    private static AcoustIdLookupResult Lookup(string title, string artist, double? durationSeconds) =>
         new(
             AcoustIdStatus.Ok,
             [new AcoustIdResult("9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a", 0.95, [new AcoustIdRecording("f0e1d2c3-b4a5-4968-8776-655443322110", title, durationSeconds, [artist])])],
