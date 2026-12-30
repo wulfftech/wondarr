@@ -96,7 +96,7 @@ It never touches a torrent. The data stays for as long as qBittorrent has the to
 **Remove finished torrents** (`import.remove_finished_torrents`, off by default) deletes torrents Wondarr added itself, and their data. The imported song is a hard link or a copy, so it stays in your library. Every 15 minutes Wondarr removes a torrent when nothing in its queue uses it and one of these is true:
 
 - **It finished seeding.** Its wanted files are complete, and qBittorrent stopped it at a seeding goal: the ratio, the seeding time or the inactive seeding time, set on the torrent, on its category or for all torrents.
-- **It was given up.** No song was imported from it and none of its wanted files completed. It is removed without waiting for a goal.
+- **It was given up.** No song was imported from it since Wondarr added it, and none of its wanted files completed. It is removed without waiting for a goal.
 
 A torrent is kept when:
 

@@ -760,6 +760,38 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
         await ShouldBeKeptAsync();
     }
 
+    [Theory]
+    [InlineData("stalledDL")]
+    [InlineData("error")]
+    public async Task A_given_up_torrent_is_removed_when_the_import_was_from_an_earlier_add_of_it(string state)
+    {
+        Partial(state);
+        await RecordAsync();
+        await SeedItemAsync(QueueItemState.Imported, finishedAt: Added.AddDays(-1));
+        await SeedItemAsync(QueueItemState.Cancelled);
+
+        await RunAsync();
+
+        Deletions().Should().Equal((Hash, true));
+        (await RowsAsync()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    [InlineData(null)]
+    public async Task A_given_up_torrent_is_kept_when_the_import_was_or_may_have_been_from_this_add_of_it(int? minutesAfterTheAdd)
+    {
+        Partial("stalledDL");
+        await RecordAsync();
+        await SeedItemAsync(QueueItemState.Imported, finishedAt: minutesAfterTheAdd is { } minutes ? Added.AddMinutes(minutes) : null);
+        await SeedItemAsync(QueueItemState.Cancelled);
+
+        await RunAsync();
+
+        await ShouldBeKeptAsync();
+    }
+
     [Fact]
     public async Task A_given_up_torrent_with_one_song_finished_is_kept()
     {
@@ -1014,10 +1046,10 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
         return await scope.ServiceProvider.GetRequiredService<WondarrDbContext>().AddedTorrents.AsNoTracking().ToListAsync();
     }
 
-    private Task<long> SeedItemAsync(QueueItemState state, string hash = Hash, long? clientId = null, bool added = true) =>
-        SeedItemAsync(state, new ContainerGrab(clientId ?? _client.Id, 1, "guid", hash, null, Song, "staging", null, added).Serialize());
+    private Task<long> SeedItemAsync(QueueItemState state, string hash = Hash, long? clientId = null, bool added = true, DateTime? finishedAt = null) =>
+        SeedItemAsync(state, new ContainerGrab(clientId ?? _client.Id, 1, "guid", hash, null, Song, "staging", null, added).Serialize(), finishedAt);
 
-    private async Task<long> SeedItemAsync(QueueItemState state, string? handle)
+    private async Task<long> SeedItemAsync(QueueItemState state, string? handle, DateTime? finishedAt = null)
     {
         using var scope = _services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<WondarrDbContext>();
@@ -1030,6 +1062,7 @@ public sealed class RemoveFinishedTorrentsTests : IDisposable
             Handle = handle,
             Destination = "wondarr/one",
             State = state,
+            FinishedAt = finishedAt,
         };
         database.QueueItems.Add(item);
         await database.SaveChangesAsync();
