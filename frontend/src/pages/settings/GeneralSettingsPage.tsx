@@ -129,6 +129,7 @@ function LocalHostSwitch() {
 
 function LoginBlock() {
   const user = useAuthUser();
+  const security = useSecuritySettings();
   const save = useSetAuthUser();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -242,10 +243,12 @@ function LoginBlock() {
           </Group>
         </Stack>
       </form>
-      <Text size="sm" c="dimmed">
-        Wondarr asks for this login when it is reached from outside your network (
-        <Code>server.auth_required: disabledForLocalAddresses</Code>, the default).
-      </Text>
+      {security.data?.loginRule === 'localNetworkSkips' && (
+        <Text size="sm" c="dimmed">
+          Wondarr asks for this login when it is reached from outside your network (
+          <Code>server.auth_required: disabledForLocalAddresses</Code>, the default).
+        </Text>
+      )}
     </Stack>
   );
 }

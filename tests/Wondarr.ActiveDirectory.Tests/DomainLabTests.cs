@@ -241,15 +241,14 @@ public sealed class DomainLabTests : IDisposable
     public async Task The_lockout_limit_is_read()
     {
         var account = await JoinAsync(Host);
-        var alice = await UserAsync(account, "alice");
+        var victim = await UserAsync(account, "victim");
 
-        var policy = await _client.GetLockoutPolicyAsync(Target, account, alice.Sid, None);
+        var policy = await _client.GetLockoutPolicyAsync(Target, account, victim.Sid, None);
 
         policy.Threshold.Should().Be(6);
         policy.Window.Should().Be(TimeSpan.FromMinutes(20));
         policy.AlreadyWrong.Should().Be(0);
 
-        var victim = await UserAsync(account, "victim");
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             await FailureAsync(() => _client.CheckPasswordAsync(Target, account, new DomainAccount("victim", "wrong"), None));
