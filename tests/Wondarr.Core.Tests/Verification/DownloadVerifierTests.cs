@@ -842,6 +842,45 @@ public sealed class DownloadVerifierTests
         result.LearnedMbRecordingId.Should().Be(withLength);
     }
 
+    [Fact]
+    public async Task A_recording_without_a_length_is_refused_beside_a_same_titled_one_of_another_length()
+    {
+        // Same title and artist at 300 s: the audio may be that version, whatever the other entry leaves out.
+        var (verifier, _, _, _) = Create(lookup: Lookup(
+            ("Get Lucky", "Daft Punk", null),
+            ("Get Lucky", "Daft Punk", 300.0)));
+
+        var result = await verifier.VerifyAsync(Request(mbid: null), CancellationToken.None);
+
+        result.Outcome.Should().Be(VerificationOutcome.Failed);
+    }
+
+    [Fact]
+    public async Task A_main_artists_recording_without_a_length_is_learned_before_a_credited_artists_with_one()
+    {
+        var (verifier, _, _, _) = Create(lookup: Lookup(
+            ("Get Lucky", "Pharrell Williams", 369.0),
+            ("Get Lucky", "Daft Punk", null)));
+
+        var result = await verifier.VerifyAsync(
+            Request(mbid: null) with { CreditedArtists = ["Daft Punk", "Pharrell Williams"] },
+            CancellationToken.None);
+
+        result.LearnedMbRecordingId.Should().Be("00000000-0000-4000-8000-000000000001");
+    }
+
+    /// <summary>One AcoustID result at 0.95 holding several recordings, their ids numbered from 0.</summary>
+    private static AcoustIdLookupResult Lookup(params (string Title, string Artist, double? Seconds)[] recordings) =>
+        new(
+            AcoustIdStatus.Ok,
+            [
+                new AcoustIdResult(
+                    "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+                    0.95,
+                    [.. recordings.Select((entry, index) => new AcoustIdRecording($"00000000-0000-4000-8000-{index:000000000000}", entry.Title, entry.Seconds, [entry.Artist]))]),
+            ],
+            null);
+
     /// <summary>One AcoustID result at 0.95 holding one recording.</summary>
     private static AcoustIdLookupResult Lookup(string title, string artist, double? durationSeconds) =>
         new(
