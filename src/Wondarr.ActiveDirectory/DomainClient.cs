@@ -1,0 +1,850 @@
+using System.Net.Sockets;
+using System.Security;
+using System.Security.Cryptography;
+using System.Text;
+using Kerberos.NET;
+using Kerberos.NET.Client;
+using Kerberos.NET.Configuration;
+using Kerberos.NET.Credentials;
+using Kerberos.NET.Crypto;
+using Kerberos.NET.Entities;
+using Kerberos.NET.Entities.Pac;
+using Kerberos.NET.Transport;
+using Wondarr.ActiveDirectory.Ldap;
+
+namespace Wondarr.ActiveDirectory;
+
+/// <summary>
+/// The default <see cref="IDomainClient"/>: Kerberos for who somebody is, LDAP for what the directory knows
+/// about them. No packages on the host, no certificate on the domain controller, and only AES.
+/// </summary>
+public sealed class DomainClient : IDomainClient, IDisposable
+{
+    /// <summary>What marks an account as made by Wondarr, so a new install can take its own back.</summary>
+    public const string Marker = "Wondarr sign-in";
+
+    private const int MaxNameAttempts = 9;
+    private const int WorkstationAccount = 0x1000;
+    private const int DisabledFlag = 0x2;
+    private const string AesOnly = "24";
+
+    private const long UserType = 0x30000000;
+    private const long SecurityGroupType = 0x10000000;
+    private const long LocalSecurityGroupType = 0x20000000;
+
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan KerberosTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan RememberController = TimeSpan.FromMinutes(10);
+
+    private static readonly EncryptionType[] Aes =
+    [
+        EncryptionType.AES256_CTS_HMAC_SHA1_96,
+        EncryptionType.AES128_CTS_HMAC_SHA1_96,
+    ];
+
+    // Kerberos.NET keeps at most eleven connections to a controller and throws on the twelfth; a sign-in uses two.
+    private const int MaxAtOnce = 4;
+
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(15);
+
+    private readonly TimeProvider _time;
+    private readonly SemaphoreSlim _turns = new(MaxAtOnce, MaxAtOnce);
+    private readonly TicketReplayValidator _seenTickets = new(logger: null);
+    private readonly Lock _gate = new();
+    private (DomainTarget Target, string Controller, DateTimeOffset Until)? _controller;
+    private (DomainTarget Target, DomainAccount Account, KerberosValidator Validator)? _validator;
+
+    /// <summary>Initialises a new instance of the <see cref="DomainClient"/> class.</summary>
+    /// <param name="time">The clock.</param>
+    public DomainClient(TimeProvider time) => _time = time;
+
+    /// <inheritdoc />
+    public Task<DomainAccount> JoinAsync(
+        DomainTarget target,
+        DomainAccount admin,
+        string computerName,
+        IReadOnlyList<string> hosts,
+        CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            admin,
+            async directory =>
+            {
+                CheckNames(computerName, hosts);
+                var password = NewPassword();
+
+                if (await FindOwnerAsync(directory, target, hosts, ownAccount: null, cancellationToken).ConfigureAwait(false) is { } earlier)
+                {
+                    // Wondarr's own account from an earlier install at the same address.
+                    Expect(await directory.ReplaceAsync(earlier.Dn, "unicodePwd", [PasswordValue(password)], cancellationToken).ConfigureAwait(false), "password change");
+                    Expect(await directory.ReplaceAsync(earlier.Dn, "servicePrincipalName", Values(hosts.Select(Spn)), cancellationToken).ConfigureAwait(false), "address change");
+
+                    return new DomainAccount(earlier.Text("sAMAccountName")!, password);
+                }
+
+                var container = await ComputersContainerAsync(directory, target, cancellationToken).ConfigureAwait(false);
+
+                for (var attempt = 1; ; attempt++)
+                {
+                    var name = Numbered(computerName, attempt);
+                    var result = await directory.AddAsync(
+                        $"CN={DomainNames.EscapeDnValue(name)},{container}",
+                        new Dictionary<string, byte[][]>
+                        {
+                            ["objectClass"] = Values(["computer"]),
+                            ["sAMAccountName"] = Values([name + "$"]),
+                            ["userAccountControl"] = Values([WorkstationAccount.ToString(System.Globalization.CultureInfo.InvariantCulture)]),
+                            ["dNSHostName"] = Values([$"{name}.{target.Domain}".ToLowerInvariant()]),
+                            ["description"] = Values([Marker]),
+                            ["servicePrincipalName"] = Values(hosts.Select(Spn)),
+                            ["msDS-SupportedEncryptionTypes"] = Values([AesOnly]),
+                            ["unicodePwd"] = [PasswordValue(password)],
+                        },
+                        cancellationToken).ConfigureAwait(false);
+
+                    if (result.Code == LdapResult.AlreadyExists && attempt < MaxNameAttempts)
+                    {
+                        continue;
+                    }
+
+                    if (result.Code == LdapResult.ConstraintViolation)
+                    {
+                        throw new DomainException(DomainFailure.AddressTaken, $"The directory refused the account with error {result.Code}: {result.Message}");
+                    }
+
+                    Expect(result, "new account");
+
+                    return new DomainAccount(name + "$", password);
+                }
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<TakenAccount> TakeOverAsync(DomainTarget target, DomainAccount account, CancellationToken cancellationToken) =>
+        WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var client = CreateClient(target, controller);
+                var credential = Credential(target, account);
+                await client.Authenticate(credential).ConfigureAwait(false);
+                CheckKeys(credential);
+                var password = NewPassword();
+
+                try
+                {
+                    await client.ChangePassword(Credential(target, account), password, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is KerberosProtocolException or InvalidOperationException or SecurityException)
+                {
+                    return new TakenAccount(account, PasswordChanged: false);
+                }
+
+                return new TakenAccount(account with { Password = password }, PasswordChanged: true);
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task SetHostsAsync(
+        DomainTarget target,
+        DomainAccount admin,
+        string accountName,
+        IReadOnlyList<string> hosts,
+        CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            admin,
+            async directory =>
+            {
+                CheckNames(accountName.TrimEnd('$'), hosts);
+                await FindOwnerAsync(directory, target, hosts, accountName, cancellationToken).ConfigureAwait(false);
+                var own = await FindAccountAsync(directory, target, accountName, cancellationToken).ConfigureAwait(false);
+                Expect(await directory.ReplaceAsync(own.Dn, "servicePrincipalName", Values(hosts.Select(Spn)), cancellationToken).ConfigureAwait(false), "address change");
+
+                return true;
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task LeaveAsync(DomainTarget target, DomainAccount admin, string accountName, CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            admin,
+            async directory =>
+            {
+                var own = await FindAccountAsync(directory, target, accountName, cancellationToken).ConfigureAwait(false);
+                Expect(await directory.DeleteAsync(own.Dn, cancellationToken).ConfigureAwait(false), "deletion");
+
+                return true;
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<DomainIdentity> IdentifyAsync(DomainTarget target, DomainAccount account, CancellationToken cancellationToken) =>
+        WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var client = CreateClient(target, controller);
+                var credential = Credential(target, account);
+                await client.Authenticate(credential).ConfigureAwait(false);
+                CheckKeys(credential);
+                var ticket = GetTicketGrantingTicket(client, target);
+                var logon = await ProveAsync(client, target, account, ticket, cancellationToken).ConfigureAwait(false);
+                await CheckBrowserTicketsAsync(client, account, cancellationToken).ConfigureAwait(false);
+
+                // The name comes with the zero that ends it.
+                return new DomainIdentity(logon.UserSid.Value, logon.DomainSid.Value, (logon.DomainName.ToString() ?? string.Empty).TrimEnd('\0'));
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> GetHostsAsync(DomainTarget target, DomainAccount account, CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                var own = await FindAccountAsync(directory, target, account.Name, cancellationToken).ConfigureAwait(false);
+
+                return (IReadOnlyList<string>)[.. own.All("servicePrincipalName")
+                    .Select(Encoding.UTF8.GetString)
+                    .Where(name => name.StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase))
+                    .Select(name => name[5..].ToLowerInvariant())];
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<DomainPrincipal>> FindAsync(
+        DomainTarget target,
+        DomainAccount account,
+        string name,
+        CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                var entries = await directory.SearchAsync(
+                    DomainNames.BaseDn(target.Domain),
+                    LdapScope.Subtree,
+                    LdapFilter.Any(
+                        LdapFilter.Equal("sAMAccountName", name),
+                        LdapFilter.Equal("userPrincipalName", name),
+                        LdapFilter.Equal("cn", name)),
+                    50,
+                    ["objectSid", "sAMAccountName", "sAMAccountType"],
+                    cancellationToken).ConfigureAwait(false);
+
+                var found = entries.Select(ReadPrincipal).OfType<DomainPrincipal>().ToList();
+
+                // The account name is unique; the others are only a convenience, so they give way to it.
+                return (IReadOnlyList<DomainPrincipal>)(found.Find(principal => principal.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } exact
+                    ? [exact]
+                    : found);
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<DomainUser?> GetUserAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                var entry = await ReadUserAsync(directory, sid, ["objectSid", "sAMAccountName", "sAMAccountType", "userAccountControl", "accountExpires", "pwdLastSet", "tokenGroups"], cancellationToken).ConfigureAwait(false);
+
+                if (entry is null || ReadPrincipal(entry) is not { Kind: DomainPrincipalKind.User } user || user.Sid != sid)
+                {
+                    return null;
+                }
+
+                // Without these nothing can be said about the user, and "active, in no group" would be a guess.
+                if (entry.Number("userAccountControl") is not { } flags || entry.Number("pwdLastSet") is not { } passwordSet || entry.All("tokenGroups").Count == 0)
+                {
+                    throw new DomainException(DomainFailure.NotAllowed, $"Wondarr's account may not read the groups of {user.Name}.");
+                }
+
+                return new DomainUser(
+                    sid,
+                    user.Name,
+                    (flags & DisabledFlag) == 0 && !HasExpired(entry.Number("accountExpires")),
+                    passwordSet,
+                    entry.All("tokenGroups").Select(value => Sid.Read(value)).ToHashSet(StringComparer.Ordinal));
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<LockoutPolicy> GetLockoutPolicyAsync(DomainTarget target, DomainAccount account, string sid, CancellationToken cancellationToken) =>
+        WithDirectoryAsync(
+            target,
+            account,
+            async directory =>
+            {
+                var user = await ReadUserAsync(directory, sid, ["msDS-ResultantPSO"], cancellationToken).ConfigureAwait(false);
+
+                if (user?.Text("msDS-ResultantPSO") is { Length: > 0 } own)
+                {
+                    var policies = await directory.SearchAsync(own, LdapScope.Base, LdapFilter.Everything, 1, ["msDS-LockoutThreshold", "msDS-LockoutObservationWindow"], cancellationToken).ConfigureAwait(false);
+
+                    // Only admins may read these by default, so the strictest sensible one is assumed.
+                    return ReadPolicy(policies, "msDS-LockoutThreshold", "msDS-LockoutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30));
+                }
+
+                var domain = await directory.SearchAsync(DomainNames.BaseDn(target.Domain), LdapScope.Base, LdapFilter.Everything, 1, ["lockoutThreshold", "lockOutObservationWindow"], cancellationToken).ConfigureAwait(false);
+
+                return ReadPolicy(domain, "lockoutThreshold", "lockOutObservationWindow") ?? new LockoutPolicy(3, TimeSpan.FromMinutes(30));
+            },
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<string> CheckPasswordAsync(DomainTarget target, DomainAccount account, DomainAccount user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        // An empty password can mean "do not check" to a directory; it never gets that far.
+        if (string.IsNullOrWhiteSpace(user.Name) || string.IsNullOrEmpty(user.Password))
+        {
+            throw new DomainException(DomainFailure.WrongPassword, "The username or the password is empty.");
+        }
+
+        return WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var own = CreateClient(target, controller);
+                await AuthenticateSelfAsync(own, target, account).ConfigureAwait(false);
+                var ownTicket = GetTicketGrantingTicket(own, target);
+
+                // The domain controller takes the password only as proof that this side knows it; it is never sent.
+                using var visitor = CreateClient(target, controller);
+                await visitor.Authenticate(Credential(target, user)).ConfigureAwait(false);
+                var logon = await ProveAsync(visitor, target, account, ownTicket, cancellationToken).ConfigureAwait(false);
+
+                return logon.UserSid.Value;
+            },
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<string> CheckTicketAsync(
+        DomainTarget target,
+        DomainAccount account,
+        ReadOnlyMemory<byte> ticket,
+        string host,
+        CancellationToken cancellationToken)
+    {
+        if (ticket.Length < 16 || ticket.Span.StartsWith("NTLMSSP"u8))
+        {
+            throw new DomainException(DomainFailure.TicketRefused, "The browser offered NTLM, not Kerberos.");
+        }
+
+        var validator = await GetValidatorAsync(target, account, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var opened = await validator.Validate(ticket).ConfigureAwait(false);
+            var service = opened.SName?.FullyQualifiedName ?? string.Empty;
+
+            if (!service.Equals(Spn(host), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DomainException(DomainFailure.TicketRefused, $"The ticket is for {service}, not for {host}.");
+            }
+
+            return ReadLogon(opened, target).UserSid.Value;
+        }
+        catch (Exception exception) when (exception is not (DomainException or OperationCanceledException))
+        {
+            // Whatever a browser sent, it ends here: the library throws many kinds of exceptions on bad input.
+            throw new DomainException(DomainFailure.TicketRefused, "The ticket is not valid: " + exception.GetType().Name, exception);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _seenTickets.Dispose();
+        _turns.Dispose();
+    }
+
+    /// <summary>The Kerberos name of a web address.</summary>
+    internal static string Spn(string host) => "HTTP/" + host.ToLowerInvariant();
+
+    /// <summary><c>WONDARR</c>, <c>WONDARR2</c> and so on, never longer than a computer name may be.</summary>
+    internal static string Numbered(string name, int attempt)
+    {
+        if (attempt == 1)
+        {
+            return name;
+        }
+
+        var number = attempt.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return name[..Math.Min(name.Length, DomainNames.MaxComputerName - number.Length)] + number;
+    }
+
+    /// <summary>Puts an exception of the libraries below into the words a caller can act on.</summary>
+    internal static DomainException Translate(Exception exception)
+    {
+        switch (exception)
+        {
+            case DomainException known:
+                return known;
+            case AggregateException { InnerException: { } inner }:
+                return Translate(inner);
+            case SocketException or TimeoutException or IOException or KerberosTransportException:
+                return new DomainException(DomainFailure.Unreachable, "The domain controller did not answer.", exception);
+            case KerberosProtocolException { Error: { } error }:
+                var failure = error.ErrorCode switch
+                {
+                    KerberosErrorCode.KDC_ERR_C_PRINCIPAL_UNKNOWN or KerberosErrorCode.KDC_ERR_PREAUTH_FAILED => DomainFailure.WrongPassword,
+                    KerberosErrorCode.KDC_ERR_CLIENT_REVOKED or KerberosErrorCode.KDC_ERR_NAME_EXP or KerberosErrorCode.KDC_ERR_POLICY => DomainFailure.AccountUnavailable,
+                    KerberosErrorCode.KDC_ERR_KEY_EXPIRED => DomainFailure.PasswordExpired,
+                    KerberosErrorCode.KRB_AP_ERR_SKEW => DomainFailure.ClockSkew,
+                    KerberosErrorCode.KDC_ERR_ETYPE_NOSUPP => DomainFailure.WeakEncryption,
+                    KerberosErrorCode.KDC_ERR_WRONG_REALM => DomainFailure.DomainNotFound,
+                    _ => DomainFailure.Unexpected,
+                };
+
+                return new DomainException(failure, $"The domain controller answered {error.ErrorCode}.", exception);
+            default:
+                return new DomainException(DomainFailure.Unexpected, exception.GetType().Name + ": " + exception.Message, exception);
+        }
+    }
+
+    private static void CheckNames(string computerName, IReadOnlyList<string> hosts)
+    {
+        if (!DomainNames.IsComputerName(computerName))
+        {
+            throw new ArgumentException("Not a computer name.", nameof(computerName));
+        }
+
+        if (hosts.Count == 0 || !hosts.All(DomainNames.IsDnsName))
+        {
+            throw new ArgumentException("Not a web address.", nameof(hosts));
+        }
+    }
+
+    private static byte[][] Values(IEnumerable<string> values) => [.. values.Select(Encoding.UTF8.GetBytes)];
+
+    /// <summary>The directory takes a password as quoted UTF-16, and only over an encrypted connection.</summary>
+    private static byte[] PasswordValue(string password) => Encoding.Unicode.GetBytes($"\"{password}\"");
+
+    /// <summary>64 characters with every kind a password rule can ask for; 384 random bits.</summary>
+    private static string NewPassword()
+    {
+        while (true)
+        {
+            var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+            if (password.Any(char.IsAsciiDigit) && password.Any(char.IsAsciiLetterUpper) && password.Any(char.IsAsciiLetterLower))
+            {
+                return password;
+            }
+        }
+    }
+
+    private static void Expect(LdapResult result, string operation)
+    {
+        if (result.Code != LdapResult.Success)
+        {
+            throw LdapConnection.Failed(operation, result);
+        }
+    }
+
+    private static KerberosPasswordCredential Credential(DomainTarget target, DomainAccount account) =>
+        new(account.Name, account.Password, target.Domain.ToUpperInvariant());
+
+    /// <summary>Signs Wondarr's own account in. A wrong password here is Wondarr's problem, not the visitor's.</summary>
+    private static async Task AuthenticateSelfAsync(KerberosClient client, DomainTarget target, DomainAccount account)
+    {
+        try
+        {
+            await client.Authenticate(Credential(target, account)).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (Translate(exception) is { Failure: DomainFailure.WrongPassword or DomainFailure.AccountUnavailable or DomainFailure.PasswordExpired } own)
+        {
+            throw new DomainException(DomainFailure.NotAllowed, $"The domain no longer accepts Wondarr's account: {own.Message}", exception);
+        }
+    }
+
+    /// <summary>An account without AES gets tickets Wondarr cannot read, and that are weak.</summary>
+    private static void CheckKeys(KerberosPasswordCredential credential)
+    {
+        if (!credential.Salts.Any(salt => Aes.Contains(salt.Key)))
+        {
+            throw new DomainException(DomainFailure.WeakEncryption, "Wondarr's account has no AES keys.");
+        }
+    }
+
+    /// <summary>
+    /// The domain controller picks the encryption of a browser's ticket from what the account says it supports,
+    /// which can be weaker than the keys it has. So it asks for such a ticket, as a browser would, and looks.
+    /// </summary>
+    private static async Task CheckBrowserTicketsAsync(KerberosClient client, DomainAccount account, CancellationToken cancellationToken)
+    {
+        var session = await client.GetServiceTicket(
+            new RequestServiceTicket { ServicePrincipalName = account.Name, CacheTicket = false },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!Aes.Contains(session.ApReq.Ticket.EncryptedPart.EType))
+        {
+            throw new DomainException(DomainFailure.WeakEncryption, $"Tickets for Wondarr's account use {session.ApReq.Ticket.EncryptedPart.EType}.");
+        }
+    }
+
+    private static KerberosClient CreateClient(DomainTarget target, string controller)
+    {
+        var config = new Krb5Config();
+        config.Defaults.DnsLookupKdc = false;
+        config.Defaults.AllowWeakCrypto = false;
+
+        // A false domain controller must not talk this side into a weak key it could then crack.
+        foreach (var list in new[] { config.Defaults.DefaultTicketEncTypes, config.Defaults.DefaultTgsEncTypes, config.Defaults.PermittedEncryptionTypes })
+        {
+            list.Clear();
+
+            foreach (var type in Aes)
+            {
+                list.Add(type);
+            }
+        }
+
+        var client = new KerberosClient(config, logger: null)
+        {
+            CacheInMemory = true,
+            RenewTickets = false,
+            MaximumRetries = 1,
+            ConnectTimeout = TimeSpan.FromSeconds(4),
+            SendTimeout = TimeSpan.FromSeconds(8),
+            ReceiveTimeout = TimeSpan.FromSeconds(8),
+        };
+        client.PinKdc(target.Domain.ToUpperInvariant(), controller);
+
+        return client;
+    }
+
+    private static KerberosClientCacheEntry GetTicketGrantingTicket(KerberosClient client, DomainTarget target) =>
+        client.Cache.GetCacheItem<KerberosClientCacheEntry>($"krbtgt/{target.Domain.ToUpperInvariant()}");
+
+    /// <summary>
+    /// Gets a ticket from the signed-in <paramref name="client"/> to Wondarr's own account, sealed under the key
+    /// of Wondarr's own sign-in. Only the real domain controller has that key, so a false one that says "the
+    /// password is right" is caught here. The ticket also says who the client is.
+    /// </summary>
+    private static async Task<PacLogonInfo> ProveAsync(
+        KerberosClient client,
+        DomainTarget target,
+        DomainAccount account,
+        KerberosClientCacheEntry ownTicket,
+        CancellationToken cancellationToken)
+    {
+        var session = await client.GetServiceTicket(
+            new RequestServiceTicket
+            {
+                ServicePrincipalName = account.Name,
+                UserToUserTicket = ownTicket.KdcResponse.Ticket,
+                CacheTicket = false,
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var opened = new DecryptedKrbApReq(session.ApReq, MessageType.KRB_AP_REQ);
+            opened.Decrypt(new KerberosKey(ownTicket.SessionKey));
+            opened.Validate(ValidationActions.ClientPrincipalIdentifier | ValidationActions.Realm | ValidationActions.StartTime | ValidationActions.EndTime | ValidationActions.TokenWindow);
+
+            return ReadLogon(opened, target);
+        }
+        catch (Exception exception) when (exception is SecurityException or CryptographicException)
+        {
+            throw new DomainException(DomainFailure.Unexpected, "The domain controller could not prove itself.", exception);
+        }
+    }
+
+    /// <summary>The part of a ticket in which the domain controller says who its owner is.</summary>
+    private static PacLogonInfo ReadLogon(DecryptedKrbApReq opened, DomainTarget target)
+    {
+        if (!string.Equals(opened.Ticket.CRealm, target.Domain, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException(DomainFailure.TicketRefused, $"The ticket is from {opened.Ticket.CRealm}.");
+        }
+
+        var data = (opened.Ticket.AuthorizationData ?? [])
+            .SelectMany(item => item.Type == AuthorizationDataType.AdIfRelevant ? item.DecodeAdIfRelevant() : [item])
+            .FirstOrDefault(item => item.Type == AuthorizationDataType.AdWin2kPac)
+            ?? throw new DomainException(DomainFailure.TicketRefused, "The ticket does not say who its owner is.");
+
+        return new PrivilegedAttributeCertificate(new KrbAuthorizationData { Type = AuthorizationDataType.AdWin2kPac, Data = data.Data }).LogonInfo;
+    }
+
+    private static DomainPrincipal? ReadPrincipal(LdapEntry entry)
+    {
+        if (entry.Bytes("objectSid") is not { } sid || entry.Text("sAMAccountName") is not { } name)
+        {
+            return null;
+        }
+
+        // Computers, distribution lists and trusts have other types and never count.
+        return entry.Number("sAMAccountType") switch
+        {
+            UserType => new DomainPrincipal(Sid.Read(sid), name, DomainPrincipalKind.User),
+            SecurityGroupType or LocalSecurityGroupType => new DomainPrincipal(Sid.Read(sid), name, DomainPrincipalKind.Group),
+            _ => null,
+        };
+    }
+
+    private static LockoutPolicy? ReadPolicy(IReadOnlyList<LdapEntry> entries, string threshold, string window)
+    {
+        if (entries.Count == 0 || entries[0].Number(threshold) is not { } count)
+        {
+            return null;
+        }
+
+        // Intervals are stored as negative counts of 100 nanoseconds.
+        var ticks = Math.Abs(Math.Max(entries[0].Number(window) ?? 0, -TimeSpan.TicksPerDay));
+
+        return new LockoutPolicy((int)Math.Clamp(count, 0, 999), ticks == 0 ? TimeSpan.FromMinutes(30) : TimeSpan.FromTicks(ticks));
+    }
+
+    private static async Task<LdapEntry?> ReadUserAsync(LdapConnection directory, string sid, string[] attributes, CancellationToken cancellationToken)
+    {
+        // Checks the form as well: the identifier goes into the question's address.
+        Sid.ToBytes(sid);
+
+        var entries = await directory
+            .SearchAsync($"<SID={sid}>", LdapScope.Base, LdapFilter.Everything, 1, attributes, cancellationToken)
+            .ConfigureAwait(false);
+
+        return entries.Count == 1 ? entries[0] : null;
+    }
+
+    private static async Task<LdapEntry> FindAccountAsync(LdapConnection directory, DomainTarget target, string name, CancellationToken cancellationToken)
+    {
+        var entries = await directory.SearchAsync(
+            DomainNames.BaseDn(target.Domain),
+            LdapScope.Subtree,
+            LdapFilter.Equal("sAMAccountName", name),
+            2,
+            ["sAMAccountName", "servicePrincipalName", "description"],
+            cancellationToken).ConfigureAwait(false);
+
+        return entries.Count == 1
+            ? entries[0]
+            : throw new DomainException(DomainFailure.NotAllowed, $"The account {name} is not in the directory.");
+    }
+
+    /// <summary>
+    /// Refuses an address that belongs to a machine or another account: registering it here too would break
+    /// signing in to that one. Returns Wondarr's own account from an earlier join, if that is what has it.
+    /// </summary>
+    private static async Task<LdapEntry?> FindOwnerAsync(
+        LdapConnection directory,
+        DomainTarget target,
+        IReadOnlyList<string> hosts,
+        string? ownAccount,
+        CancellationToken cancellationToken)
+    {
+        LdapEntry? earlier = null;
+
+        foreach (var host in hosts)
+        {
+            var owners = await directory.SearchAsync(
+                DomainNames.BaseDn(target.Domain),
+                LdapScope.Subtree,
+                LdapFilter.Any(
+                    LdapFilter.Equal("servicePrincipalName", Spn(host)),
+                    LdapFilter.Equal("servicePrincipalName", "HOST/" + host),
+                    LdapFilter.Equal("dNSHostName", host)),
+                5,
+                ["sAMAccountName", "servicePrincipalName", "description"],
+                cancellationToken).ConfigureAwait(false);
+
+            foreach (var owner in owners)
+            {
+                var name = owner.Text("sAMAccountName");
+
+                if (ownAccount is not null && string.Equals(name, ownAccount, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (ownAccount is null && owner.Text("description") == Marker && (earlier is null || earlier.Dn == owner.Dn))
+                {
+                    earlier = owner;
+                    continue;
+                }
+
+                throw new DomainException(DomainFailure.AddressTaken, $"{host} belongs to {name}.");
+            }
+        }
+
+        return earlier;
+    }
+
+    /// <summary>Where new computers go. An admin can have moved that away from the usual place.</summary>
+    private static async Task<string> ComputersContainerAsync(LdapConnection directory, DomainTarget target, CancellationToken cancellationToken)
+    {
+        var root = DomainNames.BaseDn(target.Domain);
+        var entries = await directory
+            .SearchAsync($"<WKGUID=aa312825768811d1aded00c04fd8d5cd,{root}>", LdapScope.Base, LdapFilter.Everything, 1, ["distinguishedName"], cancellationToken)
+            .ConfigureAwait(false);
+
+        return entries.Count == 1 ? entries[0].Dn : "CN=Computers," + root;
+    }
+
+    private bool HasExpired(long? accountExpires) =>
+        accountExpires is > 0 and < long.MaxValue &&
+        accountExpires < DateTime.MaxValue.ToFileTimeUtc() &&
+        DateTimeOffset.FromFileTime(accountExpires.Value) < _time.GetUtcNow();
+
+    /// <summary>
+    /// The keys that open tickets for Wondarr's account. Made once: the domain controller names the salts, and a
+    /// joined computer's cannot be worked out here. One list of seen tickets serves all of them.
+    /// </summary>
+    private async Task<KerberosValidator> GetValidatorAsync(DomainTarget target, DomainAccount account, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_validator is { } known && known.Target == target && known.Account == account)
+            {
+                return known.Validator;
+            }
+        }
+
+        var keys = await WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var client = CreateClient(target, controller);
+                var credential = Credential(target, account);
+                await client.Authenticate(credential).ConfigureAwait(false);
+                CheckKeys(credential);
+                var name = new PrincipalName(PrincipalNameType.NT_PRINCIPAL, target.Domain.ToUpperInvariant(), [account.Name]);
+
+                return new KeyTable([.. credential.Salts
+                    .Where(salt => Aes.Contains(salt.Key))
+                    .Select(salt => new KerberosKey(account.Password, name, salt: salt.Value, etype: salt.Key, saltType: SaltType.ActiveDirectoryUser))]);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var validator = new KerberosValidator(keys, logger: null, _seenTickets);
+
+        lock (_gate)
+        {
+            _validator = (target, account, validator);
+        }
+
+        return validator;
+    }
+
+    private Task<T> WithDirectoryAsync<T>(
+        DomainTarget target,
+        DomainAccount account,
+        Func<LdapConnection, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        WithControllerAsync(
+            target,
+            async controller =>
+            {
+                using var client = CreateClient(target, controller);
+                await client.Authenticate(Credential(target, account)).WaitAsync(KerberosTimeout, cancellationToken).ConfigureAwait(false);
+                using var directory = await LdapConnection.OpenAsync(client, controller, cancellationToken).ConfigureAwait(false);
+
+                return await work(directory).ConfigureAwait(false);
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> against a domain controller, and against the next one when the first does not
+    /// answer. The one that worked is kept: a new account takes a while to reach the others.
+    /// </summary>
+    private async Task<T> WithControllerAsync<T>(DomainTarget target, Func<string, Task<T>> work, CancellationToken cancellationToken)
+    {
+        if (!await _turns.WaitAsync(MaxWait, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DomainException(DomainFailure.Unreachable, "Too many domain checks are waiting.");
+        }
+
+        try
+        {
+            return await TryControllersAsync(target, work, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _turns.Release();
+        }
+    }
+
+    private async Task<T> TryControllersAsync<T>(DomainTarget target, Func<string, Task<T>> work, CancellationToken cancellationToken)
+    {
+        DomainException? last = null;
+
+        foreach (var controller in await ControllersAsync(target, cancellationToken).ConfigureAwait(false))
+        {
+            try
+            {
+                await ProbeAsync(controller, cancellationToken).ConfigureAwait(false);
+                var result = await work(controller).ConfigureAwait(false);
+
+                lock (_gate)
+                {
+                    _controller = (target, controller, _time.GetUtcNow() + RememberController);
+                }
+
+                return result;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException and not ArgumentException)
+            {
+                last = Translate(exception);
+
+                if (last.Failure != DomainFailure.Unreachable)
+                {
+                    throw last;
+                }
+            }
+        }
+
+        throw last ?? new DomainException(DomainFailure.DomainNotFound, $"DNS names no domain controller for {target.Domain}.");
+    }
+
+    private async Task<IReadOnlyList<string>> ControllersAsync(DomainTarget target, CancellationToken cancellationToken)
+    {
+        if (target.Controller is { Length: > 0 } chosen)
+        {
+            return [chosen];
+        }
+
+        string? known = null;
+
+        lock (_gate)
+        {
+            if (_controller is { } kept && kept.Target == target && kept.Until > _time.GetUtcNow())
+            {
+                known = kept.Controller;
+            }
+        }
+
+        IReadOnlyList<SrvRecord> records;
+
+        try
+        {
+            records = await SrvLookup.FindAsync($"_ldap._tcp.dc._msdcs.{target.Domain}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (DomainException) when (known is not null)
+        {
+            return [known];
+        }
+
+        var found = records.Select(record => record.Host.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Take(8);
+
+        return known is null ? [.. found] : [known, .. found.Where(host => host != known)];
+    }
+
+    /// <summary>A quick look whether anybody is there, so a controller that is off costs two seconds and not a minute.</summary>
+    private static async Task ProbeAsync(string controller, CancellationToken cancellationToken)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(controller, 88, cancellationToken).AsTask().WaitAsync(ProbeTimeout, cancellationToken).ConfigureAwait(false);
+    }
+}
