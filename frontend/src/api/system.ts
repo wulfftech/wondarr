@@ -170,7 +170,7 @@ export function useUploadRestore(): UseMutationResult<RestoreResource, Error, Fi
 
       form.append('file', file, file.name);
 
-      const response = await sessionFetch(`${apiOrigin(config)}/api/v1/system/backup/restore/upload`, {
+      const response = await sessionFetch(config, `${apiOrigin(config)}/api/v1/system/backup/restore/upload`, {
         method: 'POST',
         headers: { Accept: 'application/json' },
         body: form,

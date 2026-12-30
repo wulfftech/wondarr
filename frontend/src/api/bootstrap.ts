@@ -4,6 +4,8 @@ import { ApiError } from './errors';
 export interface AppConfig {
   /** The API root, including the URL base, e.g. `/wondarr/api/v1`. */
   apiRoot: string;
+  /** What every API request carries (see `session.ts`). Never log this. */
+  clientToken: string;
   /**
    * The API key, for the settings page to show; `null` for a session that may not have it. The web UI itself
    * works on its session (see `session.ts`) and never sends the key. Never log this.
@@ -74,6 +76,7 @@ export async function loadAppConfig(fetchImpl: typeof fetch = fetch): Promise<Ap
 
   return {
     apiRoot: readString(payload, 'apiRoot'),
+    clientToken: readString(payload, 'clientToken'),
     apiKey: payload.apiKey === null ? null : readString(payload, 'apiKey'),
     urlBase: readString(payload, 'urlBase'),
     instanceName: readString(payload, 'instanceName'),

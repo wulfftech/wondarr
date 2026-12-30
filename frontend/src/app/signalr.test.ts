@@ -334,7 +334,7 @@ describe('connectEventStream', () => {
     expect(await hub.accessToken?.()).toBe('token-1');
     expect(await hub.accessToken?.()).toBe('token-2');
     expect(mock.calls[0]?.url).toContain('/api/v1/system/event-token');
-    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('web');
+    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('test-client-token');
     expect(new Headers(mock.calls[0]?.init?.headers).get('X-Api-Key')).toBeNull();
     await stream.stop();
     vi.unstubAllGlobals();

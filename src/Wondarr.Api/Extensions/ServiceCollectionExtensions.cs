@@ -77,6 +77,7 @@ public static class ServiceCollectionExtensions
         services.AddAppAuthentication();
         services.AddSingleton<DownloadTokenService>();
         services.AddSingleton<EventTokenService>();
+        services.AddSingleton<WebClientTokens>();
         services.AddLoginRateLimiting();
         services.AddSingleton<RequestPageLimits>();
 

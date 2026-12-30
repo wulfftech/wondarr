@@ -10,6 +10,7 @@ export function createTestConfig(overrides: Partial<AppConfig> = {}): AppConfig 
     apiRoot: '/api/v1',
     // Not a real key: it only ever reaches a mocked fetch.
     apiKey: 'test-api-key',
+    clientToken: 'test-client-token',
     urlBase: '',
     instanceName: 'Wondarr',
     version: '0.1.0-test',

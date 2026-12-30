@@ -192,7 +192,7 @@ export function applyEventMessage(queryClient: QueryClient, message: unknown): v
  * more than an hour.
  */
 async function fetchEventToken(config: AppConfig): Promise<string> {
-  const response = await sessionFetch(`${apiOrigin(config)}/api/v1/system/event-token`, {
+  const response = await sessionFetch(config, `${apiOrigin(config)}/api/v1/system/event-token`, {
     method: 'POST',
     headers: { Accept: 'application/json' },
   });

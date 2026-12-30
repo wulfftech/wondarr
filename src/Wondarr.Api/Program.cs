@@ -121,7 +121,7 @@ app.MapHub<EventsHub>("/signalr/events", options => options.CloseOnAuthenticatio
 
 // The API's description and its reference page at /docs are served without a key: they describe the
 // open-source API surface and carry no data, and a browser opening /docs cannot send X-Api-Key.
-// Every endpoint they describe still requires the key.
+// Every endpoint they describe still requires the key or the web UI's session.
 app.MapOpenApi("/docs/{documentName}/openapi.json").AllowAnonymous();
 app.MapScalarApiReference("/docs", options => options
         .WithTitle("Wondarr API")

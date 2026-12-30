@@ -35,7 +35,7 @@ describe('the session', () => {
     await createApiClient(createTestConfig()).GET('/api/v1/health');
 
     const headers = new Headers(mock.calls[0]?.init?.headers);
-    expect(headers.get('X-Wondarr-Client')).toBe('web');
+    expect(headers.get('X-Wondarr-Client')).toBe('test-client-token');
     expect(headers.get('X-Api-Key')).toBeNull();
   });
 
@@ -49,13 +49,19 @@ describe('the session', () => {
     expect(checks(mock)).toBe(1);
   });
 
-  it('stays on the page when the API refused for another reason', async () => {
-    const mock = refuse(200);
+  it('stays on the page and takes a new token when only the token had ended', async () => {
+    const mock = installFetch((url) =>
+      url.endsWith('initialize.json') ? jsonResponse({ clientToken: 'fresh' }) : jsonResponse({}, 401),
+    );
+    const client = createApiClient(createTestConfig());
 
-    await createApiClient(createTestConfig()).GET('/api/v1/health');
-
+    await client.GET('/api/v1/health');
     await vi.waitFor(() => expect(checks(mock)).toBe(1));
-    await Promise.resolve();
+
+    await vi.waitFor(async () => {
+      await client.GET('/api/v1/health');
+      expect(new Headers(mock.calls.at(-1)?.init?.headers).get('X-Wondarr-Client')).toBe('fresh');
+    });
     expect(reload).not.toHaveBeenCalled();
   });
 });

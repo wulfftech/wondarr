@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Wondarr.Api.Authentication;
 
 /// <summary>
-/// Hands the web UI the API root, the API key and the URL base, as Lidarr's
+/// Hands the web UI the API root, its client token, the API key and the URL base, as Lidarr's
 /// <c>initialize.json</c> does. Guarded by the <c>UI</c> policy, so the key is only served to a
 /// caller that already passed the UI's authentication.
 /// </summary>
@@ -21,9 +21,14 @@ namespace Wondarr.Api.Authentication;
 public sealed class InitializeController : ControllerBase
 {
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
+    private readonly WebClientTokens _tokens;
 
     /// <summary>Initialises a new instance of the <see cref="InitializeController"/> class.</summary>
-    public InitializeController(IOptionsMonitor<ServerOptions> serverOptions) => _serverOptions = serverOptions;
+    public InitializeController(IOptionsMonitor<ServerOptions> serverOptions, WebClientTokens tokens)
+    {
+        _serverOptions = serverOptions;
+        _tokens = tokens;
+    }
 
     /// <summary>Returns the bootstrap payload.</summary>
     [HttpGet("/initialize.json")]
@@ -31,8 +36,12 @@ public sealed class InitializeController : ControllerBase
     {
         var options = _serverOptions.CurrentValue;
 
+        // The token is a credential and ends; a cached copy would be handed out after it has.
+        Response.Headers.CacheControl = "no-store";
+
         return Ok(new InitializeResource(
             $"{options.UrlBase}/api/v1",
+            _tokens.Create(),
             options.ApiKey,
             options.UrlBase,
             "Wondarr",
@@ -46,12 +55,14 @@ public sealed class InitializeController : ControllerBase
 
 /// <summary>The <c>initialize.json</c> body. Carries the API key, so never log it.</summary>
 /// <param name="ApiRoot">The API root, including the URL base.</param>
+/// <param name="ClientToken">What the web UI sends in <c>X-Wondarr-Client</c> with every API request.</param>
 /// <param name="ApiKey">The configured API key.</param>
 /// <param name="UrlBase">The configured URL base, or an empty string.</param>
 /// <param name="InstanceName">The display name of this instance.</param>
 /// <param name="Version">The informational version of the running assembly.</param>
 public sealed record InitializeResource(
     string ApiRoot,
+    string ClientToken,
     string ApiKey,
     string UrlBase,
     string InstanceName,

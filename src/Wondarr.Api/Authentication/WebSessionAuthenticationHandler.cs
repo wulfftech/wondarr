@@ -10,9 +10,10 @@ namespace Wondarr.Api.Authentication;
 /// Lets the web UI call the API on its own session, without the API key: a request that passes the <c>UI</c>
 /// policy (a login, the local-network bypass, or no authentication at all) is let in.
 /// <para>
-/// The request has to carry <see cref="HeaderName"/>. A browser sends the session cookie, and is on the local
-/// network, for any page that makes it send a request; only the web UI's own pages can add this header,
-/// because for another site the browser asks permission first and Wondarr never gives it (CSRF).
+/// The request has to carry the token of <see cref="WebClientTokens"/> in <see cref="HeaderName"/>. That does
+/// two things. It proves the caller got past whatever guards <c>/initialize.json</c>, which matters when a proxy
+/// does the sign-in and lets <c>/api</c> through. And it stops another site's page from using a visitor's
+/// session (CSRF): it cannot read the token, and the browser does not let it send the header.
 /// </para>
 /// </summary>
 public sealed class WebSessionAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
@@ -23,11 +24,9 @@ public sealed class WebSessionAuthenticationHandler : AuthenticationHandler<Auth
     /// <summary>The header the web UI sends with every API request.</summary>
     public const string HeaderName = "X-Wondarr-Client";
 
-    /// <summary>The value of <see cref="HeaderName"/>.</summary>
-    public const string HeaderValue = "web";
-
     private readonly IAuthorizationPolicyProvider _policies;
     private readonly IAuthorizationService _authorization;
+    private readonly WebClientTokens _tokens;
 
     /// <summary>Initialises a new instance of the <see cref="WebSessionAuthenticationHandler"/> class.</summary>
     public WebSessionAuthenticationHandler(
@@ -35,26 +34,28 @@ public sealed class WebSessionAuthenticationHandler : AuthenticationHandler<Auth
         ILoggerFactory logger,
         UrlEncoder encoder,
         IAuthorizationPolicyProvider policies,
-        IAuthorizationService authorization)
+        IAuthorizationService authorization,
+        WebClientTokens tokens)
         : base(options, logger, encoder)
     {
         _policies = policies;
         _authorization = authorization;
+        _tokens = tokens;
     }
 
-    /// <summary>Whether the request says it comes from the web UI.</summary>
+    /// <summary>Whether the request says it comes from the web UI. It proves nothing.</summary>
     /// <param name="request">The request.</param>
     public static bool IsWebRequest(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        return string.Equals(request.Headers[HeaderName], HeaderValue, StringComparison.Ordinal);
+        return request.Headers.ContainsKey(HeaderName);
     }
 
     /// <inheritdoc />
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!IsWebRequest(Request))
+        if (!IsWebRequest(Request) || !_tokens.IsValid(Request.Headers[HeaderName]))
         {
             return AuthenticateResult.NoResult();
         }

@@ -1,7 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import type { AppConfig } from './bootstrap';
 import type { paths } from './schema';
-import { handleUnauthorized, SESSION_HEADERS } from './session';
+import { handleUnauthorized, sessionHeaders } from './session';
 
 /** The openapi-fetch client, typed from the generated schema. */
 export type ApiClient = ReturnType<typeof createClient<paths>>;
@@ -12,22 +12,24 @@ export function apiOrigin(config: AppConfig): string {
 }
 
 /** Makes every request on the browser's session, and notices when that has ended. */
-const sessionMiddleware: Middleware = {
-  onRequest({ request }) {
-    for (const [name, value] of Object.entries(SESSION_HEADERS)) {
-      request.headers.set(name, value);
-    }
+function sessionMiddleware(config: AppConfig): Middleware {
+  return {
+    onRequest({ request }) {
+      for (const [name, value] of Object.entries(sessionHeaders(config))) {
+        request.headers.set(name, value);
+      }
 
-    return request;
-  },
-  onResponse({ response }) {
-    if (response.status === 401) {
-      void handleUnauthorized();
-    }
+      return request;
+    },
+    onResponse({ response }) {
+      if (response.status === 401) {
+        void handleUnauthorized(config);
+      }
 
-    return undefined;
-  },
-};
+      return undefined;
+    },
+  };
+}
 
 /**
  * Creates the client every hook uses. The base URL is the origin plus the URL base, so the same
@@ -35,7 +37,7 @@ const sessionMiddleware: Middleware = {
  */
 export function createApiClient(config: AppConfig): ApiClient {
   const client = createClient<paths>({ baseUrl: apiOrigin(config) });
-  client.use(sessionMiddleware);
+  client.use(sessionMiddleware(config));
 
   return client;
 }

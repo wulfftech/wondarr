@@ -36,7 +36,7 @@ describe('ApiImage', () => {
 
     expect(screen.getByText('Loading')).toBeInTheDocument();
     await waitFor(() => expect(view.container.querySelector('img')?.src).toBe('blob:picture'));
-    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('web');
+    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('test-client-token');
 
     view.unmount();
     expect(revoke).toHaveBeenCalledWith('blob:picture');

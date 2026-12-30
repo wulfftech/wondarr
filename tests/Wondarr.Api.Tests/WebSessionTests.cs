@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
 using Wondarr.Api.Authentication;
 using Xunit;
 
@@ -55,6 +56,42 @@ public sealed class WebSessionTests : IDisposable
         using var response = await browser.SendAsync(preflight);
 
         response.Headers.Should().NotContain(header => header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("External")]
+    [InlineData("None")]
+    public async Task Without_a_login_of_its_own_the_api_still_needs_the_token_the_page_was_given(string auth)
+    {
+        // A proxy may do the sign-in and let /api through for tools that send the key.
+        using var factory = Create(("Server:Auth", auth), ("Server:RequireLocalHost", "false"));
+        using var stranger = factory.CreateClient(RemoteAddress);
+
+        foreach (var made in new[] { "web", "CfDJ8AAAAAAAAAAAAAAAAAAAAAA" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Api);
+            request.Headers.Add(WebSessionAuthenticationHandler.HeaderName, made);
+            using var refused = await stranger.SendAsync(request);
+            refused.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        // The page itself gets one from initialize.json, which the proxy guards.
+        var page = await stranger.GetFromJsonAsync<InitializeJson>(new Uri("/initialize.json", UriKind.Relative));
+        using var opened = new HttpRequestMessage(HttpMethod.Get, Api);
+        opened.Headers.Add(WebSessionAuthenticationHandler.HeaderName, page!.ClientToken);
+        using var response = await stranger.SendAsync(opened);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task It_works_under_a_url_base()
+    {
+        using var factory = Create(("Server:UrlBase", "/wondarr"));
+        using var local = factory.CreateClient(LocalAddress);
+
+        using var response = await local.SendAsync(Web(HttpMethod.Get, new Uri("/wondarr/api/v1/system/status", UriKind.Relative)));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -141,6 +178,26 @@ public sealed class WebSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task The_event_stream_is_closed_when_its_token_ends()
+    {
+        // Minted by a clock that runs an hour, less three seconds, behind the real one.
+        var clock = new BehindTimeProvider(EventTokenService.Lifetime - TimeSpan.FromSeconds(3));
+        using var factory = new WondarrAppFactory(configureServices: services => services.AddSingleton(new EventTokenService(clock)));
+        await using var connection = Connect(factory, factory.Services.GetRequiredService<EventTokenService>().Mint());
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Closed += _ =>
+        {
+            closed.TrySetResult();
+
+            return Task.CompletedTask;
+        };
+
+        await connection.StartAsync();
+
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public async Task An_event_token_needs_a_session()
     {
         using var factory = Create();
@@ -185,15 +242,17 @@ public sealed class WebSessionTests : IDisposable
         }
     }
 
-    private static HttpRequestMessage Web(HttpMethod method, Uri uri)
+    private HttpRequestMessage Web(HttpMethod method, Uri uri)
     {
+        // The token a page got when it was opened; whether it is enough is what each test asks.
+        var token = _factories[^1].Services.GetRequiredService<WebClientTokens>().Create();
         var request = new HttpRequestMessage(method, uri);
-        request.Headers.Add(WebSessionAuthenticationHandler.HeaderName, WebSessionAuthenticationHandler.HeaderValue);
+        request.Headers.Add(WebSessionAuthenticationHandler.HeaderName, token);
 
         return request;
     }
 
-    private static async Task<HttpStatusCode> StatusAsync(HttpClient client, bool web)
+    private async Task<HttpStatusCode> StatusAsync(HttpClient client, bool web)
     {
         using var request = web ? Web(HttpMethod.Get, Api) : new HttpRequestMessage(HttpMethod.Get, Api);
         using var response = await client.SendAsync(request);
@@ -201,7 +260,7 @@ public sealed class WebSessionTests : IDisposable
         return response.StatusCode;
     }
 
-    private static async Task<string> EventTokenAsync(HttpClient browser)
+    private async Task<string> EventTokenAsync(HttpClient browser)
     {
         using var response = await browser.SendAsync(Web(HttpMethod.Post, EventToken));
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -266,6 +325,13 @@ public sealed class WebSessionTests : IDisposable
 
         public void Advance(TimeSpan by) => _now += by;
     }
+
+    private sealed class BehindTimeProvider(TimeSpan by) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() - by;
+    }
+
+    private sealed record InitializeJson(string ClientToken);
 
     private sealed record EventTokenJson(string Token, int ExpiresInSeconds);
 

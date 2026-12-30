@@ -27,7 +27,7 @@ export function ApiImage({ path, pending = null, fallback = null, ...image }: Ap
 
     const load = async () => {
       try {
-        const response = await sessionFetch(`${apiOrigin(config)}${path}`, { signal: controller.signal });
+        const response = await sessionFetch(config, `${apiOrigin(config)}${path}`, { signal: controller.signal });
         const blob = response.ok ? await response.blob() : null;
 
         if (controller.signal.aborted) {
