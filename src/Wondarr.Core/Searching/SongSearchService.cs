@@ -1857,9 +1857,10 @@ public sealed partial class SongSearchService : ISongSearchService
             .Select(entry => entry.Index)
             .ToHashSet();
 
+        // Accepted ones come first; a rejected one keeps its score but is never tried.
         var highest = 0;
 
-        for (var index = 1; index < decisions.Count; index++)
+        for (var index = 1; index < decisions.Count && decisions[index].Accepted; index++)
         {
             if (decisions[index].Score.Total > decisions[highest].Score.Total)
             {

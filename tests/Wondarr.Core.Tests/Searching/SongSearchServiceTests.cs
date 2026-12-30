@@ -857,6 +857,53 @@ public async Task With_best_quality_first_the_last_of_several_tries_goes_to_the_
     (result.Outcome == SearchOutcome.Grabbed).Should().Be(tries > 1);
 }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task With_best_quality_first_a_blocklisted_file_does_not_take_the_stored_place_of_the_highest_score(bool blocklisted)
+    {
+        await using var host = await SearchTestHost.CreateAsync(options =>
+        {
+            options.BestQualityFirst = true;
+            options.MaxAutoAttemptsPerSearch = 3;
+        });
+        var songId = await host.SeedSongAsync();
+        var ready = SearchTestHost.Candidate(
+            "Music\\Aphex Twin\\Alpha 192.mp3", qualityId: 23, extension: "mp3", sizeBytes: null, speed: 500_000);
+        host.Provider.Candidates.Add(ready);
+
+        if (blocklisted)
+        {
+            var bad = SearchTestHost.Candidate(
+                "Music\\Aphex Twin\\Alpha 192 bad.mp3", qualityId: 23, extension: "mp3", sizeBytes: null);
+            host.Provider.Candidates.Add(bad);
+            await using var context = host.Database.CreateContext(host.Time);
+            context.Blocklist.Add(new BlocklistItem
+            {
+                SongId = songId,
+                SourceType = SourceTypes.Soulseek,
+                BlocklistKey = bad.BlocklistKey,
+                Reason = "failed verification",
+            });
+            await context.SaveChangesAsync();
+        }
+
+        for (var index = 0; index < 250; index++)
+        {
+            var better = SearchTestHost.Candidate(
+                $"Music\\Aphex Twin\\Alpha 320 {index:000}.mp3", qualityId: 29, extension: "mp3", sizeBytes: null, freeSlot: false, speed: 0);
+            host.Provider.Candidates.Add(better);
+            host.Provider.FailingKeys.Add(better.BlocklistKey);
+        }
+
+        var result = await host.Search.SearchAsync(songId, SearchTrigger.Automatic, grab: true, Token);
+        var stored = await host.Runs.GetCandidatesAsync(result.SearchRunId, Token);
+
+        stored.Should().HaveCount(200);
+        stored.Should().Contain(candidate => candidate.BlocklistKey == ready.BlocklistKey);
+        result.Outcome.Should().Be(SearchOutcome.Grabbed);
+    }
+
 [Fact]
 public async Task With_best_quality_first_the_highest_score_is_stored_past_two_hundred_candidates()
 {
