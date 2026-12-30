@@ -194,6 +194,12 @@ public sealed record DecisionContext
     /// </summary>
     public bool TorrentsBeforeYouTube { get; init; }
 
+    /// <summary>
+    /// Whether quality ranks before the score (<c>search.best_quality_first</c>); in an automatic search,
+    /// also whether the sources are asked until a candidate meets the profile's cutoff.
+    /// </summary>
+    public bool BestQualityFirst { get; init; }
+
     /// <summary>Overrides the profile's duration tolerance when set.</summary>
     public int? DurationToleranceMs { get; init; }
 

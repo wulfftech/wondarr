@@ -28,6 +28,8 @@ Under **Settings → Quality profiles** a profile has a **Name**, an **Upgrades 
 
 A song is **wanted** until it has a file that meets its profile's cutoff.
 
+A search normally takes the highest score, which counts quality but also how fast the file is likely to arrive, so a stop-gap can win over a file that meets the cutoff. Turn on **Best quality first** (**Settings → Indexers**, `search.best_quality_first`) to take the better quality first and to ask the next source while nothing meets the cutoff. Searches then ask more sources, and a download can wait longer in someone's queue.
+
 ## Wanted
 
 The **Wanted** page has two tabs:

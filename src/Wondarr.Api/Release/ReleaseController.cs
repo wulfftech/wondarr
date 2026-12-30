@@ -122,7 +122,7 @@ public sealed class ReleaseController : ControllerBase
         }
     }
 
-    /// <summary>The releases of one run, in the order the engine judged them.</summary>
+    /// <summary>The releases of one run, the highest score first.</summary>
     private async Task<IReadOnlyList<ReleaseResource>> ReleasesAsync(long searchRunId, CancellationToken cancellationToken)
     {
         var candidates = await _runs.GetCandidatesAsync(searchRunId, cancellationToken).ConfigureAwait(false);

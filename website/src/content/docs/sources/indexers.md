@@ -3,7 +3,7 @@ title: Indexers
 description: Torznab, Newznab, Prowlarr and Gazelle indexers, and pushing releases from autobrr.
 ---
 
-For each song Wondarr asks Soulseek first, then YouTube, and only then the enabled indexers. With **Search torrents and usenet before YouTube** on (**Settings → Indexers**, `search.torrents_before_youtube`, off by default), it asks the indexers after Soulseek and YouTube last. An automatic search stops at the first of these with an acceptable result; a manual search asks all of them. Torrent and usenet indexers need a download client: [qBittorrent](/wondarr/sources/qbittorrent/) or [SABnzbd](/wondarr/sources/sabnzbd/).
+For each song Wondarr asks Soulseek first, then YouTube, and only then the enabled indexers. With **Search torrents and usenet before YouTube** on (**Settings → Indexers**, `search.torrents_before_youtube`, off by default), it asks the indexers after Soulseek and YouTube last. An automatic search stops at the first of these with an acceptable result; a manual search asks all of them. With **Best quality first** on (`search.best_quality_first`, off by default), an automatic search goes on until a result that is not a possible other version (a live folder, an unknown bracket) meets the [profile's cutoff](/wondarr/library/quality-and-upgrades/), and takes the better quality before the higher score. Torrent and usenet indexers need a download client: [qBittorrent](/wondarr/sources/qbittorrent/) or [SABnzbd](/wondarr/sources/sabnzbd/).
 
 ## How a song is searched on an indexer
 
@@ -23,7 +23,7 @@ A release name can also say what every track is. `Live.at.Wembley`, `Unplugged`,
 
 ### Usenet download limits
 
-Reading a usenet post's file list means downloading its NZB, and most indexers cap NZB downloads per day (free plans allow 5 to 20). Wondarr reads at most 8 NZBs from each usenet indexer in one search, the posts that name a quality in their title first and then the most grabbed. It keeps each NZB it read for 6 hours, so grabbing that post, searching again, or a release pushed to Wondarr does not download it again, and a post that is already kept does not count towards the 8.
+Reading a usenet post's file list means downloading its NZB, and most indexers cap NZB downloads per day (free plans allow 5 to 20). With a Lossless profile and **Best quality first** on, more searches reach the indexers, and reading NZBs counts against their daily download limit. Wondarr reads at most 8 NZBs from each usenet indexer in one search, the posts that name a quality in their title first and then the most grabbed. It keeps each NZB it read for 6 hours, so grabbing that post, searching again, or a release pushed to Wondarr does not download it again, and a post that is already kept does not count towards the 8.
 
 When an indexer says its limit is reached (a sentence such as "You already reached your daily restriction of 10 downloads.", or an error answer about your account or its limits), Wondarr stops reading from that indexer for the rest of the search, keeps using the others, and shows the indexer's own words in the search message and in the run's history. An error about a single post, such as a removed one, only skips that post. A grab whose download is not an NZB fails with the indexer's words, and nothing is added to SABnzbd.
 

@@ -4,26 +4,36 @@ using Wondarr.Core.Configuration;
 
 namespace Wondarr.Core.Searching;
 
-/// <summary>The search setting the UI edits (Settings &gt; Indexers).</summary>
+/// <summary>The search settings the UI edits (Settings &gt; Indexers).</summary>
 /// <param name="TorrentsBeforeYouTube">Whether an automatic search asks torrents and usenet before YouTube.</param>
 /// <param name="TorrentsBeforeYouTubeLocked">Whether the environment sets it (<c>APP__SEARCH__TORRENTS_BEFORE_YOUTUBE</c>), so it cannot be changed here.</param>
-public sealed record SearchSettings(bool TorrentsBeforeYouTube, bool TorrentsBeforeYouTubeLocked);
+/// <param name="BestQualityFirst">Whether the best quality wins over the highest score, and a search goes on until the cutoff is met.</param>
+/// <param name="BestQualityFirstLocked">Whether the environment sets it (<c>APP__SEARCH__BEST_QUALITY_FIRST</c>), so it cannot be changed here.</param>
+public sealed record SearchSettings(
+    bool TorrentsBeforeYouTube,
+    bool TorrentsBeforeYouTubeLocked,
+    bool BestQualityFirst,
+    bool BestQualityFirstLocked);
 
 /// <summary>How an update of the search settings ended.</summary>
-/// <param name="Success">Whether the setting was written.</param>
+/// <param name="Success">Whether the change was written.</param>
 /// <param name="Errors">Why it was refused.</param>
 public sealed record SearchSettingsResult(bool Success, IReadOnlyList<string> Errors);
 
-/// <summary>Reads and writes <c>search.torrents_before_youtube</c>.</summary>
+/// <summary>Reads and writes <c>search.torrents_before_youtube</c> and <c>search.best_quality_first</c>.</summary>
 public interface ISearchSettingsService
 {
-    /// <summary>Reports the setting and whether the environment owns it.</summary>
+    /// <summary>Reports the settings and whether the environment owns them.</summary>
     SearchSettings Current();
 
-    /// <summary>Writes the setting to <c>config.yml</c>; the options reload, so no restart is needed.</summary>
+    /// <summary>Writes the change to <c>config.yml</c>; the options reload, so no restart is needed.</summary>
     /// <param name="torrentsBeforeYouTube">The new value, or <see langword="null"/> to leave it alone.</param>
+    /// <param name="bestQualityFirst">The new value, or <see langword="null"/> to leave it alone.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    Task<SearchSettingsResult> UpdateAsync(bool? torrentsBeforeYouTube, CancellationToken cancellationToken);
+    Task<SearchSettingsResult> UpdateAsync(
+        bool? torrentsBeforeYouTube,
+        bool? bestQualityFirst,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -33,12 +43,11 @@ public interface ISearchSettingsService
 public sealed class SearchSettingsService : ISearchSettingsService
 {
     private const string Section = "search";
-    private const string Key = "torrents_before_youtube";
-    private const string EnvironmentVariable = "APP__SEARCH__TORRENTS_BEFORE_YOUTUBE";
 
     private readonly IOptionsMonitor<SearchOptions> _options;
     private readonly IConfigFileWriter _writer;
-    private readonly bool _locked;
+    private readonly bool _torrentsBeforeYouTubeLocked;
+    private readonly bool _bestQualityFirstLocked;
 
     /// <summary>Initialises a new instance of the <see cref="SearchSettingsService"/> class.</summary>
     /// <param name="options">The live options, which already include the environment.</param>
@@ -55,34 +64,58 @@ public sealed class SearchSettingsService : ISearchSettingsService
 
         _options = options;
         _writer = writer;
-        _locked = EnvironmentOverrides.SectionKeys(environment, "SEARCH").Contains("torrentsbeforeyoutube");
+
+        var locked = EnvironmentOverrides.SectionKeys(environment, "SEARCH");
+        _torrentsBeforeYouTubeLocked = locked.Contains("torrentsbeforeyoutube");
+        _bestQualityFirstLocked = locked.Contains("bestqualityfirst");
     }
 
     /// <inheritdoc />
-    public SearchSettings Current() => new(_options.CurrentValue.TorrentsBeforeYouTube, _locked);
+    public SearchSettings Current() => new(
+        _options.CurrentValue.TorrentsBeforeYouTube,
+        _torrentsBeforeYouTubeLocked,
+        _options.CurrentValue.BestQualityFirst,
+        _bestQualityFirstLocked);
 
     /// <inheritdoc />
-    public async Task<SearchSettingsResult> UpdateAsync(bool? torrentsBeforeYouTube, CancellationToken cancellationToken)
+    public async Task<SearchSettingsResult> UpdateAsync(
+        bool? torrentsBeforeYouTube,
+        bool? bestQualityFirst,
+        CancellationToken cancellationToken)
     {
-        if (torrentsBeforeYouTube is null)
+        var values = new Dictionary<string, object?>();
+        var errors = new List<string>();
+
+        Collect("torrentsBeforeYouTube", "torrents_before_youtube", torrentsBeforeYouTube, _torrentsBeforeYouTubeLocked);
+        Collect("bestQualityFirst", "best_quality_first", bestQualityFirst, _bestQualityFirstLocked);
+
+        if (errors.Count > 0)
         {
-            return new SearchSettingsResult(true, []);
+            return new SearchSettingsResult(false, errors);
         }
 
-        if (_locked)
+        if (values.Count > 0)
         {
-            return new SearchSettingsResult(
-                false,
-                [$"torrentsBeforeYouTube is set by the environment variable {EnvironmentVariable} and cannot be changed here"]);
+            await _writer.UpdateSectionAsync(Section, values, cancellationToken).ConfigureAwait(false);
         }
-
-        await _writer
-            .UpdateSectionAsync(
-                Section,
-                new Dictionary<string, object?> { [Key] = torrentsBeforeYouTube.Value },
-                cancellationToken)
-            .ConfigureAwait(false);
 
         return new SearchSettingsResult(true, []);
+
+        void Collect(string field, string key, bool? value, bool locked)
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            if (locked)
+            {
+                errors.Add($"{field} is set by the environment variable APP__SEARCH__{key.ToUpperInvariant()} and cannot be changed here");
+            }
+            else
+            {
+                values[key] = value;
+            }
+        }
     }
 }

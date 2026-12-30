@@ -269,7 +269,7 @@ function IndexerForm({
   );
 }
 
-/** `search.torrents_before_youtube`: whether torrents and usenet are asked before YouTube. */
+/** `search.torrents_before_youtube` and `search.best_quality_first`: which source and which file a search takes. */
 function SearchOrder() {
   const settings = useSearchSettings();
   const save = useSaveSearchSettings();
@@ -292,7 +292,16 @@ function SearchOrder() {
         checked={settings.data.torrentsBeforeYouTube}
         disabled={settings.data.torrentsBeforeYouTubeLocked || save.isPending}
         onChange={(event) => {
-          save.mutate(event.currentTarget.checked);
+          save.mutate({ torrentsBeforeYouTube: event.currentTarget.checked });
+        }}
+      />
+      <Switch
+        label="Best quality first"
+        description={settings.data.bestQualityFirstLocked ? 'Set by APP__SEARCH__BEST_QUALITY_FIRST' : undefined}
+        checked={settings.data.bestQualityFirst}
+        disabled={settings.data.bestQualityFirstLocked || save.isPending}
+        onChange={(event) => {
+          save.mutate({ bestQualityFirst: event.currentTarget.checked });
         }}
       />
       {save.isError && (

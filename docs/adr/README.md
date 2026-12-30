@@ -8,7 +8,7 @@ One file per decision, numbered; superseded ADRs get a "Superseded by" line. 001
 | 0002 | Build new; port subsystems from Lidarr/Prowlarr (GPL-3.0) and logic from SoulSync/spotDL (MIT) | Accepted (amended 2026-12-25) |
 | 0003 | Stack: C#/.NET 10, ASP.NET Core, EF Core + SQLite, React 19 + Vite; GPL-3.0 | Accepted (amended 2026-12-25) |
 | 0004 | Soulseek via a bundled, app-supervised slskd process; never an embedded client library | Accepted (amended 2026-12-25) |
-| 0005 | Source ladder Soulseek → YouTube Music → torrents/usenet behind one SourceProvider interface | Accepted (amended 2026-12-25, 2026-12-28) |
+| 0005 | Source ladder Soulseek → YouTube Music → torrents/usenet behind one SourceProvider interface | Accepted (amended 2026-12-25, 2026-12-28, 2026-12-29) |
 | 0006 | Every import is verified (ffprobe, duration, AcoustID) and failures auto-retry the next candidate | Accepted (amended 2026-12-25) |
 | 0007 | Library layouts and the Plexamp preset keep an album layer with a sticky "fewest albums" policy | Accepted |
 | 0008 | Quality model derived from Lidarr with Opus tiers; default cutoff 320; transcodes keep source quality | Accepted (amended 2026-10-07, 2026-12-25) |

@@ -14699,7 +14699,9 @@
       "SearchSettingsResource": {
         "required": [
           "torrentsBeforeYouTube",
-          "torrentsBeforeYouTubeLocked"
+          "torrentsBeforeYouTubeLocked",
+          "bestQualityFirst",
+          "bestQualityFirstLocked"
         ],
         "type": "object",
         "properties": {
@@ -14708,6 +14710,12 @@
           },
           "torrentsBeforeYouTubeLocked": {
             "type": "boolean"
+          },
+          "bestQualityFirst": {
+            "type": "boolean"
+          },
+          "bestQualityFirstLocked": {
+            "type": "boolean"
           }
         }
       },
@@ -14715,6 +14723,12 @@
         "type": "object",
         "properties": {
           "torrentsBeforeYouTube": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "bestQualityFirst": {
             "type": [
               "null",
               "boolean"
