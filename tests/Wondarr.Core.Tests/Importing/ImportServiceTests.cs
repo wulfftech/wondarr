@@ -342,6 +342,67 @@ public sealed class ImportServiceTests
     }
 
     [Fact]
+    public async Task A_manual_grab_is_filed_when_the_fingerprint_names_another_recording()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        const string reason =
+            "Fingerprint belongs to a different recording: Get Lucky (live) "
+            + "(0f5c8b1e-6a3f-4c0a-8d8e-2b6f1a9c7d33), score 0.95";
+        host.Verifier.Result = new VerificationResult(
+            VerificationOutcome.Failed,
+            reason,
+            FakeDownloadVerifier.Flac(),
+            36,
+            "acoustid-other",
+            0.95,
+            "0f5c8b1e-6a3f-4c0a-8d8e-2b6f1a9c7d33",
+            null,
+            false,
+            DifferentRecording: true,
+            OtherRecordingTitle: "Get Lucky (live)");
+        host.Search.Next = 77;
+
+        var seed = await host.SeedAsync(options => options.Trigger = SearchTrigger.Manual);
+
+        var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        outcome.Should().Be(ImportOutcome.Imported);
+        (await host.Context.Blocklist.CountAsync()).Should().Be(0, "a file the user grabbed is not banned");
+        (await host.Context.SongFiles.CountAsync()).Should().Be(1);
+        host.Search.Grabs.Should().BeEmpty("nothing else is fetched in its place");
+
+        var item = await host.Context.QueueItems.SingleAsync(entry => entry.Id == seed.QueueItemId);
+        item.State.Should().Be(QueueItemState.Imported);
+
+        var history = await LastEventAsync(host, seed.SongId, HistoryEventType.Imported);
+        using var data = JsonDocument.Parse(history.Data);
+        data.RootElement.GetProperty("verification").GetString().Should().Be(reason);
+    }
+
+    [Fact]
+    public async Task A_manual_grab_of_a_file_that_does_not_decode_is_still_refused()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        host.Verifier.Result = new VerificationResult(
+            VerificationOutcome.Failed,
+            "Not decodable: Invalid data found",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false);
+
+        var seed = await host.SeedAsync(options => options.Trigger = SearchTrigger.Manual);
+
+        var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        outcome.Should().Be(ImportOutcome.Rejected);
+        (await host.Context.SongFiles.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Stops_asking_for_candidates_once_the_attempt_budget_is_spent()
     {
         await using var host = await ImportTestHost.CreateAsync();

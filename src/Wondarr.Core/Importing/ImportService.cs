@@ -731,7 +731,11 @@ public sealed partial class ImportService : IImportService
             return ImportOutcome.Deferred;
         }
 
-        if (verification.Outcome == VerificationOutcome.Failed || verification.Media is null)
+        // A manual grab is the file the user named. Once it decodes, a later identity refusal does not
+        // delete it or teach the song to skip it. A file that does not decode still cannot be filed, and
+        // an automatic grab is refused as before.
+        if ((verification.Outcome == VerificationOutcome.Failed || verification.Media is null)
+            && (verification.Media is null || await IsAutomaticGrabAsync(item, cancellationToken).ConfigureAwait(false)))
         {
             return await RejectAsync(
                     item,
@@ -745,6 +749,11 @@ public sealed partial class ImportService : IImportService
                     verification.OtherArtist,
                     convertTemp)
                 .ConfigureAwait(false);
+        }
+
+        if (verification.Outcome == VerificationOutcome.Failed)
+        {
+            LogKeptManualGrab(_logger, item.Id, song.Id, verification.Reason);
         }
 
         var media = verification.Media;
@@ -2290,6 +2299,9 @@ public sealed partial class ImportService : IImportService
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Rejected queue item {QueueItemId} of song {SongId}: {Reason} (next: {Next})")]
     private static partial void LogRejected(ILogger logger, long queueItemId, long songId, string reason, string next);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kept the manual grab of queue item {QueueItemId} for song {SongId} after verification refused it: {Reason}")]
+    private static partial void LogKeptManualGrab(ILogger logger, long queueItemId, long songId, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deferred queue item {QueueItemId}: {Reason}")]
     private static partial void LogDeferred(ILogger logger, long queueItemId, string reason);
