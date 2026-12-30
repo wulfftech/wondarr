@@ -581,21 +581,49 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
     /// <remarks>
     /// The hard flags are what keep a live take from passing for the studio recording the song wants
     /// ("Get Lucky (live)" is not "Get Lucky"), which is most of what the fingerprint step is for.
+    /// MusicBrainz has no length for some recordings. Such a one counts after those whose length agrees, and
+    /// only when the song has a length, which step 2 held the file against, and no same-titled recording of
+    /// the fingerprint has a length that disagrees: that one says the audio may be another version.
     /// </remarks>
     private static (AcoustIdResult Result, AcoustIdRecording Recording)? SameTitleMatch(
         VerificationRequest request,
         IReadOnlyList<AcoustIdResult> results,
         double acceptScore,
-        int probedDurationMs) =>
-        SameTitleMatch(request, request.MainArtists, results, acceptScore, probedDurationMs)
-        ?? SameTitleMatch(request, request.CreditedArtists ?? [], results, acceptScore, probedDurationMs);
+        int probedDurationMs)
+    {
+        var main = SameTitled(request, request.MainArtists, results, acceptScore);
+        var credited = SameTitled(request, request.CreditedArtists ?? [], results, acceptScore);
 
-    private static (AcoustIdResult Result, AcoustIdRecording Recording)? SameTitleMatch(
+        var takesNoLength = request.SongDurationMs is not null
+            && probedDurationMs > 0
+            && !main.Concat(credited).Any(entry => LengthAgrees(entry.Recording, request, probedDurationMs) == false);
+
+        foreach (var group in new[] { main, credited })
+        {
+            foreach (var entry in group)
+            {
+                if (LengthAgrees(entry.Recording, request, probedDurationMs) == true)
+                {
+                    return entry;
+                }
+            }
+
+            if (takesNoLength && group.Count > 0)
+            {
+                // None of them has a length: one that has would have agreed above, or disagreed.
+                return group[0];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The recordings, best result first, with the song's bare title and hard flags and one of the artists.</summary>
+    private static List<(AcoustIdResult Result, AcoustIdRecording Recording)> SameTitled(
         VerificationRequest request,
         IReadOnlyList<string> artists,
         IReadOnlyList<AcoustIdResult> results,
-        double acceptScore,
-        int probedDurationMs)
+        double acceptScore)
     {
         // The song's own flags, not the ones its title would parse to: the song is the authority.
         var songTitle = TextMatching.Normalize(VersionFlagParser.Parse(request.SongTitle).BaseTitle);
@@ -605,32 +633,22 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
             .Where(artist => artist.Length > 0)
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var result in results)
-        {
-            if (result.Score < acceptScore)
-            {
-                continue;
-            }
-
-            foreach (var recording in result.Recordings)
-            {
-                if (IsSameSong(recording, songTitle, songHardFlags, songArtists, request, probedDurationMs))
-                {
-                    return (result, recording);
-                }
-            }
-        }
-
-        return null;
+        return
+        [
+            .. from result in results
+               where result.Score >= acceptScore
+               from recording in result.Recordings
+               where IsSameSong(recording, songTitle, songHardFlags, songArtists)
+               select (result, recording),
+        ];
     }
 
+    /// <summary>Whether the recording has the song's title, hard flags and an artist of it; its length is not looked at.</summary>
     private static bool IsSameSong(
         AcoustIdRecording recording,
         string songTitle,
         VersionFlags songHardFlags,
-        HashSet<string> songArtists,
-        VerificationRequest request,
-        int probedDurationMs)
+        HashSet<string> songArtists)
     {
         if (string.IsNullOrWhiteSpace(recording.Title))
         {
@@ -639,33 +657,25 @@ public sealed partial class DownloadVerifier : IDownloadVerifier
 
         var candidate = VersionFlagParser.Parse(recording.Title);
 
-        if (!IsSongTitle(candidate.BaseTitle, songTitle))
-        {
-            return false;
-        }
+        return IsSongTitle(candidate.BaseTitle, songTitle)
+            && (candidate.Flags & VersionFlagNames.HardFlags) == songHardFlags
+            && recording.ArtistNames.Any(artist => songArtists.Contains(TextMatching.NormalizeArtist(artist)));
+    }
 
-        if ((candidate.Flags & VersionFlagNames.HardFlags) != songHardFlags)
-        {
-            return false;
-        }
-
-        if (!recording.ArtistNames.Any(artist => songArtists.Contains(TextMatching.NormalizeArtist(artist))))
-        {
-            return false;
-        }
-
+    /// <summary>Whether the recording is as long as the file, or <c>null</c> when the service gave no length.</summary>
+    private static bool? LengthAgrees(AcoustIdRecording recording, VerificationRequest request, int probedDurationMs)
+    {
         if (recording.DurationSeconds is not { } durationSeconds)
         {
-            // A length the service did not give cannot confirm the length rule, so it is no match.
-            return false;
+            return null;
         }
 
         // A song with a stored length has had the file held against it already (step 2), so the recording is
         // held against the file's measured length, not the song's: a MusicBrainz duplicate of the same song
         // can be several seconds longer or shorter than the song's own recording ("Little Lion Man": 238 s
         // and 247 s). The title, the artist and the hard flags above already agree, so the window is the
-        // wider of the profile's tolerance and DuplicateLengthWindowMs. A song without a stored length (a
-        // Deezer-only one) has had no such check, so the recording gets the plain profile tolerance.
+        // wider of the profile's tolerance and DuplicateLengthWindowMs. A song without a stored length has had
+        // no such check, so the recording gets the plain profile tolerance.
         var windowMs = request.SongDurationMs is null
             ? request.DurationToleranceMs
             : Math.Max(request.DurationToleranceMs, DuplicateLengthWindowMs);
