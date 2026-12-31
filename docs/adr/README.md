@@ -18,3 +18,5 @@ One file per decision, numbered; superseded ADRs get a "Superseded by" line. 001
 | 0013 | Discover: song radio from ListenBrainz, Last.fm and Deezer, with previews | Accepted |
 | 0014 | Music videos: opt-in, one per song, MKV from YouTube, folder or beside-the-track layout | Accepted |
 | 0015 | Request page: Plex sign-in, songs, albums and artists, an owner queue, everything under `/request` | Accepted |
+| 0016 | Sign in with a domain account, or through a proxy that names the person; both beside the stored login | Accepted |
+| 0017 | Users with three access levels: Read, Manage, Admin; merge with a domain account | Accepted |

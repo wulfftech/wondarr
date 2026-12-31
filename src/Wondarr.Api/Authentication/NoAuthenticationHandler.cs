@@ -4,6 +4,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
@@ -31,7 +32,8 @@ public sealed class NoAuthenticationHandler : AuthenticationHandler<Authenticati
         var claims = new List<Claim>
         {
             new("user", "Anonymous"),
-            new("AuthType", nameof(AuthenticationMethod.None)),
+            new(FormsSession.AuthTypeClaim, nameof(AuthenticationMethod.None)),
+            AccountClaims.At(AccessLevel.Admin),
         };
 
         var identity = new ClaimsIdentity(claims, "NoAuth", "user", "identifier");

@@ -70,6 +70,15 @@ describe('GeneralSettingsPage', () => {
     expect(screen.getByTestId('api-key')).toHaveTextContent('••••••••cdef');
   });
 
+  it('has no API key block for a session that may not have the key', async () => {
+    install({ configured: true, username: 'alice' }, NO_CONTENT);
+
+    renderApp(createTestConfig({ apiKey: null }));
+
+    await screen.findByText(/alice/);
+    expect(screen.queryByTestId('api-key')).not.toBeInTheDocument();
+  });
+
   it('shows the configured username, or that there is none', async () => {
     install({ configured: true, username: 'alice' }, NO_CONTENT);
 
@@ -303,7 +312,7 @@ describe('GeneralSettingsPage metadata services card', () => {
 describe('GeneralSettingsPage host name switch', () => {
   function installSecurity(
     authentication: 'none' | 'forms' | 'external',
-    stored: { requireLocalHost: boolean; requireLocalHostLocked: boolean },
+    stored: { requireLocalHost: boolean; requireLocalHostLocked: boolean; loginRule: string; loginRuleLocked: boolean },
   ): FetchMock {
     let current = stored;
 
@@ -336,7 +345,7 @@ describe('GeneralSettingsPage host name switch', () => {
     });
   }
 
-  const ON = { requireLocalHost: true, requireLocalHostLocked: false };
+  const ON = { requireLocalHost: true, requireLocalHostLocked: false, loginRule: 'off', loginRuleLocked: false };
 
   it('shows the switch, on by default, when authentication is none', async () => {
     installSecurity('none', ON);
@@ -356,7 +365,6 @@ describe('GeneralSettingsPage host name switch', () => {
     await screen.findByText('API key');
     await waitFor(() => expect(screen.getByText(/Change these in/)).toBeInTheDocument());
     expect(screen.queryByRole('switch', { name: /Only answer local host names/ })).not.toBeInTheDocument();
-    expect(sent().some((call) => call.url.includes('/api/v1/config/security'))).toBe(false);
   });
 
   it('sends the new value when the switch is turned off, and shows it off', async () => {
@@ -376,7 +384,7 @@ describe('GeneralSettingsPage host name switch', () => {
   });
 
   it('shows a setting the environment owns as read-only', async () => {
-    installSecurity('none', { requireLocalHost: false, requireLocalHostLocked: true });
+    installSecurity('none', { ...ON, requireLocalHost: false, requireLocalHostLocked: true });
 
     renderApp();
 

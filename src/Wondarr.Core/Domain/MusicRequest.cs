@@ -39,13 +39,17 @@ public enum MusicRequestState
 }
 
 /// <summary>
-/// A person who may use the request page (ADR-0015), stored in the <c>requester</c> table. A requester
-/// is not an app user: nothing outside <c>/request</c> accepts their session.
+/// A person who may request music, stored in the <c>requester</c> table: somebody who signs in to the request
+/// page with Plex (ADR-0015), or a user of the app (ADR-0017). A Plex requester is not an app user: nothing
+/// outside <c>/request</c> accepts their session.
 /// </summary>
 public sealed class Requester : EntityBase
 {
-    /// <summary>The only identity provider: plex.tv.</summary>
+    /// <summary>The request page's identity provider: plex.tv.</summary>
     public const string PlexProvider = "plex";
+
+    /// <summary>A user of the app; <see cref="ExternalId"/> is the <see cref="Account"/>'s id.</summary>
+    public const string AccountProvider = "account";
 
     /// <summary>Gets or sets who vouches for the person.</summary>
     public string Provider { get; set; } = PlexProvider;
@@ -53,7 +57,7 @@ public sealed class Requester : EntityBase
     /// <summary>Gets or sets the person's id at the provider; unique within it.</summary>
     public string ExternalId { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the display name, refreshed at every sign-in.</summary>
+    /// <summary>Gets or sets the display name, refreshed when they sign in or, for a user of the app, use it.</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Gets or sets whether their requests wait for the owner.</summary>
@@ -62,13 +66,13 @@ public sealed class Requester : EntityBase
     /// <summary>Gets or sets how many songs they may request in seven days; 0 is no limit.</summary>
     public int WeeklySongLimit { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether they may sign in and use the page.</summary>
+    /// <summary>Gets or sets a value indicating whether they may request; a Plex requester cannot sign in without it.</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Gets or sets the value every session of theirs carries; a new one ends them all.</summary>
     public string SessionStamp { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets when they last used the page.</summary>
+    /// <summary>Gets or sets when they last used it.</summary>
     public DateTime? LastSeenAt { get; set; }
 
     /// <summary>Gets or sets their requests.</summary>

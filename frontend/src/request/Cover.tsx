@@ -1,7 +1,7 @@
 import { Image, UnstyledButton } from '@mantine/core';
 import { Disc3, Play, Square, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { call, type RequestKind, type SearchResult } from './api';
+import { use, useEffect, useState } from 'react';
+import { RequestApiContext, type RequestKind, type SearchResult } from './api';
 import classes from './RequestApp.module.css';
 
 /** The 56 px cover or picture, or a placeholder when there is none or it does not load. */
@@ -38,6 +38,7 @@ const player = { audio: null as HTMLAudioElement | null, stop: null as (() => vo
 
 /** A song's cover, which plays its preview when there is one. */
 export function PreviewCover({ song }: { song: SearchResult }) {
+  const { call } = use(RequestApiContext);
   const [playing, setPlaying] = useState(false);
   const [unavailable, setUnavailable] = useState(song.deezerId === null && song.isrc === null);
 

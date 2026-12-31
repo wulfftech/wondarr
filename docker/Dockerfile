@@ -39,6 +39,7 @@ WORKDIR /src
 # .editorconfig carries analyzer severities (e.g. CA1861 off for generated migrations): the image
 # must compile with the same rules as the repository.
 COPY .editorconfig global.json Directory.Build.props Directory.Packages.props Wondarr.sln ./
+COPY src/Wondarr.ActiveDirectory/Wondarr.ActiveDirectory.csproj src/Wondarr.ActiveDirectory/
 COPY src/Wondarr.Api/Wondarr.Api.csproj src/Wondarr.Api/
 COPY src/Wondarr.Core/Wondarr.Core.csproj src/Wondarr.Core/
 COPY src/Wondarr.Sources.Slskd/Wondarr.Sources.Slskd.csproj src/Wondarr.Sources.Slskd/

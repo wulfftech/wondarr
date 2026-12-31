@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.ImportLists;
 using Wondarr.Core.Jobs;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +13,7 @@ namespace Wondarr.Api.ImportLists;
 /// polls <c>GET /api/v1/command/{commandId}</c> and reads the review screen while it runs.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/song")]
 public sealed class BulkAddController : ControllerBase
 {

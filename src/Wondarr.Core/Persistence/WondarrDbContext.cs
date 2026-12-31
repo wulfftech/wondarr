@@ -24,6 +24,9 @@ public sealed class WondarrDbContext : DbContext
     /// <summary>Gets the key/value settings table.</summary>
     public DbSet<Setting> Settings => Set<Setting>();
 
+    /// <summary>Gets the users of the app.</summary>
+    public DbSet<Account> Accounts => Set<Account>();
+
     /// <summary>Gets the scheduler job table.</summary>
     public DbSet<Job> Jobs => Set<Job>();
 
@@ -153,6 +156,7 @@ public sealed class WondarrDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.ApplyConfiguration(new AccountConfiguration());
         modelBuilder.ApplyConfiguration(new MetadataCacheEntryConfiguration());
         modelBuilder.ApplyConfiguration(new NotificationConfiguration());
         modelBuilder.ApplyConfiguration(new NotificationDigestEntryConfiguration());

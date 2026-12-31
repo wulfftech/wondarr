@@ -1,3 +1,4 @@
+using Wondarr.Core.Domain;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Requests;
 
@@ -17,7 +18,8 @@ public sealed class RequestEventsRelay : IHandle<MusicRequestsChangedEvent>
         _broadcaster = broadcaster;
     }
 
+    // It holds nothing, so somebody who may only read hears that their own request may have changed too.
     /// <inheritdoc />
     public Task HandleAsync(MusicRequestsChangedEvent message, CancellationToken cancellationToken) =>
-        _broadcaster.BroadcastAsync(SignalRMessageNames.Request, "updated", new { }, cancellationToken);
+        _broadcaster.BroadcastAsync(AccessLevel.Read, SignalRMessageNames.Request, "updated", new { }, cancellationToken);
 }

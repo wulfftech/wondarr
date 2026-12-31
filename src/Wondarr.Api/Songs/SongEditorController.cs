@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Songs;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +11,7 @@ namespace Wondarr.Api.Songs;
 /// <see cref="ISongEditorService"/>; this controller maps the bodies and the failures.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/song/editor")]
 public sealed class SongEditorController : ControllerBase
 {

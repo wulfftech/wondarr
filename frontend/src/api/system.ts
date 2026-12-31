@@ -11,6 +11,7 @@ import { useApiClient, useAppConfig } from './context';
 import { ApiError } from './errors';
 import { pagingValues, type Paging } from './paging';
 import type { components } from './schema';
+import { sessionFetch } from './session';
 import { COMMANDS_QUERY_KEY } from './songs';
 
 /**
@@ -169,11 +170,10 @@ export function useUploadRestore(): UseMutationResult<RestoreResource, Error, Fi
 
       form.append('file', file, file.name);
 
-      const response = await fetch(`${apiOrigin(config)}/api/v1/system/backup/restore/upload`, {
+      const response = await sessionFetch(config, `${apiOrigin(config)}/api/v1/system/backup/restore/upload`, {
         method: 'POST',
-        headers: { Accept: 'application/json', 'X-Api-Key': config.apiKey },
+        headers: { Accept: 'application/json' },
         body: form,
-        credentials: 'same-origin',
       });
 
       if (!response.ok) {
@@ -209,7 +209,7 @@ export function downloadUrl(config: AppConfig, path: string, token: string): str
 }
 
 /**
- * Downloads a file. A plain link cannot carry the key header, so this asks the API for a token that
+ * Downloads a file. A plain link cannot carry the session header, so this asks the API for a token that
  * is good for that one path for 60 seconds, then follows a link carrying it.
  */
 export function useDownload(): UseMutationResult<void, Error, DownloadTarget> {

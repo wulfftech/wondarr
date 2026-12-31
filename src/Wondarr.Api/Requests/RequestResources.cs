@@ -46,18 +46,20 @@ public sealed record MusicRequestResource(
 }
 
 /// <summary>What the navigation needs to know.</summary>
-/// <param name="Enabled">Whether the request page is on.</param>
+/// <param name="Enabled">Whether anybody can request: the request page or requests by users are on.</param>
 /// <param name="Pending">How many requests wait.</param>
-public sealed record MusicRequestStatusResource(bool Enabled, int Pending);
+/// <param name="UsersMayRequest">Whether signed-in users may request.</param>
+public sealed record MusicRequestStatusResource(bool Enabled, int Pending, bool UsersMayRequest);
 
-/// <summary>A person who may use the request page.</summary>
+/// <summary>A person who may request.</summary>
 /// <param name="Id">The requester.</param>
-/// <param name="Name">Their Plex name.</param>
+/// <param name="Name">Their Plex name, or their name in the app.</param>
 /// <param name="Approval">Whether their requests wait for the owner.</param>
 /// <param name="WeeklySongLimit">Songs in seven days; 0 is no limit.</param>
 /// <param name="SongsThisWeek">Songs requested in the last seven days.</param>
-/// <param name="Enabled">Whether they may use the page.</param>
+/// <param name="Enabled">Whether they may request.</param>
 /// <param name="LastSeenAt">When they last used it.</param>
+/// <param name="Provider">Where they come from: <c>plex</c> (the request page) or <c>account</c> (a user of the app).</param>
 public sealed record RequesterResource(
     long Id,
     string Name,
@@ -65,7 +67,8 @@ public sealed record RequesterResource(
     int WeeklySongLimit,
     int SongsThisWeek,
     bool Enabled,
-    DateTime? LastSeenAt)
+    DateTime? LastSeenAt,
+    string Provider)
 {
     internal static RequesterResource From(RequesterView view) => new(
         view.Requester.Id,
@@ -74,37 +77,41 @@ public sealed record RequesterResource(
         view.Requester.WeeklySongLimit,
         view.SongsThisWeek,
         view.Requester.Enabled,
-        view.Requester.LastSeenAt);
+        view.Requester.LastSeenAt,
+        view.Requester.Provider);
 }
 
 /// <summary>A change to one requester; a missing field is left alone.</summary>
 /// <param name="Approval">Whether their requests wait for the owner.</param>
 /// <param name="WeeklySongLimit">Songs in seven days, 0 to 500; 0 is no limit.</param>
-/// <param name="Enabled">Whether they may use the page.</param>
+/// <param name="Enabled">Whether they may request.</param>
 public sealed record RequesterInputResource(
     RequestApproval? Approval = null,
     int? WeeklySongLimit = null,
     bool? Enabled = null);
 
-/// <summary>The request page's settings.</summary>
-/// <param name="Enabled">Whether the page is on.</param>
+/// <summary>The settings of requests.</summary>
+/// <param name="Enabled">Whether the request page is on.</param>
 /// <param name="QualityProfileId">The profile requested songs get, or <see langword="null"/> for the standard one.</param>
 /// <param name="LibraryId">The library requested songs are filed in, or <see langword="null"/> for the default one.</param>
 /// <param name="NewRequesterApproval">The approval a new requester starts with.</param>
 /// <param name="NewRequesterWeeklySongLimit">The weekly limit a new requester starts with, 0 to 500; 0 is no limit.</param>
+/// <param name="UsersMayRequest">Whether signed-in users of the app may request; left out, it is on.</param>
 public sealed record RequestSettingsResource(
     bool Enabled,
     long? QualityProfileId,
     long? LibraryId,
     RequestApproval NewRequesterApproval,
-    int NewRequesterWeeklySongLimit)
+    int NewRequesterWeeklySongLimit,
+    bool UsersMayRequest = true)
 {
     internal static RequestSettingsResource From(RequestSettings settings) => new(
         settings.Enabled,
         settings.QualityProfileId,
         settings.LibraryId,
         settings.NewRequesterApproval,
-        settings.NewRequesterWeeklySongLimit);
+        settings.NewRequesterWeeklySongLimit,
+        settings.UsersMayRequest);
 
     internal RequestSettings ToSettings() => new()
     {
@@ -113,5 +120,6 @@ public sealed record RequestSettingsResource(
         LibraryId = LibraryId,
         NewRequesterApproval = NewRequesterApproval,
         NewRequesterWeeklySongLimit = NewRequesterWeeklySongLimit,
+        UsersMayRequest = UsersMayRequest,
     };
 }

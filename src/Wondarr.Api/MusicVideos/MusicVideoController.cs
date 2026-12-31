@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Middleware;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
@@ -15,6 +16,7 @@ namespace Wondarr.Api.MusicVideos;
 /// that is where the feature is turned on.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [MetadataUnavailableFilter]
 [Route("api/v1/musicvideo")]
 public sealed partial class MusicVideoController : ControllerBase
@@ -81,6 +83,7 @@ public sealed partial class MusicVideoController : ControllerBase
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>200 with the video; 404 when the song has none; 409 while music videos are turned off.</returns>
     [HttpGet("song/{songId:long}")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     [ProducesResponseType(typeof(MusicVideoResource), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

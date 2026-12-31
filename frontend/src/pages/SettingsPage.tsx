@@ -15,11 +15,13 @@ import { QualityProfilesPage } from './settings/QualityProfilesPage';
 import { ReferenceLibrariesPage } from './settings/ReferenceLibrariesPage';
 import { RequestSettingsPage } from './settings/RequestSettingsPage';
 import { SoulseekSettingsPage } from './settings/SoulseekSettingsPage';
+import { UsersSettingsPage } from './settings/UsersSettingsPage';
 import { YouTubeSettingsPage } from './settings/YouTubeSettingsPage';
 
 /** The Settings sections, and the route segment each one owns. */
 type SettingsSection =
   | 'general'
+  | 'users'
   | 'profiles'
   | 'library'
   | 'references'
@@ -38,6 +40,7 @@ type SettingsSection =
 
 const SECTIONS: { value: SettingsSection; label: string }[] = [
   { value: 'general', label: 'General' },
+  { value: 'users', label: 'Users' },
   { value: 'profiles', label: 'Quality profiles' },
   { value: 'library', label: 'Library' },
   { value: 'references', label: 'Reference libraries' },
@@ -78,6 +81,7 @@ export function SettingsPage() {
       />
 
       {active === 'general' && <GeneralSettingsPage />}
+      {active === 'users' && <UsersSettingsPage />}
       {active === 'profiles' && <QualityProfilesPage />}
       {active === 'library' && <LibrarySettingsPage />}
       {active === 'references' && <ReferenceLibrariesPage />}

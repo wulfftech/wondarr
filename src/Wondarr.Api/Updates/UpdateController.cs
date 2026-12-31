@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Updates;
 
 namespace Wondarr.Api.Updates;
@@ -10,6 +12,7 @@ namespace Wondarr.Api.Updates;
 /// <c>CheckForUpdates</c> command on System &gt; Tasks, and both use the same service and the same limits.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/update")]
 public sealed class UpdateController : ControllerBase
 {

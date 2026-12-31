@@ -27,6 +27,7 @@ public sealed class CommandEventsRelay : IHandle<CommandUpdatedEvent>
         ArgumentNullException.ThrowIfNull(message);
 
         return _broadcaster.BroadcastAsync(
+            CommandAccess.LevelOf(message.Command.Name),
             SignalRMessageNames.Command,
             "updated",
             message.Command.ToResource(),

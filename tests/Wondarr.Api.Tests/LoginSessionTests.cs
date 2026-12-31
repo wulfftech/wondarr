@@ -6,6 +6,7 @@ using Wondarr.Core.Authentication;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Wondarr.Api.Tests;
@@ -198,10 +199,8 @@ public sealed class LoginSessionTests : IDisposable
         using var factory = new WondarrAppFactory(
             configureServices: services =>
             {
-                var original = services.Single(descriptor => descriptor.ServiceType == typeof(ICredentialStore));
-                services.Remove(original);
-                services.AddScoped<ICredentialStore>(provider =>
-                    new GatedCredentialStore(ActivatorUtilities.CreateInstance<CredentialStore>(provider), gate));
+                services.RemoveAll<IPasswordHasher>();
+                services.AddSingleton<IPasswordHasher>(new GatedHasher(gate));
             });
         _factories.Add(factory);
         await SetCredentialsAsync(factory, Username, Password);
@@ -263,23 +262,22 @@ public sealed class LoginSessionTests : IDisposable
     [InlineData("/login/setup")]
     public async Task A_login_form_over_the_size_limit_is_refused_before_any_password_check(string path)
     {
-        var counter = new CountingCredentialStore();
+        var counter = new CountingHasher();
         using var factory = new WondarrAppFactory(
             configureServices: services =>
             {
-                var original = services.Single(descriptor => descriptor.ServiceType == typeof(ICredentialStore));
-                services.Remove(original);
-                services.AddScoped<ICredentialStore>(provider =>
-                    new CountingCredentialStore(ActivatorUtilities.CreateInstance<CredentialStore>(provider), counter));
+                services.RemoveAll<IPasswordHasher>();
+                services.AddSingleton<IPasswordHasher>(counter);
             });
         _factories.Add(factory);
         await SetCredentialsAsync(factory, Username, Password);
+        var before = counter.Checks;
 
         using var client = factory.CreateClient(RemoteAddress);
         using var response = await client.PostAsync(new Uri(path, UriKind.Relative), LoginForm(Username, new string('x', 100_000)));
 
         response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
-        counter.Checks.Should().Be(0);
+        counter.Checks.Should().Be(before);
     }
 
     [Fact]
@@ -421,46 +419,26 @@ public sealed class LoginSessionTests : IDisposable
         }
     }
 
-    /// <summary>Counts the password checks that reach the store.</summary>
-    private sealed class CountingCredentialStore : ICredentialStore
+    /// <summary>Counts the times a password is hashed.</summary>
+    private sealed class CountingHasher : IPasswordHasher
     {
-        private readonly ICredentialStore? _inner;
-        private readonly CountingCredentialStore? _shared;
+        private readonly PasswordHasher _inner = new();
         private int _checks;
-
-        public CountingCredentialStore()
-        {
-        }
-
-        public CountingCredentialStore(ICredentialStore inner, CountingCredentialStore shared)
-        {
-            _inner = inner;
-            _shared = shared;
-        }
 
         public int Checks => _checks;
 
-        public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken) => _inner!.IsConfiguredAsync(cancellationToken);
-
-        public Task<string?> GetUsernameAsync(CancellationToken cancellationToken) => _inner!.GetUsernameAsync(cancellationToken);
-
-        public Task<string?> GetStampAsync(CancellationToken cancellationToken) => _inner!.GetStampAsync(cancellationToken);
-
-        public Task SetAsync(string username, string password, CancellationToken cancellationToken) =>
-            _inner!.SetAsync(username, password, cancellationToken);
-
-        public Task<bool> TrySetInitialAsync(string username, string password, CancellationToken cancellationToken)
+        public PasswordHash Create(string password)
         {
-            Interlocked.Increment(ref _shared!._checks);
+            Interlocked.Increment(ref _checks);
 
-            return _inner!.TrySetInitialAsync(username, password, cancellationToken);
+            return _inner.Create(password);
         }
 
-        public Task<bool> VerifyAsync(string username, string password, CancellationToken cancellationToken)
+        public bool Verify(string password, PasswordHash? stored)
         {
-            Interlocked.Increment(ref _shared!._checks);
+            Interlocked.Increment(ref _checks);
 
-            return _inner!.VerifyAsync(username, password, cancellationToken);
+            return _inner.Verify(password, stored);
         }
     }
 
@@ -473,38 +451,30 @@ public sealed class LoginSessionTests : IDisposable
 
         public Task TwoEntered => _twoEntered.Task;
 
-        public async Task EnterAsync()
+        public void Enter()
         {
             if (Interlocked.Increment(ref _entered) == LoginRateLimiting.ConcurrentHashes)
             {
                 _twoEntered.TrySetResult();
             }
 
-            await _release.Task;
+            _release.Task.Wait();
         }
 
         public void Release() => _release.TrySetResult();
     }
 
-    private sealed class GatedCredentialStore(ICredentialStore inner, PasswordCheckGate gate) : ICredentialStore
+    private sealed class GatedHasher(PasswordCheckGate gate) : IPasswordHasher
     {
-        public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken) => inner.IsConfiguredAsync(cancellationToken);
+        private readonly PasswordHasher _inner = new();
 
-        public Task<string?> GetUsernameAsync(CancellationToken cancellationToken) => inner.GetUsernameAsync(cancellationToken);
+        public PasswordHash Create(string password) => _inner.Create(password);
 
-        public Task<string?> GetStampAsync(CancellationToken cancellationToken) => inner.GetStampAsync(cancellationToken);
-
-        public Task SetAsync(string username, string password, CancellationToken cancellationToken) =>
-            inner.SetAsync(username, password, cancellationToken);
-
-        public Task<bool> TrySetInitialAsync(string username, string password, CancellationToken cancellationToken) =>
-            inner.TrySetInitialAsync(username, password, cancellationToken);
-
-        public async Task<bool> VerifyAsync(string username, string password, CancellationToken cancellationToken)
+        public bool Verify(string password, PasswordHash? stored)
         {
-            await gate.EnterAsync();
+            gate.Enter();
 
-            return await inner.VerifyAsync(username, password, cancellationToken);
+            return _inner.Verify(password, stored);
         }
     }
 }

@@ -64,7 +64,8 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddWondarrCore(this IServiceCollection services)
     {
-        services.AddScoped<ICredentialStore, CredentialStore>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IAccountService, AccountService>();
 
         // Profiles and libraries are edited through the API and read by the decision engine; both use
         // the scoped DbContext, so they are scoped too.

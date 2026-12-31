@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Indexers;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +11,7 @@ namespace Wondarr.Api.Indexers;
 /// tests live in <see cref="IIndexerService"/> and the types.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/indexer")]
 public sealed class IndexerController : ControllerBase
 {

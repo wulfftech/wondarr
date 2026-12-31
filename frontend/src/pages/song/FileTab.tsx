@@ -51,11 +51,13 @@ export function FileTab({
   qualityNames,
   onSearch,
   onInteractiveSearch,
+  readOnly = false,
 }: {
   song: SongResource;
   qualityNames: ReadonlyMap<string, string>;
   onSearch: () => void;
   onInteractiveSearch: () => void;
+  readOnly?: boolean;
 }) {
   const file = song.file ?? null;
 
@@ -66,14 +68,16 @@ export function FileTab({
           <Text size="sm" c="dimmed">
             No file. This song has not been downloaded yet.
           </Text>
-          <Group gap="xs">
-            <Button size="xs" variant="light" leftSection={<Search size={14} />} onClick={onSearch}>
-              Search for a file
-            </Button>
-            <Button size="xs" variant="default" leftSection={<UserSearch size={14} />} onClick={onInteractiveSearch}>
-              Interactive search
-            </Button>
-          </Group>
+          {!readOnly && (
+            <Group gap="xs">
+              <Button size="xs" variant="light" leftSection={<Search size={14} />} onClick={onSearch}>
+                Search for a file
+              </Button>
+              <Button size="xs" variant="default" leftSection={<UserSearch size={14} />} onClick={onInteractiveSearch}>
+                Interactive search
+              </Button>
+            </Group>
+          )}
         </Stack>
       </Block>
     );

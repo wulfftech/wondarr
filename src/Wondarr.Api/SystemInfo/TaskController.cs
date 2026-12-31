@@ -4,7 +4,9 @@
 // command table, which records a run's start alongside its end.
 
 using System.Globalization;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Commands;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +19,7 @@ namespace Wondarr.Api.SystemInfo;
 /// <c>POST /api/v1/command</c> with the task's <c>taskName</c>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/system/task")]
 public sealed class TaskController : ControllerBase
 {

@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Domain;
 using Wondarr.Core.History;
@@ -10,6 +11,7 @@ namespace Wondarr.Api.History;
 /// (ARCHITECTURE §5.6).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/history")]
 public sealed class HistoryController : ControllerBase
 {

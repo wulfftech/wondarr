@@ -155,7 +155,7 @@ public sealed class RequestPageApiTests : IDisposable
     private static readonly string[] OpenRoutes =
     [
         "docs/{documentName?}", "docs/{documentName}/openapi.json", "docs/favicon.svg", "docs/scalar.aspnetcore.js", "docs/scalar.js",
-        "login", "login/setup", "logout", "ping",
+        "login", "login/password", "login/proxy", "login/setup", "login/windows", "login/windows/check", "logout", "ping",
         "api/v1/slskd/webhook", // It checks a secret of its own.
         "request/api/signin", "request/api/signin/check", "request/api/signout", "request/{*path:nonfile}",
     ];

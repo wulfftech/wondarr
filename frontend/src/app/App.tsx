@@ -1,16 +1,20 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router';
+import type { AccessLevel } from '../api/access';
 import { ApiProvider } from '../api/ApiProvider';
 import type { AppConfig } from '../api/bootstrap';
+import { MyRequestApiProvider } from '../api/myRequests';
 import { AppLayout } from '../components/AppLayout';
+import { RequireAccess } from '../components/RequireAccess';
 import { ActivityPage } from '../pages/ActivityPage';
 import { AddSongsPage } from '../pages/AddSongsPage';
 import { LibraryPage } from '../pages/LibraryPage';
 import { MatchQueuePage } from '../pages/MatchQueuePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { RequestMusicPage } from '../pages/RequestMusicPage';
 import { RequestsPage } from '../pages/RequestsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { SongPage } from '../pages/SongPage';
@@ -25,6 +29,11 @@ import { WantedPage } from '../pages/WantedPage';
 import { theme } from '../theme/theme';
 import { EventStreamStatusContext, useEventStream } from './signalr';
 
+/** The pages under a path, open to `level` and above. */
+function guarded(level: AccessLevel, element: ReactNode, ...paths: string[]): RouteObject[] {
+  return paths.map((path) => ({ path, element: <RequireAccess level={level}>{element}</RequireAccess> }));
+}
+
 const ROUTES: RouteObject[] = [
   {
     path: '/',
@@ -33,24 +42,20 @@ const ROUTES: RouteObject[] = [
       { index: true, element: <Navigate to="/library" replace /> },
       { path: 'library', element: <LibraryPage /> },
       { path: 'song/:id', element: <SongPage /> },
-      { path: 'add', element: <AddSongsPage /> },
-      { path: 'add/unresolved', element: <UnresolvedPage /> },
-      { path: 'discover', element: <DiscoverPage /> },
-      { path: 'discover/:songId', element: <DiscoverPage /> },
-      { path: 'match', element: <MatchQueuePage /> },
-      { path: 'wanted', element: <WantedPage /> },
-      { path: 'wanted/:tab', element: <WantedPage /> },
-      { path: 'requests', element: <RequestsPage /> },
-      { path: 'requests/:tab', element: <RequestsPage /> },
-      { path: 'activity', element: <ActivityPage /> },
-      { path: 'activity/:tab', element: <ActivityPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'settings/:section', element: <SettingsPage /> },
-      { path: 'system/status', element: <StatusPage /> },
-      { path: 'system/updates', element: <UpdatesPage /> },
-      { path: 'system/tasks', element: <TasksPage /> },
-      { path: 'system/backup', element: <BackupPage /> },
-      { path: 'system/logs', element: <LogsPage /> },
+      { path: 'request-music', element: <RequestMusicPage /> },
+      ...guarded('manage', <AddSongsPage />, 'add'),
+      ...guarded('manage', <UnresolvedPage />, 'add/unresolved'),
+      ...guarded('manage', <DiscoverPage />, 'discover', 'discover/:songId'),
+      ...guarded('manage', <MatchQueuePage />, 'match'),
+      ...guarded('manage', <WantedPage />, 'wanted', 'wanted/:tab'),
+      ...guarded('manage', <RequestsPage />, 'requests', 'requests/:tab'),
+      ...guarded('manage', <ActivityPage />, 'activity', 'activity/:tab'),
+      ...guarded('admin', <SettingsPage />, 'settings', 'settings/:section'),
+      ...guarded('admin', <StatusPage />, 'system/status'),
+      ...guarded('admin', <UpdatesPage />, 'system/updates'),
+      ...guarded('admin', <TasksPage />, 'system/tasks'),
+      ...guarded('admin', <BackupPage />, 'system/backup'),
+      ...guarded('admin', <LogsPage />, 'system/logs'),
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -86,7 +91,9 @@ export function App({ config, env }: { config: AppConfig; env?: 'default' | 'tes
       <ApiProvider config={config}>
         <QueryClientProvider client={queryClient}>
           <EventStreamStatusContext.Provider value={streamConnected}>
-            <RouterProvider router={router} />
+            <MyRequestApiProvider>
+              <RouterProvider router={router} />
+            </MyRequestApiProvider>
           </EventStreamStatusContext.Provider>
         </QueryClientProvider>
       </ApiProvider>

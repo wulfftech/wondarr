@@ -1,19 +1,47 @@
 using System.Text.Encodings.Web;
+using Wondarr.Api.Authentication.DomainSignIn;
 
 namespace Wondarr.Api.Authentication;
 
+/// <summary>Why a sign-in failed, where "wrong username or password" would send the person the wrong way.</summary>
+public enum LoginProblem
+{
+    /// <summary>The right password of somebody who is not on the allowed list.</summary>
+    NotAllowed,
+
+    /// <summary>The domain wants the password changed.</summary>
+    PasswordExpired,
+
+    /// <summary>Too many wrong passwords for this account.</summary>
+    TooMany,
+
+    /// <summary>The domain did not answer.</summary>
+    Unavailable,
+
+    /// <summary>The page was opened over plain http.</summary>
+    Https,
+
+    /// <summary>The browser had no usable ticket.</summary>
+    Windows,
+}
+
 /// <summary>
 /// The server-rendered login form behind <c>GET /login</c>. Deliberately self-contained: inline
-/// CSS, no scripts, no build step, so it works before the SPA is served (P0-08).
+/// CSS, no build step, so it works before the SPA is served (P0-08). The form works without its one script.
 /// </summary>
 internal static class LoginPage
 {
+    /// <summary>What a link says that was used, has ended or was never one.</summary>
+    public const string DeadLink = "This link does not work any more. Ask an Admin for a new one.";
+
     private const string FormActionToken = "__FORM_ACTION__";
     private const string IconToken = "__ICON__";
     private const string ErrorToken = "__ERROR__";
     private const string HeadingToken = "__HEADING__";
     private const string BodyToken = "__BODY__";
     private const string UsernameToken = "__USERNAME__";
+    private const string ChoiceToken = "__CHOICE__";
+    private const string LinkToken = "__TOKEN__";
 
     private const string Template = """
         <!DOCTYPE html>
@@ -32,10 +60,16 @@ internal static class LoginPage
         label { display: block; margin: 0.75rem 0 0.25rem; font-size: 0.875rem; }
         input[type=text], input[type=password] { box-sizing: border-box; width: 100%; padding: 0.5rem;
                border: 1px solid #4a4a55; border-radius: 0.25rem; background: #1b1b1f; color: inherit; }
+        fieldset { display: flex; gap: 1.25rem; margin: 0; padding: 0; border: 0; }
+        legend { padding: 0; font-size: 0.875rem; }
+        fieldset label { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0; }
+        input[readonly] { color: #b9b9c3; }
         .remember { display: flex; align-items: center; gap: 0.5rem; }
         button { width: 100%; margin-top: 1.25rem; padding: 0.6rem; border: 0; border-radius: 0.25rem;
                  background: #6d5efc; color: #fff; font-size: 1rem; cursor: pointer; }
         .error { margin: 0 0 1rem; color: #ff8a8a; }
+        .alt { background: #34343c; }
+        form + form { margin-top: 0; }
         .hint { margin: 1rem 0 0; color: #b9b9c3; font-size: 0.875rem; }
         </style>
         </head>
@@ -51,12 +85,35 @@ internal static class LoginPage
 
     private const string SignInForm = """
         <form method="post" action="__FORM_ACTION__">
+        __CHOICE__
         <label for="username">Username</label>
         <input id="username" name="username" type="text" autocomplete="username" autofocus>
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password">
         <label class="remember"><input type="checkbox" name="rememberMe"> Remember me</label>
         <button type="submit">Log in</button>
+        </form>
+        """;
+
+    private const string ChoiceField = """
+        <fieldset>
+        <legend>Account</legend>
+        <label><input type="radio" name="account" value="domain"__DOMAIN__> Domain</label>
+        <label><input type="radio" name="account" value="local"__LOCAL__> Local</label>
+        </fieldset>
+        """;
+
+    // The name is there for the person and for their password manager; the token says whose password it is.
+    private const string PasswordForm = """
+        <form method="post" action="__FORM_ACTION__">
+        <input type="hidden" name="token" value="__TOKEN__">
+        <label for="username">Username</label>
+        <input id="username" type="text" autocomplete="username" value="__USERNAME__" readonly>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" autofocus>
+        <label for="passwordAgain">Password again</label>
+        <input id="passwordAgain" name="passwordAgain" type="password" autocomplete="new-password">
+        <button type="submit">Save password</button>
         </form>
         """;
 
@@ -72,6 +129,32 @@ internal static class LoginPage
         <button type="submit">Create login</button>
         </form>
         <p class="hint">No login exists yet. Choose the username and password you will sign in with.</p>
+        """;
+
+    private const string ProxyForm = """
+        <form method="post" action="__FORM_ACTION__">
+        <button class="alt" type="submit">Continue as __USERNAME__</button>
+        </form>
+        """;
+
+    // Asked from a shared worker, which has no window a browser could put up a password box in, so the answer is yes
+    // only where the browser signs in by itself. A picture in a sandboxed frame does the same, but gets no ticket
+    // where third-party cookies are blocked. Typing or clicking stops it.
+    private const string WindowsCheck = """
+        <script data-check="__CHECK__" data-next="__NEXT__">
+        (() => {
+          if (!window.SharedWorker) return;
+          const { check, next } = document.currentScript.dataset;
+          let busy = false;
+          for (const type of ['keydown', 'pointerdown', 'submit']) addEventListener(type, () => { busy = true; });
+          const source = `onconnect = (event) => {
+            fetch(${JSON.stringify(new URL(check, location.href).href)}, { credentials: 'include', cache: 'no-store' })
+              .then((answer) => event.ports[0].postMessage(answer.ok), () => {});
+          };`;
+          const worker = new SharedWorker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+          worker.port.onmessage = (event) => { if (event.data === true && !busy) location.replace(next); };
+        })();
+        </script>
         """;
 
     private const string RemoteHint =
@@ -104,7 +187,51 @@ internal static class LoginPage
 
         /// <summary>Authentication is off and the <c>Host</c> the caller used is not a local name: an explanation and no UI.</summary>
         LocalHostRequired,
+
+        /// <summary>Somebody with a link chooses their password.</summary>
+        ChoosePassword,
+
+        /// <summary>Only the error.</summary>
+        Message,
     }
+
+    /// <summary>The radio buttons that say where a password belongs.</summary>
+    public enum AccountChoice
+    {
+        /// <summary>There is no domain to choose, or the page is not on https, where a domain password is not taken.</summary>
+        None,
+
+        /// <summary>Both, with the domain chosen.</summary>
+        Domain,
+
+        /// <summary>Both, with Wondarr's own chosen.</summary>
+        Local,
+    }
+
+    /// <summary>Whether the form offers the choice: a domain is connected and the page is on https.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    public static async Task<bool> HasDomainAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var domain = context.RequestServices.GetRequiredService<DomainSignInService>();
+
+        return FormsSession.IsSecureRequest(context.Request) &&
+            domain.IsOn(await domain.GetAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>The words for a sign-in that failed for more than a wrong password.</summary>
+    /// <param name="problem">What went wrong.</param>
+    /// <param name="minutes">How long to wait, after too many wrong passwords.</param>
+    public static string Describe(LoginProblem problem, int? minutes) => problem switch
+    {
+        LoginProblem.NotAllowed => "This account may not use Wondarr.",
+        LoginProblem.PasswordExpired => "Your domain password has to be changed first.",
+        LoginProblem.TooMany => $"Too many wrong passwords for this account. Try again in {Math.Clamp(minutes ?? 1, 1, 1440)} min.",
+        LoginProblem.Unavailable => "The domain does not answer. Use Wondarr's own login, or try again later.",
+        LoginProblem.Https => "Open Wondarr by its https address to use a domain account.",
+        LoginProblem.Windows => "Windows sign-in did not work. Type your username and password.",
+        _ => "Incorrect username or password.",
+    };
 
     /// <summary>Renders the page for the given URL base and state.</summary>
     /// <param name="urlBase">The URL base the app is served under.</param>
@@ -112,8 +239,12 @@ internal static class LoginPage
     /// <param name="variant">Which of the pages to render.</param>
     /// <param name="returnUrl">An already validated local URL to land on after signing in.</param>
     /// <param name="error">An error to show in place of the login-failed one.</param>
-    /// <param name="username">The username to keep filled in on the create form. A password is never echoed.</param>
+    /// <param name="username">The username to keep filled in on the create form, or to show beside a link. A password is never echoed.</param>
     /// <param name="notice">A plain notice to show above the sign-in form.</param>
+    /// <param name="proxyUser">The person the proxy names, who signed out and can come back with one click.</param>
+    /// <param name="windowsUrl">Where a browser that sends its domain ticket by itself goes, or <see langword="null"/> not to try.</param>
+    /// <param name="choice">Which of the account radio buttons to show and choose.</param>
+    /// <param name="token">The token of the link to choose a password with.</param>
     /// <param name="host">The <c>Host</c> the caller used, without a port. Only the untrusted-host and local-host-required pages show it.</param>
     public static string Render(
         string urlBase,
@@ -123,7 +254,11 @@ internal static class LoginPage
         string? error = null,
         string? username = null,
         string? notice = null,
-        string? host = null)
+        string? host = null,
+        string? proxyUser = null,
+        string? windowsUrl = null,
+        AccountChoice choice = AccountChoice.None,
+        string? token = null)
     {
         // Carry returnUrl through the form so a retry still lands on the page first asked for;
         // POST /login and POST /login/setup re-validate it as a local URL before redirecting.
@@ -159,8 +294,34 @@ internal static class LoginPage
             case Variant.LocalHostRequired:
                 body = LocalHostRequiredHint.Replace(HostToken, encoder.Encode(host?.Trim() ?? string.Empty), StringComparison.Ordinal);
                 break;
+            case Variant.ChoosePassword:
+                heading = "Choose a password";
+                body = PasswordForm
+                    .Replace(LinkToken, encoder.Encode(token ?? string.Empty), StringComparison.Ordinal)
+                    .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/password"), StringComparison.Ordinal)
+                    .Replace(UsernameToken, encoder.Encode(username ?? string.Empty), StringComparison.Ordinal);
+                break;
+            case Variant.Message:
+                body = string.Empty;
+                break;
             default:
-                body = SignInForm.Replace(FormActionToken, encoder.Encode($"{urlBase}/login{query}"), StringComparison.Ordinal);
+                body = SignInForm
+                    .Replace(ChoiceToken, RenderChoice(choice), StringComparison.Ordinal)
+                    .Replace(FormActionToken, encoder.Encode($"{urlBase}/login{query}"), StringComparison.Ordinal);
+
+                if (proxyUser is not null)
+                {
+                    body += ProxyForm
+                        .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/proxy{query}"), StringComparison.Ordinal)
+                        .Replace(UsernameToken, encoder.Encode(proxyUser), StringComparison.Ordinal);
+                }
+
+                if (windowsUrl is not null)
+                {
+                    body += WindowsCheck
+                        .Replace("__CHECK__", encoder.Encode($"{urlBase}/login/windows/check"), StringComparison.Ordinal)
+                        .Replace("__NEXT__", encoder.Encode(windowsUrl), StringComparison.Ordinal);
+                }
 
                 if (!string.IsNullOrEmpty(notice))
                 {
@@ -192,4 +353,10 @@ internal static class LoginPage
             .Replace(ErrorToken, errorHtml, StringComparison.Ordinal)
             .Replace(BodyToken, body, StringComparison.Ordinal);
     }
+
+    private static string RenderChoice(AccountChoice choice) => choice == AccountChoice.None
+        ? string.Empty
+        : ChoiceField
+            .Replace("__DOMAIN__", choice == AccountChoice.Domain ? " checked" : string.Empty, StringComparison.Ordinal)
+            .Replace("__LOCAL__", choice == AccountChoice.Local ? " checked" : string.Empty, StringComparison.Ordinal);
 }

@@ -690,6 +690,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/event-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventTokenResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/status": {
         parameters: {
             query?: never;
@@ -2320,6 +2355,221 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/myrequest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OwnRequestResource"][];
+                        "application/json": components["schemas"]["OwnRequestResource"][];
+                        "text/json": components["schemas"]["OwnRequestResource"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestInputResource"];
+                    "application/*+json": components["schemas"]["RequestInputResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RequestAnswerResource"];
+                        "application/json": components["schemas"]["RequestAnswerResource"];
+                        "text/json": components["schemas"]["RequestAnswerResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/myrequest/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/myrequest/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MeResource"];
+                        "application/json": components["schemas"]["MeResource"];
+                        "text/json": components["schemas"]["MeResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/myrequest/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    kind?: components["schemas"]["MusicRequestKind"];
+                    term?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SearchResultResource"][];
+                        "application/json": components["schemas"]["SearchResultResource"][];
+                        "text/json": components["schemas"]["SearchResultResource"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/myrequest/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    deezerId?: number | string;
+                    isrc?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PreviewResource"];
+                        "application/json": components["schemas"]["PreviewResource"];
+                        "text/json": components["schemas"]["PreviewResource"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -7237,6 +7487,9 @@ export interface paths {
                 query?: {
                     loginFailed?: boolean;
                     returnUrl?: string;
+                    problem?: string;
+                    minutes?: number | string;
+                    account?: string;
                 };
                 header?: never;
                 path?: never;
@@ -7269,6 +7522,7 @@ export interface paths {
                         Username?: string;
                         Password?: string;
                         RememberMe?: string;
+                        Account?: string;
                     };
                 };
             };
@@ -7434,6 +7688,858 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/security/require-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecuritySettingsResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResource"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateUserResource"];
+                    "application/*+json": components["schemas"]["CreateUserResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserCreatedResource"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateUserResource"];
+                    "application/*+json": components["schemas"]["UpdateUserResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResource"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{id}/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasswordLinkResource"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{id}/domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MergeUserResource"];
+                    "application/*+json": components["schemas"]["MergeUserResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResource"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResource"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/proxy-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProxySignInUpdateResource"];
+                    "application/*+json": components["schemas"]["ProxySignInUpdateResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/proxy-sign-in/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxySignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/login/proxy/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProxyCheckResource"];
+                    "application/*+json": components["schemas"]["ProxyCheckResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxyCheckResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateDomainSignInResource"];
+                    "application/*+json": components["schemas"]["UpdateDomainSignInResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JoinDomainResource"];
+                    "application/*+json": components["schemas"]["JoinDomainResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MakeDomainCommandResource"];
+                    "application/*+json": components["schemas"]["MakeDomainCommandResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainCommandResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    term?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainMatch"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetDomainHostsResource"];
+                    "application/*+json": components["schemas"]["SetDomainHostsResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainSignInResource"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainCheckItem"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/domain-sign-in/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeaveDomainResource"];
+                    "application/*+json": components["schemas"]["LeaveDomainResource"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DomainLeftResource"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7634,6 +8740,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccessLevel: "read" | "manage" | "admin";
         AlbumAddAcceptedResource: {
             /** Format: int64 */
             commandId: number | string;
@@ -7717,6 +8825,16 @@ export interface components {
             /** Format: int64 */
             libraryId: null | number | string;
             owned: boolean;
+        };
+        AllowPrincipalResource: {
+            sid: null | string;
+            access?: null | components["schemas"]["AccessLevel"];
+        };
+        AllowedPrincipal: {
+            sid: string;
+            name: string;
+            kind: components["schemas"]["DomainPrincipalKind"];
+            access?: components["schemas"]["AccessLevel"];
         };
         ArtistPosterResource: {
             /** Format: int64 */
@@ -7899,6 +9017,11 @@ export interface components {
             parent: string;
             name: string;
         };
+        CreateUserResource: {
+            username: null | string;
+            access: null | components["schemas"]["AccessLevel"];
+            password?: null | string;
+        };
         CsvPreviewInputResource: {
             sourceText: null | string;
             settings: null | components["schemas"]["JsonNode"];
@@ -7980,6 +9103,39 @@ export interface components {
             /** Format: int64 */
             songId: null | number | string;
         };
+        DomainCheckItem: {
+            name: string;
+            ok: boolean;
+            problem: null | string;
+        };
+        DomainCommandResource: {
+            command: string;
+        };
+        DomainLeftResource: {
+            state: components["schemas"]["DomainSignInResource"];
+            links: components["schemas"]["UserLinkResource"][];
+        };
+        DomainMatch: {
+            sid: string;
+            name: string;
+            fullName: null | string;
+            kind: components["schemas"]["DomainPrincipalKind"];
+        };
+        /** @enum {string} */
+        DomainPrincipalKind: "user" | "group";
+        DomainSignInResource: {
+            connected: boolean;
+            secure: boolean;
+            currentHost: null | string;
+            domain: null | string;
+            controller: null | string;
+            accountName: string;
+            hosts: string[];
+            allowed: components["schemas"]["AllowedPrincipal"][];
+            windowsSignIn: boolean;
+        };
+        /** @enum {string} */
+        DomainUserAction: "convert" | "remove";
         DownloadClientFieldResource: {
             name: string;
             label: string;
@@ -8028,6 +9184,11 @@ export interface components {
         EntityTagHeaderValue: {
             tag?: components["schemas"]["StringSegment"];
             isWeak?: boolean;
+        };
+        EventTokenResource: {
+            token: string;
+            /** Format: int32 */
+            expiresInSeconds: number | string;
         };
         FeedbackCreateResource: {
             kind?: components["schemas"]["FeedbackKind"];
@@ -8311,8 +9472,25 @@ export interface components {
             apiKey: null | string;
             paths: null | components["schemas"]["LibraryPathResource"][];
         };
+        JoinDomainResource: {
+            domain: null | string;
+            controller: null | string;
+            adminUsername: null | string;
+            adminPassword: null | string;
+            hosts: null | string[];
+        };
         JsonElement: unknown;
         JsonNode: unknown;
+        LeaveDomainResource: {
+            adminUsername?: null | string;
+            adminPassword?: null | string;
+            users?: null | components["schemas"]["LeavingUserResource"][];
+        };
+        LeavingUserResource: {
+            /** Format: int64 */
+            id: number | string;
+            action: components["schemas"]["DomainUserAction"];
+        };
         /** @enum {string} */
         LibraryLayout: "flat" | "artist" | "artistAlbum" | "plexamp";
         LibraryPathResource: {
@@ -8369,6 +9547,13 @@ export interface components {
             logger: string;
             message: string;
             exception: null | string;
+        };
+        /** @enum {string} */
+        LoginRule: "everyone" | "localNetworkSkips" | "off";
+        MakeDomainCommandResource: {
+            domain: null | string;
+            controller: null | string;
+            hosts: null | string[];
         };
         MatchBulkRequestResource: {
             ids: null | (number | string)[];
@@ -8446,6 +9631,10 @@ export interface components {
             message: null | string;
             replacement: null | string;
         };
+        MeResource: {
+            /** Format: int32 */
+            songsLeft: null | number | string;
+        };
         MediaServerStateResource: {
             jellyfin: components["schemas"]["JellyfinResource"];
             navidrome: components["schemas"]["NavidromeResource"];
@@ -8457,6 +9646,11 @@ export interface components {
             version: null | string;
             error: null | string;
             unmatchedLibraries: components["schemas"]["UnmatchedLibraryResource"][];
+        };
+        MergeUserResource: {
+            sid: null | string;
+            /** @default true */
+            keepPassword: boolean;
         };
         MetadataKeyTestRequest: {
             service: string;
@@ -8501,6 +9695,7 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             pending: number | string;
+            usersMayRequest: boolean;
         };
         MusicVideoBulkSearchAcceptedResource: {
             /** Format: int32 */
@@ -8777,6 +9972,21 @@ export interface components {
             implementation: string;
             fields: components["schemas"]["NotificationFieldResource"][];
         };
+        OwnRequestResource: {
+            /** Format: int64 */
+            id: number | string;
+            kind: components["schemas"]["MusicRequestKind"];
+            title: string;
+            artist: null | string;
+            coverUrl: null | string;
+            status: components["schemas"]["RequestStatus"];
+            /** Format: int32 */
+            have: number | string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         PagingResourceOfArtistPosterResource: {
             /** Format: int32 */
             page: number | string;
@@ -8909,6 +10119,11 @@ export interface components {
             totalRecords: number | string;
             records: components["schemas"]["SongResource"][];
         };
+        PasswordLinkResource: {
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         PlexConnectionResource: {
             uri: string;
             local: boolean;
@@ -8977,6 +10192,37 @@ export interface components {
         ProviderTestResource: {
             success: boolean;
             error: null | string;
+        };
+        ProxyCheckResource: {
+            userHeader: null | string;
+            probe: null | string;
+        };
+        ProxyCheckResult: {
+            keyReceived: boolean;
+            userHeader: components["schemas"]["ProxyHeaderVerdict"];
+            user: null | string;
+        };
+        /** @enum {string} */
+        ProxyHeaderVerdict: "unknown" | "received" | "missing" | "notOverwritten";
+        ProxySignInResource: {
+            enabled: boolean;
+            keyHeader: string;
+            key: null | string;
+            userHeader: string;
+            allowedUsers: components["schemas"]["ProxyUserResource"][];
+        };
+        ProxySignInUpdateResource: {
+            enabled: boolean;
+            userHeader: null | string;
+            allowedUsers: null | components["schemas"]["ProxyUserUpdateResource"][];
+        };
+        ProxyUserResource: {
+            name: string;
+            access: components["schemas"]["AccessLevel"];
+        };
+        ProxyUserUpdateResource: {
+            name: null | string;
+            access?: null | components["schemas"]["AccessLevel"];
         };
         QualityDefinitionResource: {
             /** Format: int64 */
@@ -9235,8 +10481,16 @@ export interface components {
             libraryFileSince: string;
             libraryCopyRatesLower: boolean;
         };
+        RequestAnswerResource: {
+            status: components["schemas"]["RequestStatus"];
+        };
         /** @enum {string} */
         RequestApproval: "ask" | "auto";
+        RequestInputResource: {
+            kind: components["schemas"]["MusicRequestKind"];
+            source: null | string;
+            id: null | string;
+        };
         RequestSettingsResource: {
             enabled: boolean;
             /** Format: int64 */
@@ -9246,6 +10500,8 @@ export interface components {
             newRequesterApproval: components["schemas"]["RequestApproval"];
             /** Format: int32 */
             newRequesterWeeklySongLimit: number | string;
+            /** @default true */
+            usersMayRequest: boolean;
         };
         /** @enum {string} */
         RequestStatus: "requested" | "approved" | "searching" | "available" | "partial" | "declined" | "removed";
@@ -9267,6 +10523,7 @@ export interface components {
             enabled: boolean;
             /** Format: date-time */
             lastSeenAt: null | string;
+            provider: string;
         };
         RestoreResource: {
             restartRequired: boolean;
@@ -9304,6 +10561,23 @@ export interface components {
         };
         /** @enum {string} */
         SearchOutcome: "grabbed" | "noAcceptableCandidate" | "noResults" | "sourceUnavailable" | "failed" | "cancelled" | "noFreeSlot";
+        SearchResultResource: {
+            kind: components["schemas"]["MusicRequestKind"];
+            source: string;
+            id: string;
+            title: string;
+            artist: null | string;
+            coverUrl: null | string;
+            /** Format: int32 */
+            durationMs: null | number | string;
+            year: null | string;
+            type: null | string;
+            versions: string[];
+            /** Format: int64 */
+            deezerId: null | number | string;
+            isrc: null | string;
+            status: null | components["schemas"]["RequestStatus"];
+        };
         SearchSettingsResource: {
             torrentsBeforeYouTube: boolean;
             torrentsBeforeYouTubeLocked: boolean;
@@ -9317,9 +10591,16 @@ export interface components {
         SecuritySettingsResource: {
             requireLocalHost: boolean;
             requireLocalHostLocked: boolean;
+            loginRule: components["schemas"]["LoginRule"];
+            loginRuleLocked: boolean;
         };
         SecuritySettingsUpdateResource: {
             requireLocalHost?: null | boolean;
+        };
+        SetDomainHostsResource: {
+            adminUsername: null | string;
+            adminPassword: null | string;
+            hosts: null | string[];
         };
         SongAddResource: {
             mbRecordingId: null | string;
@@ -9790,6 +11071,10 @@ export interface components {
             username: null | string;
             password: null | string;
         };
+        UpdateDomainSignInResource: {
+            allowed: null | components["schemas"]["AllowPrincipalResource"][];
+            windowsSignIn: boolean;
+        };
         UpdateResource: {
             currentVersion: string;
             isDevelopmentBuild: boolean;
@@ -9811,6 +11096,39 @@ export interface components {
         };
         UpdateSettingsUpdateResource: {
             checkEnabled?: null | boolean;
+        };
+        UpdateUserResource: {
+            username?: null | string;
+            access?: null | components["schemas"]["AccessLevel"];
+            inheritAccess?: null | boolean;
+            enabled?: null | boolean;
+        };
+        UserCreatedResource: {
+            user: components["schemas"]["UserResource"];
+            passwordLink: null | components["schemas"]["PasswordLinkResource"];
+        };
+        UserLinkResource: {
+            /** Format: int64 */
+            id: number | string;
+            name: string;
+            url: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        UserResource: {
+            /** Format: int64 */
+            id: number | string;
+            name: string;
+            username: null | string;
+            domainName: null | string;
+            proxyName: null | string;
+            access: components["schemas"]["AccessLevel"];
+            ownAccess: null | components["schemas"]["AccessLevel"];
+            enabled: boolean;
+            hasPassword: boolean;
+            /** Format: date-time */
+            lastSignInAt: null | string;
+            isLastAdmin: boolean;
         };
         ValidationProblemDetails: {
             type?: null | string;

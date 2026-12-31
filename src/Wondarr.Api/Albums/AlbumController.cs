@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Middleware;
 using Wondarr.Core.Albums;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Metadata;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +16,7 @@ namespace Wondarr.Api.Albums;
 /// caller polls <c>GET /api/v1/command/{commandId}</c> while the MusicBrainz lookups pace themselves.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [MetadataUnavailableFilter]
 [Route("api/v1/album")]
 public sealed class AlbumController : ControllerBase
@@ -202,6 +205,7 @@ public sealed class AlbumController : ControllerBase
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The album reference; 404 when the song is unknown or filed under no release.</returns>
     [HttpGet("/api/v1/song/{id:long}/album")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<AlbumRefResource>> AlbumOfSong(
         long id,
