@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Metadata;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,6 +12,7 @@ namespace Wondarr.Api.Metadata;
 /// RFC 7807 validation problem. No response ever carries a key.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/metadata")]
 public sealed class MetadataSettingsController : ControllerBase
 {

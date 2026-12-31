@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Sources.YouTube;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +11,7 @@ namespace Wondarr.Api.YouTube;
 /// controller only maps resources and turns a refusal into an RFC 7807 validation problem.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/youtube")]
 public sealed class YouTubeSettingsController : ControllerBase
 {

@@ -1,4 +1,6 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Indexers;
+using Wondarr.Core.Domain;
 using Wondarr.Core.DownloadClients;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +13,7 @@ namespace Wondarr.Api.DownloadClients;
 /// <see cref="IDownloadClientService"/> and the types.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/downloadclient")]
 public sealed class DownloadClientController : ControllerBase
 {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Notifications;
 using Wondarr.Core.Domain;
 using Wondarr.Core.ImportLists;
@@ -15,6 +16,7 @@ namespace Wondarr.Api.ImportLists;
 /// through <c>/api/v1/importlist/item</c>, where unresolved ones are resolved or skipped.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/importlist")]
 public sealed class ImportListController : ControllerBase
 {
@@ -57,6 +59,7 @@ public sealed class ImportListController : ControllerBase
     /// <param name="id">The list id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}")]
+    [RequiresAccess(AccessLevel.Manage)]
     [Produces("application/json")]
     public async Task<ActionResult<ImportListResource>> GetImportList(long id, CancellationToken cancellationToken)
     {

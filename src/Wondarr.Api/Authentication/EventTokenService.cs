@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication;
 
@@ -10,13 +11,11 @@ namespace Wondarr.Api.Authentication;
 /// </summary>
 public sealed class EventTokenService
 {
-    /// <summary>How long a token, and a stream opened with it, lasts.</summary>
+    /// <summary>How long a token, and a stream opened with it, lasts for a caller without an account.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
-    /// <summary>The same for a session that can be taken away by taking a person off a list.</summary>
-    public static readonly TimeSpan GuestLifetime = TimeSpan.FromMinutes(15);
-
-    private const string Subject = "events";
+    /// <summary>The same for a user, whose level or access can be taken away while the stream is open.</summary>
+    public static readonly TimeSpan UserLifetime = TimeSpan.FromMinutes(15);
 
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
     private readonly TimeProvider _time;
@@ -26,10 +25,25 @@ public sealed class EventTokenService
     public EventTokenService(TimeProvider time) => _time = time;
 
     /// <summary>Mints a token.</summary>
+    /// <param name="access">The level of whoever asked, which decides what the stream carries.</param>
     /// <param name="lifetime">How long it lasts.</param>
-    public string Mint(TimeSpan lifetime) => ExpiringToken.Create(_key, Subject, _time.GetUtcNow().Add(lifetime));
+    public string Mint(AccessLevel access, TimeSpan lifetime) =>
+        ExpiringToken.Create(_key, SubjectOf(access), _time.GetUtcNow().Add(lifetime));
 
-    /// <summary>When <paramref name="token"/> ends, or <see langword="null"/> when it is not a valid token.</summary>
+    /// <summary>What <paramref name="token"/> is good for, or <see langword="null"/> when it is not a valid token.</summary>
     /// <param name="token">What the caller sent.</param>
-    public DateTimeOffset? Validate(string? token) => ExpiringToken.Validate(_key, Subject, token, _time.GetUtcNow());
+    public (DateTimeOffset Ends, AccessLevel Access)? Validate(string? token)
+    {
+        foreach (var access in Enum.GetValues<AccessLevel>())
+        {
+            if (ExpiringToken.Validate(_key, SubjectOf(access), token, _time.GetUtcNow()) is { } ends)
+            {
+                return (ends, access);
+            }
+        }
+
+        return null;
+    }
+
+    private static string SubjectOf(AccessLevel access) => $"events {access}";
 }

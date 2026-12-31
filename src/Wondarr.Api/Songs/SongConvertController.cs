@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Media;
 
@@ -53,6 +55,7 @@ public sealed record ConvertAcceptedResource(long CommandId);
 /// command that converts the files one at a time, the originals going to the recycle bin.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/song")]
 public sealed class SongConvertController : ControllerBase
 {
@@ -89,6 +92,11 @@ public sealed class SongConvertController : ControllerBase
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(resource);
+
+        if (MayNot(resource) is { } refusal)
+        {
+            return refusal;
+        }
 
         try
         {
@@ -129,6 +137,11 @@ public sealed class SongConvertController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(resource);
 
+        if (MayNot(resource) is { } refusal)
+        {
+            return refusal;
+        }
+
         var request = ToRequest(resource);
 
         try
@@ -159,6 +172,10 @@ public sealed class SongConvertController : ControllerBase
 
         return Accepted(new ConvertAcceptedResource(command.Id));
     }
+
+    /// <summary>A whole library at once is for an Admin; it is offered under Settings.</summary>
+    private ObjectResult? MayNot(ConvertRequestResource resource) =>
+        resource.LibraryId is null || User.May(AccessLevel.Admin) ? null : AccessRefusal.For(AccessLevel.Admin);
 
     private static ConvertRequest ToRequest(ConvertRequestResource resource) =>
         new(resource.SongIds, resource.LibraryId, resource.Rule?.ToJsonString());

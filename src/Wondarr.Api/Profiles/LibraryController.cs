@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Compaction;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Organizer;
@@ -11,6 +12,7 @@ namespace Wondarr.Api.Profiles;
 /// rules live in <see cref="ILibraryService"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/library")]
 public sealed class LibraryController : ControllerBase
 {
@@ -36,6 +38,7 @@ public sealed class LibraryController : ControllerBase
     /// <summary>Lists every library, ordered by id.</summary>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<List<LibraryResource>>> GetLibraries(CancellationToken cancellationToken)
     {
@@ -55,6 +58,7 @@ public sealed class LibraryController : ControllerBase
     /// <param name="id">The library id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<LibraryResource>> GetLibrary(long id, CancellationToken cancellationToken)
     {

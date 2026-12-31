@@ -1,4 +1,5 @@
 using Wondarr.ActiveDirectory;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication.DomainSignIn;
 
@@ -29,8 +30,8 @@ public sealed record DomainSignInSettings
     /// <summary>The web addresses registered for Windows sign-in, host names only.</summary>
     public IReadOnlyList<string> Hosts { get; init; } = [];
 
-    /// <summary>Who may come in.</summary>
-    public IReadOnlyList<DomainPrincipal> Allowed { get; init; } = [];
+    /// <summary>Who may come in, and at what level.</summary>
+    public IReadOnlyList<AllowedPrincipal> Allowed { get; init; } = [];
 
     /// <summary>Whether a browser on a domain PC may sign in with its ticket.</summary>
     public bool WindowsSignIn { get; init; }
@@ -41,6 +42,13 @@ public sealed record DomainSignInSettings
     /// <summary>A command that was made and not used yet.</summary>
     public PendingDomainCommand? Pending { get; init; }
 }
+
+/// <summary>A user or security group that may come in. One stored before there were levels has none, and may read.</summary>
+/// <param name="Sid">Its identifier.</param>
+/// <param name="Name">Its account name.</param>
+/// <param name="Kind">Which of the two.</param>
+/// <param name="Access">What they may do.</param>
+public sealed record AllowedPrincipal(string Sid, string Name, DomainPrincipalKind Kind, AccessLevel Access = AccessLevel.Read);
 
 /// <summary>What the ready-made command will create, until Wondarr has connected with it.</summary>
 /// <param name="Domain">The domain.</param>

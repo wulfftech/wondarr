@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Discover;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Discover;
 
@@ -10,6 +12,7 @@ namespace Wondarr.Api.Discover;
 /// a suggestion is resolved when the user adds it.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/discover")]
 public sealed class DiscoverController : ControllerBase
 {

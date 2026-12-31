@@ -1,5 +1,6 @@
 using Wondarr.Api.Authentication;
 using Microsoft.AspNetCore.Http;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.SystemInfo;
@@ -9,6 +10,7 @@ namespace Wondarr.Api.SystemInfo;
 /// appears in a URL the UI builds (owner question 2, code review 2026-10-10).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/system/download-token")]
 public sealed class DownloadTokenController : ControllerBase
 {
@@ -34,13 +36,14 @@ public sealed class DownloadTokenController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        // The token opens the download by itself, so the rule has to hold here as well.
-        if (DownloadTokenService.IsBackupPath(request!.Path) && !SessionRights.ManagesAccess(User))
+        // The token opens the download by itself, so it takes the level the download takes: a log and a backup are
+        // both for an Admin.
+        if (!User.May(AccessLevel.Admin))
         {
-            return ManagesAccessAttribute.Refusal();
+            return AccessRefusal.For(AccessLevel.Admin);
         }
 
-        return Ok(new DownloadTokenResource(_tokens.Mint(request.Path!), (int)DownloadTokenService.Lifetime.TotalSeconds));
+        return Ok(new DownloadTokenResource(_tokens.Mint(request!.Path!), (int)DownloadTokenService.Lifetime.TotalSeconds));
     }
 }
 

@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.MediaServers;
 using Wondarr.Core.Notifications;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +14,7 @@ namespace Wondarr.Api.MediaServers;
 /// </para>
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/mediaserver")]
 public sealed class MediaServerController : ControllerBase
 {

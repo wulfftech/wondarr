@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Notifications;
 using Wondarr.Core.Plex;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +15,7 @@ namespace Wondarr.Api.Plex;
 /// </para>
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/plex")]
 public sealed class PlexController : ControllerBase
 {

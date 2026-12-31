@@ -2172,6 +2172,243 @@
         }
       }
     },
+    "/api/v1/myrequest": {
+      "get": {
+        "tags": [
+          "MyRequest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnRequestResource"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnRequestResource"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnRequestResource"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MyRequest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestInputResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestInputResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAnswerResource"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAnswerResource"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAnswerResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/myrequest/{id}": {
+      "delete": {
+        "tags": [
+          "MyRequest"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/myrequest/me": {
+      "get": {
+        "tags": [
+          "MyRequest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResource"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResource"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/myrequest/search": {
+      "get": {
+        "tags": [
+          "MyRequest"
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MusicRequestKind"
+            }
+          },
+          {
+            "name": "term",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchResultResource"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchResultResource"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchResultResource"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/myrequest/preview": {
+      "get": {
+        "tags": [
+          "MyRequest"
+        ],
+        "parameters": [
+          {
+            "name": "deezerId",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "isrc",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResource"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResource"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/release": {
       "get": {
         "tags": [
@@ -6721,6 +6958,13 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6755,6 +6999,9 @@
                     "type": "string"
                   },
                   "RememberMe": {
+                    "type": "string"
+                  },
+                  "Account": {
                     "type": "string"
                   }
                 }
@@ -6904,6 +7151,367 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SecuritySettingsResource"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserResource"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCreatedResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/{id}": {
+      "put": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/{id}/password-link": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLinkResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/{id}/domain": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeUserResource"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeUserResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7266,7 +7874,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DomainSignInResource"
+                  "$ref": "#/components/schemas/DomainLeftResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7458,6 +8086,14 @@
   },
   "components": {
     "schemas": {
+      "AccessLevel": {
+        "enum": [
+          "read",
+          "manage",
+          "admin"
+        ],
+        "type": "string"
+      },
       "AlbumAddAcceptedResource": {
         "required": [
           "commandId"
@@ -7879,6 +8515,52 @@
           },
           "owned": {
             "type": "boolean"
+          }
+        }
+      },
+      "AllowPrincipalResource": {
+        "required": [
+          "sid"
+        ],
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          }
+        }
+      },
+      "AllowedPrincipal": {
+        "required": [
+          "sid",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DomainPrincipalKind"
+          },
+          "access": {
+            "$ref": "#/components/schemas/AccessLevel"
           }
         }
       },
@@ -8715,6 +9397,37 @@
           }
         }
       },
+      "CreateUserResource": {
+        "required": [
+          "username",
+          "access"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CsvPreviewInputResource": {
         "required": [
           "sourceText",
@@ -9132,6 +9845,24 @@
           }
         }
       },
+      "DomainLeftResource": {
+        "required": [
+          "state",
+          "links"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/DomainSignInResource"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLinkResource"
+            }
+          }
+        }
+      },
       "DomainMatch": {
         "required": [
           "sid",
@@ -9152,25 +9883,6 @@
               "null",
               "string"
             ]
-          },
-          "kind": {
-            "$ref": "#/components/schemas/DomainPrincipalKind"
-          }
-        }
-      },
-      "DomainPrincipal": {
-        "required": [
-          "sid",
-          "name",
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "sid": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
           },
           "kind": {
             "$ref": "#/components/schemas/DomainPrincipalKind"
@@ -9234,13 +9946,20 @@
           "allowed": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DomainPrincipal"
+              "$ref": "#/components/schemas/AllowedPrincipal"
             }
           },
           "windowsSignIn": {
             "type": "boolean"
           }
         }
+      },
+      "DomainUserAction": {
+        "enum": [
+          "convert",
+          "remove"
+        ],
+        "type": "string"
       },
       "DownloadClientFieldResource": {
         "required": [
@@ -10774,6 +11493,35 @@
               "null",
               "string"
             ]
+          },
+          "users": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LeavingUserResource"
+            }
+          }
+        }
+      },
+      "LeavingUserResource": {
+        "required": [
+          "id",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "action": {
+            "$ref": "#/components/schemas/DomainUserAction"
           }
         }
       },
@@ -11418,6 +12166,23 @@
           }
         }
       },
+      "MeResource": {
+        "required": [
+          "songsLeft"
+        ],
+        "type": "object",
+        "properties": {
+          "songsLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "MediaServerStateResource": {
         "required": [
           "jellyfin",
@@ -11473,6 +12238,24 @@
             "items": {
               "$ref": "#/components/schemas/UnmatchedLibraryResource"
             }
+          }
+        }
+      },
+      "MergeUserResource": {
+        "required": [
+          "sid"
+        ],
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keepPassword": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -11644,7 +12427,8 @@
       "MusicRequestStatusResource": {
         "required": [
           "enabled",
-          "pending"
+          "pending",
+          "usersMayRequest"
         ],
         "type": "object",
         "properties": {
@@ -11658,6 +12442,9 @@
               "string"
             ],
             "format": "int32"
+          },
+          "usersMayRequest": {
+            "type": "boolean"
           }
         }
       },
@@ -12998,6 +13785,71 @@
           }
         }
       },
+      "OwnRequestResource": {
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "artist",
+          "coverUrl",
+          "status",
+          "have",
+          "total",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MusicRequestKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "have": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PagingResourceOfArtistPosterResource": {
         "required": [
           "page",
@@ -13586,6 +14438,22 @@
           }
         }
       },
+      "PasswordLinkResource": {
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlexConnectionResource": {
         "required": [
           "uri",
@@ -13967,7 +14835,7 @@
           "allowedUsers": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ProxyUserResource"
             }
           }
         }
@@ -13995,8 +14863,47 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ProxyUserUpdateResource"
             }
+          }
+        }
+      },
+      "ProxyUserResource": {
+        "required": [
+          "name",
+          "access"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "access": {
+            "$ref": "#/components/schemas/AccessLevel"
+          }
+        }
+      },
+      "ProxyUserUpdateResource": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
           }
         }
       },
@@ -15189,12 +16096,48 @@
           }
         }
       },
+      "RequestAnswerResource": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          }
+        }
+      },
       "RequestApproval": {
         "enum": [
           "ask",
           "auto"
         ],
         "type": "string"
+      },
+      "RequestInputResource": {
+        "required": [
+          "kind",
+          "source",
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MusicRequestKind"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "RequestSettingsResource": {
         "required": [
@@ -15237,6 +16180,10 @@
               "string"
             ],
             "format": "int32"
+          },
+          "usersMayRequest": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -15290,7 +16237,8 @@
           "weeklySongLimit",
           "songsThisWeek",
           "enabled",
-          "lastSeenAt"
+          "lastSeenAt",
+          "provider"
         ],
         "type": "object",
         "properties": {
@@ -15333,6 +16281,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "provider": {
+            "type": "string"
           }
         }
       },
@@ -15492,6 +16443,102 @@
           "noFreeSlot"
         ],
         "type": "string"
+      },
+      "SearchResultResource": {
+        "required": [
+          "kind",
+          "source",
+          "id",
+          "title",
+          "artist",
+          "coverUrl",
+          "durationMs",
+          "year",
+          "type",
+          "versions",
+          "deezerId",
+          "isrc",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MusicRequestKind"
+          },
+          "source": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "year": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deezerId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "isrc": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequestStatus"
+              }
+            ]
+          }
+        }
       },
       "SearchSettingsResource": {
         "required": [
@@ -17877,7 +18924,7 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AllowPrincipalResource"
             }
           },
           "windowsSignIn": {
@@ -17982,6 +19029,166 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "UpdateUserResource": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "inheritAccess": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "UserCreatedResource": {
+        "required": [
+          "user",
+          "passwordLink"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserResource"
+          },
+          "passwordLink": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordLinkResource"
+              }
+            ]
+          }
+        }
+      },
+      "UserLinkResource": {
+        "required": [
+          "id",
+          "name",
+          "url",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UserResource": {
+        "required": [
+          "id",
+          "name",
+          "username",
+          "domainName",
+          "proxyName",
+          "access",
+          "ownAccess",
+          "enabled",
+          "hasPassword",
+          "lastSignInAt",
+          "isLastAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "domainName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "proxyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "access": {
+            "$ref": "#/components/schemas/AccessLevel"
+          },
+          "ownAccess": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "lastSignInAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isLastAdmin": {
+            "type": "boolean"
           }
         }
       },
@@ -18439,6 +19646,9 @@
       "name": "MusicRequest"
     },
     {
+      "name": "MyRequest"
+    },
+    {
       "name": "Release"
     },
     {
@@ -18542,6 +19752,9 @@
     },
     {
       "name": "SecuritySettings"
+    },
+    {
+      "name": "User"
     },
     {
       "name": "ProxySignIn"

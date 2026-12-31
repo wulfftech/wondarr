@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Extensions;
 using Wondarr.Api.Frontend;
 using Wondarr.Api.Middleware;
@@ -7,6 +8,7 @@ using Wondarr.Api.YouTube;
 using Wondarr.Core;
 using Wondarr.Core.Backup;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Logging;
 using Wondarr.Core.Metadata;
 using Wondarr.Sources.Slskd;
@@ -113,6 +115,7 @@ app.UseWondarrFrontend();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AccessMiddleware>();
 app.UseMiddleware<UrlBaseMiddleware>(urlBase);
 app.MapControllers();
 
@@ -120,7 +123,8 @@ app.MapControllers();
 // web UI's event token, as ?access_token= — which is why the hub gets its own policy rather than the API
 // fallback. A stream opened with an event token is closed when the token ends.
 app.MapHub<EventsHub>("/signalr/events", options => options.CloseOnAuthenticationExpiration = true)
-    .RequireAuthorization("SignalR");
+    .RequireAuthorization("SignalR")
+    .WithMetadata(new RequiresAccessAttribute(AccessLevel.Read));
 
 // The API's description and its reference page at /docs are served without a key: they describe the
 // open-source API surface and carry no data, and a browser opening /docs cannot send X-Api-Key.

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Profiles;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +13,7 @@ namespace Wondarr.Api.Songs;
 /// <c>GET /api/v1/command/{commandId}</c> while it runs.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/song")]
 public sealed class SongMoveController : ControllerBase
 {

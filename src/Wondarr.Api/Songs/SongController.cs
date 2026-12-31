@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Middleware;
 using Wondarr.Api.MusicVideos;
 using Wondarr.Api.Paging;
@@ -19,6 +20,7 @@ namespace Wondarr.Api.Songs;
 /// this controller only maps resources and turns the services' failures into RFC 7807 problems.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [MetadataUnavailableFilter]
 [Route("api/v1/song")]
 public sealed class SongController : ControllerBase
@@ -91,6 +93,7 @@ public sealed class SongController : ControllerBase
     /// <param name="groupByArtist">Order by the primary artist's sort name first, then by the asked sort.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<PagingResource<SongResource>>> GetSongs(
         long? artistId,
@@ -129,6 +132,7 @@ public sealed class SongController : ControllerBase
     /// <param name="id">The song id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<SongResource>> GetSong(long id, CancellationToken cancellationToken)
     {
@@ -160,6 +164,7 @@ public sealed class SongController : ControllerBase
     /// <param name="id">The song id.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     [HttpGet("{id:long}/details")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<SongDetailsResource>> GetSongDetails(long id, CancellationToken cancellationToken)
     {
@@ -175,6 +180,7 @@ public sealed class SongController : ControllerBase
     /// <param name="id">The song id.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     [HttpGet("{id:long}/lyrics")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<SongLyricsResource>> GetSongLyrics(long id, CancellationToken cancellationToken)
     {
@@ -406,6 +412,7 @@ public sealed class SongController : ControllerBase
     /// <param name="id">The song id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}/albumcontexts")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<IReadOnlyList<AlbumOptionResource>>> GetAlbumContexts(
         long id,

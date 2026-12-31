@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Logging;
 using Wondarr.Core.Persistence;
 
@@ -135,7 +137,7 @@ public sealed partial class ProxySignInService : IDisposable
     public async Task<ProxySignInState> UpdateAsync(
         bool enabled,
         string? userHeader,
-        IReadOnlyList<string>? allowedUsers,
+        IReadOnlyList<AllowedProxyUser>? allowedUsers,
         CancellationToken cancellationToken)
     {
         var header = CheckHeader(userHeader);
@@ -169,7 +171,7 @@ public sealed partial class ProxySignInService : IDisposable
             var keepsSessions = enabled &&
                 before.Stamp.Length > 0 &&
                 !headerChanged &&
-                before.AllowedUsers.All(user => users.Contains(user, StringComparer.OrdinalIgnoreCase));
+                before.AllowedUsers.All(user => users.Exists(kept => IsSame(kept, user.Name)));
 
             var after = before with
             {
@@ -179,12 +181,66 @@ public sealed partial class ProxySignInService : IDisposable
                 Stamp = keepsSessions ? before.Stamp : NewStamp(),
             };
 
-            return await StoreAsync(after, current.Key, cancellationToken).ConfigureAwait(false);
+            var state = await StoreAsync(after, current.Key, cancellationToken).ConfigureAwait(false);
+            await NoteLevelsAsync(after, cancellationToken).ConfigureAwait(false);
+
+            return state;
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Deletes a user the proxy names, and takes them off the list as well: they would be back at their next click
+    /// otherwise.
+    /// </summary>
+    /// <param name="account">The user.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <exception cref="AccountException">The last Admin would be gone.</exception>
+    public async Task<bool> DeleteUserAsync(Account account, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var current = _state ?? await LoadAsync(cancellationToken).ConfigureAwait(false);
+            var after = current.Settings with
+            {
+                AllowedUsers = [.. current.Settings.AllowedUsers.Where(entry => !IsSame(entry, account.ProxyName))],
+            };
+
+            await using var scope = _scopes.CreateAsyncScope();
+            var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
+            var deleted = await scope.ServiceProvider
+                .GetRequiredService<IAccountService>()
+                .DeleteAsync(account.Id, () => settings.SetAsync(SettingKey, after, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+
+            if (deleted)
+            {
+                Remember(after, current.Key);
+            }
+
+            return deleted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>The level the list gives <paramref name="name"/>, or <see langword="null"/> when they are not on it.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="name">The name the proxy sends.</param>
+    public static AccessLevel? ListedAccess(ProxySignInSettings settings, string name)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return settings.AllowedUsers.FirstOrDefault(entry => IsSame(entry, name))?.Access;
     }
 
     /// <summary>
@@ -250,7 +306,7 @@ public sealed partial class ProxySignInService : IDisposable
             return null;
         }
 
-        if (IsAllowed(state, name))
+        if (ListedAccess(state.Settings, name) is not null)
         {
             return name;
         }
@@ -276,7 +332,7 @@ public sealed partial class ProxySignInService : IDisposable
         if (name is null ||
             !IsOn(state) ||
             !string.Equals(stamp, state.Settings.Stamp, StringComparison.Ordinal) ||
-            !IsAllowed(state, name))
+            ListedAccess(state.Settings, name) is null)
         {
             return false;
         }
@@ -319,8 +375,7 @@ public sealed partial class ProxySignInService : IDisposable
         return name.Contains(',', StringComparison.Ordinal) || name.Any(char.IsControl) ? null : name;
     }
 
-    private static bool IsAllowed(ProxySignInState state, string name) =>
-        state.Settings.AllowedUsers.Contains(name, StringComparer.OrdinalIgnoreCase);
+    private static bool IsSame(AllowedProxyUser entry, string? name) => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase);
 
     private static string CheckHeader(string? value)
     {
@@ -341,12 +396,12 @@ public sealed partial class ProxySignInService : IDisposable
         return header;
     }
 
-    private static List<string> CheckUsers(IReadOnlyList<string>? values)
+    private static List<AllowedProxyUser> CheckUsers(IReadOnlyList<AllowedProxyUser>? values)
     {
         var users = (values ?? [])
-            .Select(value => value?.Trim() ?? string.Empty)
-            .Where(value => value.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(entry => entry with { Name = entry.Name.Trim() })
+            .Where(entry => entry.Name.Length > 0)
+            .DistinctBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (users.Count > MaxUsers)
@@ -354,11 +409,17 @@ public sealed partial class ProxySignInService : IDisposable
             throw new ProxySignInException("allowedUsers", $"Add at most {MaxUsers} users.");
         }
 
-        var wrong = users.Find(user => user.Length > MaxNameLength || user.Contains(',', StringComparison.Ordinal) || user.Any(char.IsControl));
+        if (users.Find(entry => !Enum.IsDefined(entry.Access)) is { } unknown)
+        {
+            throw new ProxySignInException("allowedUsers", $"{unknown.Name} needs a level: read, manage or admin.");
+        }
+
+        var wrong = users.Find(entry =>
+            entry.Name.Length > MaxNameLength || entry.Name.Contains(',', StringComparison.Ordinal) || entry.Name.Any(char.IsControl));
 
         return wrong is null
             ? users
-            : throw new ProxySignInException("allowedUsers", $"{wrong} is not one user name.");
+            : throw new ProxySignInException("allowedUsers", $"{wrong.Name} is not one user name.");
     }
 
     private static string NewStamp() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -393,6 +454,20 @@ public sealed partial class ProxySignInService : IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Keeps the level the users page shows in step with the list. What counts is read from the list itself.</summary>
+    private async Task NoteLevelsAsync(ProxySignInSettings settings, CancellationToken cancellationToken)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+
+        foreach (var account in (await accounts.ListAsync(cancellationToken).ConfigureAwait(false)).Where(row => row.ProxyName is not null))
+        {
+            await accounts
+                .SetListedAccessAsync(account.Id, ListedAccess(settings, account.ProxyName!), cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 

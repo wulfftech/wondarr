@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Songs;
 using Microsoft.AspNetCore.Mvc;
 
@@ -5,6 +7,7 @@ namespace Wondarr.Api.Tags;
 
 /// <summary>The tags in use on songs, with how many songs carry each (Lidarr's <c>/tag</c> shape, without ids).</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/tag")]
 public sealed class TagController : ControllerBase
 {

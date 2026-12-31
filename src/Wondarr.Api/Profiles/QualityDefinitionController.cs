@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Profiles;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace Wondarr.Api.Profiles;
 /// and <c>GET /api/v1/qualitydefinition</c> is what the profile editor in P1-12 reads.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/qualitydefinition")]
 public sealed class QualityDefinitionController : ControllerBase
 {

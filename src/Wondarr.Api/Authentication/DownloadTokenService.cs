@@ -29,10 +29,6 @@ public sealed partial class DownloadTokenService
     /// </summary>
     public static bool IsDownloadPath(string? path) => path is not null && DownloadPathPattern().IsMatch(path);
 
-    /// <summary>Whether <paramref name="path"/> downloads a backup, which holds the API key.</summary>
-    public static bool IsBackupPath(string? path) =>
-        IsDownloadPath(path) && path!.StartsWith("/api/v1/system/backup/", StringComparison.Ordinal);
-
     /// <summary>Mints a token for exactly <paramref name="path"/>.</summary>
     public string Mint(string path) => ExpiringToken.Create(_key, path, _time.GetUtcNow().Add(Lifetime));
 

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <None Include="..\..\tests\fixtures\migrations\phase0-compilarr.db" Link="fixtures\migrations\phase0-compilarr.db" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="EndpointAccess.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

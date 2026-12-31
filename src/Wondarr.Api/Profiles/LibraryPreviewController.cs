@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
 using Wondarr.Core.Media;
@@ -16,6 +17,7 @@ namespace Wondarr.Api.Profiles;
 /// <see cref="NamingValuesBuilder"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/library")]
 public sealed class LibraryPreviewController : ControllerBase
 {

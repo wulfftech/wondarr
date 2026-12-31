@@ -1,5 +1,7 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Blocklisting;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.Blocklist;
@@ -9,6 +11,7 @@ namespace Wondarr.Api.Blocklist;
 /// <c>DELETE /api/v1/blocklist/{id}</c> (ARCHITECTURE §5.6).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/blocklist")]
 public sealed class BlocklistController : ControllerBase
 {
