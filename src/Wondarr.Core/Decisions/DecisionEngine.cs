@@ -544,6 +544,17 @@ public sealed class DecisionEngine
             return;
         }
 
+        // A title that is the song plus a "from" credit ("Mangal Rang (From Ramayana)") is filed under the
+        // composer as often as under the singer. The length has to match, and the sound check proves the
+        // recording. A compilation miss is a different file and does not refuse this one. A file whose own
+        // name is someone else is not tried. Soulseek only, because only its file names are read for that.
+        if (WorkCreditMatches(context, candidate)
+            && FileNameNamesOtherArtist(context.MainArtists, context.SongTitle, candidate) is null
+            && !ArtistNamed(context, candidate))
+        {
+            return;
+        }
+
         // A compilation path ("Various Artists", "OST") never stands in for the artist, and a token or
         // two of the artist's name in a folder (the "Days" of "Nine Days") is not the artist either: the
         // artist must be the file name's or a whole folder's (an artist folder above an OST album), or
@@ -628,6 +639,66 @@ public sealed class DecisionEngine
             && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags)
             && FileNameNamesOtherArtist(mainArtists, songTitle, candidate) is null;
     }
+
+    /// <summary>Whether the file's name is the song's title plus a parenthetical the title does not have.</summary>
+    private static bool WorkCreditTitle(string songTitle, Candidate candidate)
+    {
+        if (songTitle.Contains('(') || songTitle.Contains('['))
+        {
+            return false;
+        }
+
+        var song = TextMatching.Normalize(VersionFlagParser.Parse(songTitle).BaseTitle);
+
+        // The file name, not the parsed title: the Soulseek parser strips every bracket from the title.
+        return CreditsTheWork(Path.GetFileNameWithoutExtension(LastSegment(candidate.RemotePath)), song);
+    }
+
+    /// <summary>
+    /// Whether a Soulseek file's name is the song's title plus a "from" credit, and the length is within tolerance.
+    /// The same "from" a bracket uses to name a film (<c>SoulseekFilenameParser</c>). Another bracket,
+    /// such as "(Official Audio)" or "(Remastered)", is not one.
+    /// </summary>
+    private static bool WorkCreditMatches(DecisionContext context, Candidate candidate)
+    {
+        return candidate.SourceType == SourceTypes.Soulseek
+            && context.SongDurationMs is { } songMs
+            && candidate.DurationMs is { } candidateMs
+            && Math.Abs(songMs - candidateMs) <= Tolerance(context)
+            && WorkCreditTitle(context.SongTitle, candidate);
+    }
+
+    /// <summary>Whether <paramref name="text"/> is the song plus a "from" credit.</summary>
+    private static bool CreditsTheWork(string text, string song)
+    {
+        if (!Parenthetical.Matches(text).Any(NamesAWork))
+        {
+            return false;
+        }
+
+        var bare = LeadingTrackNumber.Replace(Parenthetical.Replace(text, " "), " ");
+
+        return TextMatching.Normalize(bare) == song;
+    }
+
+    /// <summary>Whether a bracket names a work: its words start with "from" and name something after it.</summary>
+    private static bool NamesAWork(System.Text.RegularExpressions.Match match)
+    {
+        var inner = match.Value.Trim().TrimStart('(', '[').TrimEnd(')', ']');
+        var words = TextMatching.Normalize(inner);
+
+        return words.StartsWith("from ", StringComparison.Ordinal) && words.Length > "from ".Length;
+    }
+
+    /// <summary>One parenthetical group, round or square.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Parenthetical = new(
+        @"\s*[\(\[][^\)\]]+[\)\]]\s*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A leading track number and its separator, so the title can be compared without it.</summary>
+    private static readonly System.Text.RegularExpressions.Regex LeadingTrackNumber = new(
+        @"^\s*\d{1,3}\s*[-._]\s*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Whether the artist is genuinely matched: on a compilation path only the file name or a whole

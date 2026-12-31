@@ -67,6 +67,52 @@ public sealed class CompilationArtistMatchTests
     public void Passes_a_compilation_file_whose_artist_field_is_a_compilation_marker(string remotePath) =>
         Judge(Context(), remotePath).Rejections.Should().BeEmpty();
 
+    [Theory]
+    [InlineData(@"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (From Ramayana).mp3")]
+    [InlineData(@"@@a\Music\A. R. Rahman\A. R. Rahman - Sugar and Spice (From _Ramayana_)\01 - Sugar and Spice (From _Ramayana_).m4a")]
+    public void Passes_a_file_filed_under_someone_else_when_the_title_names_the_work(string remotePath) =>
+        Judge(Context(), remotePath).Rejections.Should().BeEmpty();
+
+    [Fact]
+    public void Compilation_misses_do_not_refuse_a_file_that_names_the_work() =>
+        Judge(Context() with { CompilationMisses = 5 }, @"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (From Ramayana).mp3")
+            .Rejections.Should().BeEmpty();
+
+    [Theory]
+    [InlineData(@"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (Official Audio).mp3")]
+    [InlineData(@"@@a\Music\A. R. Rahman\Ramayana\01 - Sugar and Spice (Remastered).mp3")]
+    [InlineData(@"@@a\Various Artists\Kids\Some Band - Sugar and Spice (From Ramayana).mp3")]
+    public void A_bracket_that_does_not_name_a_work_or_a_file_that_names_someone_else_is_refused(string remotePath) =>
+        Judge(Context(), remotePath).Rejections.Should().Contain(rejection => rejection.Reason == RejectionReason.ArtistMismatch);
+
+    [Fact]
+    public void Refuses_a_youtube_result_by_another_singer_that_names_the_work()
+    {
+        // A YouTube candidate: the path is the video id, and the title keeps its unquoted "from" bracket.
+        var candidate = Candidate("Some Band", "dQw4w9WgXcQ") with
+        {
+            SourceType = SourceTypes.YouTube,
+            DisplayName = "Sugar and Spice (From Ramayana)",
+            Extension = "opus",
+            QualityId = 28,
+            SizeBytes = null,
+            Parsed = ParsedName.Empty with { Artist = "Some Band", Title = "Sugar and Spice (From Ramayana)" },
+        };
+
+        Engine.Evaluate(Context(), [candidate]).Single().Rejections.Should().ContainSingle()
+            .Which.Reason.Should().Be(RejectionReason.ArtistMismatch);
+    }
+
+    [Fact]
+    public void Refuses_a_torrent_file_that_names_the_work_and_not_the_artist() =>
+        Engine.Evaluate(Context(), [Candidate("indexer", "Ramayana/01 - Sugar and Spice (From Ramayana).mp3") with { SourceType = SourceTypes.Torznab }])
+            .Single().Rejections.Should().ContainSingle().Which.Reason.Should().Be(RejectionReason.ArtistMismatch);
+
+    [Fact]
+    public void Does_not_read_a_number_of_the_title_as_a_track_number() =>
+        Judge(Context() with { SongTitle = "Problems" }, @"@@a\Music\A. R. Rahman\Ramayana\99 Problems (From Ramayana).mp3")
+            .Rejections.Should().ContainSingle().Which.Reason.Should().Be(RejectionReason.ArtistMismatch);
+
     [Fact]
     public void Passes_a_compilation_file_whose_artist_field_is_the_album_folder()
     {
