@@ -7,6 +7,12 @@ The request page lets people at home ask for music without using Wondarr itself.
 
 The page is made for the home network. Do not publish it to the internet.
 
+## Requests by Wondarr users
+
+People who sign in to Wondarr itself can request without Plex. It is on by default: switch **Requests by Wondarr users** off under **Settings → Requests**. Their requests wait in the same queue, with the same limits and approval, and each person appears under **Requesters** after their first use. **Access** off stops their requests; they can still sign in. No Plex server is needed.
+
+The rest of this page is about the separate request page at `/request`.
+
 ## Turn it on
 
 1. Sign in to Plex and select your server under [**Settings → Plex**](/wondarr/sources/plex/). Requesters are checked against that server.
@@ -47,11 +53,11 @@ Each person can request a number of songs in seven days: 20 to start with, 0 for
 
 ## Approve and decline
 
-**Requests** appears in the navigation once the page is on, with the number that wait.
+**Requests** appears in the navigation while either way of requesting is on, with the number that wait.
 
 - **Pending** has **Approve** and **Decline**. If several people asked for the same thing, one answer settles all of them.
 - **History** shows what became of each request.
-- **Requesters** has a row per person. **Approval** is **Ask** (you decide each time) or **Auto** (approved at once). **Songs per week** is their limit. **Access** off signs them out and keeps them out.
+- **Requesters** has a row per person. **Approval** is **Ask** (you decide each time) or **Auto** (approved at once). **Songs per week** is their limit. **Access** off signs a Plex requester out and keeps them out; for a Wondarr user it only stops their requests.
 
 An approved song is searched for like any other. If nothing could be added, the request returns to **Pending** with the reason.
 
