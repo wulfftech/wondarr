@@ -21,6 +21,7 @@ const REQUEST: MusicRequestResource = {
 };
 
 const REQUESTER: RequesterResource = {
+  provider: 'plex',
   id: 3,
   name: 'User 1',
   approval: 'ask',
@@ -32,6 +33,7 @@ const REQUESTER: RequesterResource = {
 
 const SETTINGS: RequestSettingsResource = {
   enabled: false,
+  usersMayRequest: true,
   qualityProfileId: null,
   libraryId: null,
   newRequesterApproval: 'ask',
@@ -61,7 +63,8 @@ function open(path: string): void {
     if (url.includes('/api/v1/health')) return jsonResponse(HEALTH_ENTRIES);
     if (url.includes('/api/v1/qualityprofile')) return jsonResponse(QUALITY_PROFILES);
     if (url.includes('/api/v1/library')) return jsonResponse(LIBRARIES);
-    if (url.includes('/api/v1/request/status')) return jsonResponse({ enabled, pending: pending.length });
+    if (url.includes('/api/v1/request/status'))
+      return jsonResponse({ enabled, usersMayRequest: enabled, pending: pending.length });
     if (url.includes('/api/v1/request/settings')) return refuse ?? jsonResponse(SETTINGS);
     if (url.includes('/approve') || url.includes('/decline')) {
       pending = [];
@@ -153,6 +156,12 @@ describe('RequestsPage', () => {
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
   });
 
+  it('says where each requester comes from', async () => {
+    open('/requests/requesters');
+
+    expect(await screen.findByText('Plex')).toBeInTheDocument();
+  });
+
   it('saves quick changes to a person one after the other and loses none', async () => {
     open('/requests/requesters');
     const user = userEvent.setup();
@@ -205,7 +214,7 @@ describe('RequestSettingsPage', () => {
   it('shows the defaults and saves what was changed', async () => {
     open('/settings/requests');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('switch', { name: 'Request page' }));
+    await user.click(await screen.findByRole('switch', { name: 'Request page with Plex sign-in' }));
     await user.click(screen.getByText('Auto'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -220,10 +229,22 @@ describe('RequestSettingsPage', () => {
     );
   });
 
+  it('sends the switch for requests by Wondarr users either way', async () => {
+    open('/settings/requests');
+    const user = userEvent.setup();
+
+    const toggle = await screen.findByRole('switch', { name: 'Requests by Wondarr users' });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(writes.at(-1)?.body).toEqual({ ...SETTINGS, usersMayRequest: false }));
+  });
+
   it('puts a refusal beside its field', async () => {
     open('/settings/requests');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('switch', { name: 'Request page' }));
+    await user.click(await screen.findByRole('switch', { name: 'Request page with Plex sign-in' }));
     refuse = jsonResponse({ errors: { enabled: ['Select a Plex server in Settings → Plex first.'] } }, 400);
     await user.click(screen.getByRole('button', { name: 'Save' }));
 

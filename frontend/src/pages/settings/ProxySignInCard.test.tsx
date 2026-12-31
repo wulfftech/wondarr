@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProxyCheckResult, ProxySignIn } from '../../api/proxySignIn';
 import type { SecuritySettings } from '../../api/securitySettings';
 import { HEALTH_ENTRIES, SYSTEM_STATUS } from '../../test/fixtures';
-import { createTestConfig, installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
+import { installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
 
 const KEY = `${'ab'.repeat(30)}3f9c`;
 const OFF: ProxySignIn = {
@@ -28,6 +28,8 @@ let calls: Call[];
 beforeEach(() => {
   resetLocation('/settings/general');
   calls = [];
+  // jsdom has no scrollIntoView, which Mantine's combobox calls as it opens.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
@@ -116,7 +118,7 @@ describe('ProxySignInCard', () => {
     const card = await form();
 
     await user.click(card.getByRole('switch', { name: 'Sign in through the proxy' }));
-    await user.type(card.getByRole('combobox', { name: 'Allowed users' }), 'alice{Enter}');
+    await user.type(card.getByRole('textbox', { name: 'Add a user' }), 'alice{Enter}');
     await user.click(card.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
@@ -128,7 +130,7 @@ describe('ProxySignInCard', () => {
     expect(JSON.parse(puts()[0]?.body ?? '{}')).toEqual({
       enabled: true,
       userHeader: 'Remote-User',
-      allowedUsers: ['alice'],
+      allowedUsers: [{ name: 'alice', access: 'read' }],
     });
     expect(await card.findByText('Saved')).toBeInTheDocument();
   });
@@ -165,21 +167,33 @@ describe('ProxySignInCard', () => {
 
   it('saves without a test when it only takes somebody off the list', async () => {
     const user = userEvent.setup();
-    install({ proxy: { ...OFF, enabled: true, allowedUsers: ['alice', 'bob'] } });
+    install({
+      proxy: {
+        ...OFF,
+        enabled: true,
+        allowedUsers: [
+          { name: 'alice', access: 'manage' },
+          { name: 'bob', access: 'read' },
+        ],
+      },
+    });
     renderApp();
     const card = await form();
 
-    await user.type(card.getByRole('combobox', { name: 'Allowed users' }), '{Backspace}');
+    await user.click(card.getByRole('button', { name: 'Remove bob' }));
     await user.click(card.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
-    expect(JSON.parse(puts()[0]?.body ?? '{}')).toMatchObject({ enabled: true, allowedUsers: ['alice'] });
+    expect(JSON.parse(puts()[0]?.body ?? '{}')).toMatchObject({
+      enabled: true,
+      allowedUsers: [{ name: 'alice', access: 'manage' }],
+    });
     expect(calls.some((call) => call.url.endsWith('/login/proxy/check'))).toBe(false);
   });
 
   it('masks the key, and asks before replacing one that is in use', async () => {
     const user = userEvent.setup();
-    install({ proxy: { ...OFF, enabled: true, allowedUsers: ['alice'] } });
+    install({ proxy: { ...OFF, enabled: true, allowedUsers: [{ name: 'alice', access: 'read' }] } });
     renderApp();
     const card = await form();
 
@@ -211,14 +225,23 @@ describe('ProxySignInCard', () => {
     expect(await screen.findByRole('switch', { name: 'Sign in through the proxy' })).toBeInTheDocument();
   });
 
-  it('is not there for somebody who came in through the proxy, who can go to the login instead', async () => {
-    install();
-    renderApp(createTestConfig({ apiKey: null, managesAccess: false }));
+  it('adds a name typed and left, at Read, and keeps the level picked for it', async () => {
+    const user = userEvent.setup();
+    install({ proxy: { ...OFF, enabled: true, allowedUsers: [{ name: 'alice', access: 'read' }] } });
+    renderApp();
+    const card = await form();
 
-    const link = await screen.findByRole('link', { name: "Sign in with Wondarr's own login" });
-    expect(link).toHaveAttribute('href', 'logout');
-    expect(screen.queryByText('Proxy sign-in')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
-    expect(calls.some((call) => call.url.includes('/config/proxy-sign-in'))).toBe(false);
+    await user.click(card.getByRole('combobox', { name: 'Access, alice' }));
+    await user.click(screen.getByRole('option', { name: 'Admin' }));
+    await user.type(card.getByRole('textbox', { name: 'Add a user' }), ' bob ');
+    await user.click(card.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse(puts()[0]?.body ?? '{}')).toMatchObject({
+      allowedUsers: [
+        { name: 'alice', access: 'admin' },
+        { name: 'bob', access: 'read' },
+      ],
+    });
   });
 });

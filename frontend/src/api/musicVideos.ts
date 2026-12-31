@@ -137,11 +137,12 @@ export function isVideoBusy(status: MusicVideoStatus | undefined): boolean {
 }
 
 /** The music video settings as they are stored. They read fine while the feature is off. */
-export function useMusicVideoSettings(): UseQueryResult<MusicVideoSettingsResource, Error> {
+export function useMusicVideoSettings(enabled = true): UseQueryResult<MusicVideoSettingsResource, Error> {
   const client = useApiClient();
 
   return useQuery({
     queryKey: MUSIC_VIDEO_SETTINGS_QUERY_KEY,
+    enabled,
     queryFn: async (): Promise<MusicVideoSettingsResource> => {
       const { data, response } = await client.GET('/api/v1/musicvideo/settings');
 
@@ -158,8 +159,8 @@ export function useMusicVideoSettings(): UseQueryResult<MusicVideoSettingsResour
  * Whether music videos are turned on. False while the settings are loading or cannot be read, so
  * nothing about the feature shows until the server has said it is on.
  */
-export function useMusicVideosEnabled(): boolean {
-  return useMusicVideoSettings().data?.enabled === true;
+export function useMusicVideosEnabled(ask = true): boolean {
+  return useMusicVideoSettings(ask).data?.enabled === true;
 }
 
 /** Turning the feature on or off changes what every song table and song page shows. */

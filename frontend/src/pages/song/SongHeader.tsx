@@ -61,6 +61,8 @@ export interface SongHeaderProps {
   /** Opens the dialog that takes a wrong file away; the button shows only for a file Wondarr grabbed. */
   onRemoveFile: () => void;
   onDelete: () => void;
+  /** Facts and the preview only. */
+  readOnly?: boolean;
 }
 
 /** The band at the top of the song page: the cover on the left, the song, its status and its actions. */
@@ -81,10 +83,12 @@ export function SongHeader({
   onMove,
   onRemoveFile,
   onDelete,
+  readOnly = false,
 }: SongHeaderProps) {
   const cover = song.albumContext?.coverUrl ?? details?.deezer?.albumCoverUrl ?? null;
   const album = albumLine(song);
   const library = libraries.find((candidate) => String(candidate.id) === String(song.libraryId));
+  const profile = profiles.find((candidate) => String(candidate.id) === String(song.qualityProfileId));
   const tags = song.tags ?? [];
 
   return (
@@ -123,25 +127,40 @@ export function SongHeader({
           </Stack>
 
           <Group gap="sm" align="center">
-            <Switch
-              label="Monitored"
-              checked={song.monitored}
-              onChange={(event) => onMonitored(event.currentTarget.checked)}
-            />
+            {readOnly ? (
+              <>
+                <Badge variant="light" color={song.monitored ? 'blue' : 'gray'} size="lg">
+                  {song.monitored ? 'Monitored' : 'Unmonitored'}
+                </Badge>
+                {profile !== undefined && (
+                  <Badge variant="outline" color="gray" size="lg">
+                    {profile.name}
+                  </Badge>
+                )}
+              </>
+            ) : (
+              <>
+                <Switch
+                  label="Monitored"
+                  checked={song.monitored}
+                  onChange={(event) => onMonitored(event.currentTarget.checked)}
+                />
 
-            <Select
-              aria-label="Quality profile"
-              size="xs"
-              w={190}
-              allowDeselect={false}
-              data={profiles.map((profile) => ({ value: String(profile.id), label: profile.name }))}
-              value={String(song.qualityProfileId)}
-              onChange={(value) => {
-                if (value !== null) {
-                  onProfile(Number(value));
-                }
-              }}
-            />
+                <Select
+                  aria-label="Quality profile"
+                  size="xs"
+                  w={190}
+                  allowDeselect={false}
+                  data={profiles.map((profile) => ({ value: String(profile.id), label: profile.name }))}
+                  value={String(song.qualityProfileId)}
+                  onChange={(value) => {
+                    if (value !== null) {
+                      onProfile(Number(value));
+                    }
+                  }}
+                />
+              </>
+            )}
 
             {library !== undefined && (
               <Badge variant="outline" color="gray" size="lg">
@@ -171,50 +190,60 @@ export function SongHeader({
           )}
 
           <Group gap="xs">
-            <Button size="xs" leftSection={<Search size={14} />} loading={searching} onClick={onSearch}>
-              Search
-            </Button>
-            <Button
-              size="xs"
-              variant={searchOpen ? 'filled' : 'light'}
-              leftSection={<UserSearch size={14} />}
-              aria-expanded={searchOpen}
-              onClick={onToggleInteractive}
-            >
-              Interactive search
-            </Button>
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<Radio size={14} />}
-              component={Link}
-              to={`/discover/${String(song.id)}`}
-            >
-              Discover from this
-            </Button>
-            <Button size="xs" variant="default" leftSection={<Disc3 size={14} />} onClick={onChangeAlbum}>
-              Change album…
-            </Button>
-            <Button size="xs" variant="default" leftSection={<Wand2 size={14} />} onClick={onConvert}>
-              Convert…
-            </Button>
-            {libraries.length > 1 && (
-              <Button size="xs" variant="default" leftSection={<ArrowRightLeft size={14} />} onClick={onMove}>
-                Move…
-              </Button>
-            )}
-            {/* A reference library's file, or a copy adopted from one, is the user's own: Wondarr never removes it. */}
-            {song.file !== undefined &&
-              song.file !== null &&
-              song.file.sourceType !== 'reference' &&
-              song.file.sourceType !== 'adopted' && (
-                <Button size="xs" variant="light" color="red" leftSection={<FileX size={14} />} onClick={onRemoveFile}>
-                  Remove file…
+            {!readOnly && (
+              <>
+                <Button size="xs" leftSection={<Search size={14} />} loading={searching} onClick={onSearch}>
+                  Search
                 </Button>
-              )}
-            <Button size="xs" variant="light" color="red" leftSection={<Trash2 size={14} />} onClick={onDelete}>
-              Delete
-            </Button>
+                <Button
+                  size="xs"
+                  variant={searchOpen ? 'filled' : 'light'}
+                  leftSection={<UserSearch size={14} />}
+                  aria-expanded={searchOpen}
+                  onClick={onToggleInteractive}
+                >
+                  Interactive search
+                </Button>
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<Radio size={14} />}
+                  component={Link}
+                  to={`/discover/${String(song.id)}`}
+                >
+                  Discover from this
+                </Button>
+                <Button size="xs" variant="default" leftSection={<Disc3 size={14} />} onClick={onChangeAlbum}>
+                  Change album…
+                </Button>
+                <Button size="xs" variant="default" leftSection={<Wand2 size={14} />} onClick={onConvert}>
+                  Convert…
+                </Button>
+                {libraries.length > 1 && (
+                  <Button size="xs" variant="default" leftSection={<ArrowRightLeft size={14} />} onClick={onMove}>
+                    Move…
+                  </Button>
+                )}
+                {/* A reference library's file, or a copy adopted from one, is the user's own: Wondarr never removes it. */}
+                {song.file !== undefined &&
+                  song.file !== null &&
+                  song.file.sourceType !== 'reference' &&
+                  song.file.sourceType !== 'adopted' && (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      color="red"
+                      leftSection={<FileX size={14} />}
+                      onClick={onRemoveFile}
+                    >
+                      Remove file…
+                    </Button>
+                  )}
+                <Button size="xs" variant="light" color="red" leftSection={<Trash2 size={14} />} onClick={onDelete}>
+                  Delete
+                </Button>
+              </>
+            )}
             <PreviewButton deezerId={null} songId={Number(song.id)} />
           </Group>
         </Stack>

@@ -12,6 +12,21 @@ const renewed = new WeakMap<AppConfig, string>();
 
 let checking: Promise<void> | null = null;
 
+/** How many things on screen would be lost by leaving the page. */
+let holds = 0;
+
+/**
+ * Keeps an ended session from reloading the page while something on it is shown only once (a password link).
+ * Returns the release.
+ */
+export function keepPage(): () => void {
+  holds += 1;
+
+  return () => {
+    holds -= 1;
+  };
+}
+
 /** The headers every API request carries in place of the API key. */
 export function sessionHeaders(config: AppConfig): Record<string, string> {
   return { [CLIENT_HEADER]: renewed.get(config) ?? config.clientToken };
@@ -25,6 +40,10 @@ async function renewOrReload(config: AppConfig): Promise<void> {
     });
 
     if (response.status === 401 || response.status === 403) {
+      if (holds > 0) {
+        return;
+      }
+
       // The server answers the page itself with the login page, and brings the person back here afterwards.
       window.location.reload();
     } else if (response.ok) {

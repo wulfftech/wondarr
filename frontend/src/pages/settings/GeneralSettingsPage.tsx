@@ -16,7 +16,6 @@ import {
 import { CircleAlert } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { AuthUserUpdateError, useAuthUser, useSetAuthUser } from '../../api/auth';
-import { LOGOUT_PATH } from '../../api/bootstrap';
 import { useAppConfig } from '../../api/context';
 import { useSystemStatus } from '../../api/hooks';
 import {
@@ -517,35 +516,23 @@ function InstanceCard() {
  * checks, and how this instance is reached.
  */
 export function GeneralSettingsPage() {
-  const { apiKey, managesAccess } = useAppConfig();
+  const { apiKey, user } = useAppConfig();
 
   return (
     <Stack gap="md">
       <Card withBorder padding="md">
         <Stack gap="lg">
           <Title order={4}>Security</Title>
-          {managesAccess ? (
-            <>
-              {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
-              <LoginBlock />
-              <LocalHostBlock />
-            </>
-          ) : (
-            // Somebody who came in through the proxy or the domain may not change who gets in; Wondarr's own login may.
-            <Group>
-              <Button component="a" href={LOGOUT_PATH} variant="default">
-                Sign in with Wondarr&apos;s own login
-              </Button>
-            </Group>
-          )}
+          {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
+          {/* A domain or proxy person without a Wondarr password has no login of their own to change. */}
+          {(user.id === null || user.hasPassword) && <LoginBlock />}
+          <LocalHostBlock />
         </Stack>
       </Card>
-      {managesAccess && (
-        <LoginRuleGate>
-          <DomainCard />
-          <ProxySignInCard />
-        </LoginRuleGate>
-      )}
+      <LoginRuleGate>
+        <DomainCard />
+        <ProxySignInCard />
+      </LoginRuleGate>
       <MetadataServicesCard />
       <FeedbackSettingsCard />
       <UpdatesCard />

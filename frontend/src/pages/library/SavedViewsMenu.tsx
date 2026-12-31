@@ -22,9 +22,19 @@ interface SavedViewsMenuProps {
   onSaved: (view: CustomFilterResource) => void;
   /** Called after the active view is deleted. */
   onDeleted: () => void;
+  /** Saved views can be applied, not saved or deleted. */
+  readOnly?: boolean;
 }
 
-export function SavedViewsMenu({ views, active, current, onApply, onSaved, onDeleted }: SavedViewsMenuProps) {
+export function SavedViewsMenu({
+  views,
+  active,
+  current,
+  onApply,
+  onSaved,
+  onDeleted,
+  readOnly = false,
+}: SavedViewsMenuProps) {
   const [dialog, setDialog] = useState<'save' | 'delete' | null>(null);
   const [label, setLabel] = useState('');
   const create = useCreateCustomFilter();
@@ -63,20 +73,24 @@ export function SavedViewsMenu({ views, active, current, onApply, onSaved, onDel
               {view.label}
             </Menu.Item>
           ))}
-          <Menu.Divider />
-          <Menu.Item
-            disabled={current.length === 0}
-            onClick={() => {
-              setLabel('');
-              setDialog('save');
-            }}
-          >
-            Save view…
-          </Menu.Item>
-          {active !== null && (
-            <Menu.Item color="red" onClick={() => setDialog('delete')}>
-              Delete view
-            </Menu.Item>
+          {!readOnly && (
+            <>
+              <Menu.Divider />
+              <Menu.Item
+                disabled={current.length === 0}
+                onClick={() => {
+                  setLabel('');
+                  setDialog('save');
+                }}
+              >
+                Save view…
+              </Menu.Item>
+              {active !== null && (
+                <Menu.Item color="red" onClick={() => setDialog('delete')}>
+                  Delete view
+                </Menu.Item>
+              )}
+            </>
           )}
         </Menu.Dropdown>
       </Menu>

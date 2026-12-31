@@ -8,105 +8,36 @@ import {
   Group,
   Input,
   Modal,
-  MultiSelect,
-  PasswordInput,
   SegmentedControl,
   Stack,
   Switch,
   Table,
   TagsInput,
-  Text,
   TextInput,
   Title,
 } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
-import { Check, CircleAlert, User, Users } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Check, User, Users } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import {
   useConnectDomain,
-  useDomainDirectory,
   useDomainSignIn,
   useJoinDomain,
-  useLeaveDomain,
   useMakeDomainCommand,
   useSaveDomainSignIn,
   useSetDomainHosts,
   useTestDomain,
-  type AdminLogin,
+  DOMAIN_SIGN_IN_QUERY_KEY,
   type DomainCheckItem,
-  type DomainMatch,
+  type DomainAllowed,
   type DomainSignIn,
 } from '../../api/domainSignIn';
-import { FieldsError } from '../../api/errors';
 import { ErrorState, LoadingState } from '../../components/DataState';
+import { AllowedRow } from '../../components/AllowedRows';
+import { DirectoryPicker } from '../../components/DirectoryPicker';
 import { CheckList, CheckRow } from './CheckList';
-
-const NO_ADMIN: AdminLogin = { adminUsername: '', adminPassword: '' };
-
-function fieldErrorsOf(...errors: (Error | null)[]): Record<string, string> {
-  const fields: Record<string, string> = {};
-
-  for (const error of errors) {
-    if (error instanceof FieldsError) {
-      Object.assign(fields, error.fieldErrors);
-    }
-  }
-
-  return fields;
-}
-
-/** The message that belongs to no field on screen. */
-function generalError(error: Error | null, shown: string[]): string | null {
-  if (error === null) {
-    return null;
-  }
-
-  return error instanceof FieldsError && shown.some((field) => error.fieldErrors[field] !== undefined)
-    ? null
-    : error.message;
-}
-
-function Problem({ message }: { message: string | null }) {
-  return message === null ? null : (
-    <Alert color="red" icon={<CircleAlert size={16} />}>
-      {message}
-    </Alert>
-  );
-}
-
-function AdminFields({
-  value,
-  onChange,
-  errors,
-}: {
-  value: AdminLogin;
-  onChange: (value: AdminLogin) => void;
-  errors: Record<string, string>;
-}) {
-  return (
-    <>
-      <TextInput
-        label="Admin username"
-        value={value.adminUsername}
-        error={errors.adminUsername}
-        autoComplete="off"
-        onChange={(event) => {
-          onChange({ ...value, adminUsername: event.currentTarget.value });
-        }}
-      />
-      <PasswordInput
-        label="Admin password"
-        value={value.adminPassword}
-        error={errors.adminPassword}
-        // "off" is ignored for a password field; this keeps Wondarr's own login from being filled in here.
-        autoComplete="new-password"
-        onChange={(event) => {
-          onChange({ ...value, adminPassword: event.currentTarget.value });
-        }}
-      />
-    </>
-  );
-}
+import { AdminFields, fieldErrorsOf, generalError, NO_ADMIN, Problem } from './domainShared';
+import { LeaveDialog } from './LeaveDialog';
 
 type Way = 'join' | 'command';
 
@@ -295,122 +226,12 @@ function HostsDialog({ settings, onClose }: { settings: DomainSignIn; onClose: (
   );
 }
 
-function LeaveDialog({ settings, onClose }: { settings: DomainSignIn; onClose: () => void }) {
-  const leave = useLeaveDomain();
-  const [admin, setAdmin] = useState(NO_ADMIN);
-  const errors = fieldErrorsOf(leave.error);
-
-  return (
-    <Modal opened onClose={onClose} title={`Leave ${settings.domain ?? 'domain'}`}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          leave.mutate(admin, { onSuccess: onClose });
-        }}
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            Everyone signed in with a domain account is signed out. Without an admin login, {settings.accountName} stays
-            in the domain.
-          </Text>
-          {/* An admin's password does not go over plain http. */}
-          {settings.secure && <AdminFields value={admin} onChange={setAdmin} errors={errors} />}
-          <Problem message={generalError(leave.error, ['adminUsername', 'adminPassword'])} />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" color="red" loading={leave.isPending}>
-              Leave domain
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
-  );
-}
-
-type Entry = Pick<DomainMatch, 'sid' | 'name' | 'kind'> & { fullName?: string | null };
-
-/** Groups and users out of the domain's own directory; nothing else can be put in. */
-function DirectoryPicker({
-  value,
-  onChange,
-  error,
-}: {
-  value: Entry[];
-  onChange: (value: Entry[]) => void;
-  error?: string | undefined;
-}) {
-  const [term, setTerm] = useState('');
-  const [opened, setOpened] = useState(false);
-  const [debounced] = useDebouncedValue(term.trim(), 250);
-  const directory = useDomainDirectory(debounced, opened);
-
-  const found = directory.data ?? [];
-  // What is picked stays known when the list no longer shows it.
-  const entries = new Map<string, Entry>([...value, ...found].map((entry) => [entry.sid, entry]));
-  const ofKind = (kind: Entry['kind']) =>
-    [...entries.values()].filter((entry) => entry.kind === kind).map(({ sid, name }) => ({ value: sid, label: name }));
-
-  return (
-    <MultiSelect
-      label="Allowed groups and users"
-      searchable
-      hidePickedOptions
-      data={[
-        { group: 'Groups', items: ofKind('group') },
-        { group: 'Users', items: ofKind('user') },
-      ]}
-      value={value.map((entry) => entry.sid)}
-      searchValue={term}
-      error={error ?? directory.error?.message}
-      loading={opened && directory.isFetching}
-      maxDropdownHeight={320}
-      // The server has searched already, in more names than the one shown.
-      filter={({ options }) => options}
-      nothingFoundMessage={opened && directory.isSuccess && !directory.isFetching ? 'No matches' : undefined}
-      renderOption={({ option }) => {
-        const entry = entries.get(option.value);
-
-        return (
-          <Group gap="xs" wrap="nowrap">
-            {entry?.kind === 'group' ? <Users size={16} aria-hidden /> : <User size={16} aria-hidden />}
-            <Text size="sm">{option.label}</Text>
-            {entry?.fullName != null && (
-              <Text size="sm" c="dimmed" truncate>
-                {entry.fullName}
-              </Text>
-            )}
-          </Group>
-        );
-      }}
-      onKeyDown={(event) => {
-        // Enter takes the marked entry. With none marked it must not send the form with half a name typed.
-        if (event.key === 'Enter' && term !== '') {
-          event.preventDefault();
-        }
-      }}
-      onSearchChange={setTerm}
-      onDropdownOpen={() => {
-        setOpened(true);
-      }}
-      onDropdownClose={() => {
-        setOpened(false);
-      }}
-      onChange={(sids) => {
-        onChange(sids.flatMap((sid) => entries.get(sid) ?? []));
-      }}
-    />
-  );
-}
-
-function ConnectedForm({ settings }: { settings: DomainSignIn }) {
+function ConnectedForm({ settings, onLeave }: { settings: DomainSignIn; onLeave: () => void }) {
   const save = useSaveDomainSignIn();
   const test = useTestDomain();
-  const [allowed, setAllowed] = useState<Entry[]>(settings.allowed);
+  const [allowed, setAllowed] = useState<DomainAllowed[]>(settings.allowed);
   const [windowsSignIn, setWindowsSignIn] = useState(settings.windowsSignIn);
-  const [dialog, setDialog] = useState<'hosts' | 'leave' | null>(null);
+  const [dialog, setDialog] = useState<'hosts' | null>(null);
   const errors = fieldErrorsOf(save.error);
 
   /** A result belongs to what was tested or saved; it goes when that changes. */
@@ -426,7 +247,7 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
           event.preventDefault();
           test.reset();
           save.mutate(
-            { allowed: allowed.map((entry) => entry.sid), windowsSignIn },
+            { allowed: allowed.map(({ sid, access }) => ({ sid, access })), windowsSignIn },
             {
               onSuccess: (saved) => {
                 setAllowed(saved.allowed);
@@ -473,14 +294,39 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
               </Table.Tr>
             </Table.Tbody>
           </Table>
-          <DirectoryPicker
-            value={allowed}
-            error={errors.allowed}
-            onChange={(value) => {
-              setAllowed(value);
-              forget();
-            }}
-          />
+          <Input.Wrapper label="Allowed groups and users" labelElement="div">
+            <Stack gap="xs">
+              {allowed.map((entry) => (
+                <AllowedRow
+                  key={entry.sid}
+                  name={entry.name}
+                  icon={entry.kind === 'group' ? <Users size={16} aria-hidden /> : <User size={16} aria-hidden />}
+                  access={entry.access}
+                  onAccess={(access) => {
+                    setAllowed(allowed.map((other) => (other === entry ? { ...entry, access } : other)));
+                    forget();
+                  }}
+                  onRemove={() => {
+                    setAllowed(allowed.filter((other) => other !== entry));
+                    forget();
+                  }}
+                />
+              ))}
+              <DirectoryPicker
+                label="Add a group or user"
+                value={[]}
+                exclude={allowed.map((entry) => entry.sid)}
+                error={errors.allowed}
+                onChange={(picked) => {
+                  setAllowed([
+                    ...allowed,
+                    ...picked.map(({ sid, name, kind }) => ({ sid, name, kind, access: 'read' as const })),
+                  ]);
+                  forget();
+                }}
+              />
+            </Stack>
+          </Input.Wrapper>
           <Switch
             label="Windows sign-in"
             checked={windowsSignIn}
@@ -521,13 +367,7 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
             >
               Test
             </Button>
-            <Button
-              variant="subtle"
-              color="red"
-              onClick={() => {
-                setDialog('leave');
-              }}
-            >
+            <Button variant="subtle" color="red" onClick={onLeave}>
               Leave domain
             </Button>
           </Group>
@@ -541,14 +381,6 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
           }}
         />
       )}
-      {dialog === 'leave' && (
-        <LeaveDialog
-          settings={settings}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      )}
     </>
   );
 }
@@ -556,6 +388,9 @@ function ConnectedForm({ settings }: { settings: DomainSignIn }) {
 /** Settings → General → Domain: sign-in with the accounts of a Windows or Samba domain. */
 export function DomainCard() {
   const settings = useDomainSignIn();
+  const queryClient = useQueryClient();
+  // Held here, and as the settings were, so the dialog stays up whatever the form below does meanwhile.
+  const [leaving, setLeaving] = useState<DomainSignIn | null>(null);
 
   return (
     <Card withBorder padding="md">
@@ -573,11 +408,25 @@ export function DomainCard() {
         ) : settings.isError ? (
           <ErrorState title="The domain settings could not be loaded" message={settings.error.message} />
         ) : settings.data.connected ? (
-          <ConnectedForm settings={settings.data} />
+          <ConnectedForm settings={settings.data} onLeave={() => setLeaving(settings.data)} />
         ) : settings.data.secure ? (
           <ConnectForm settings={settings.data} />
         ) : (
           <Problem message="Open Wondarr by its https address to connect a domain." />
+        )}
+        {leaving !== null && (
+          <LeaveDialog
+            settings={leaving}
+            onClose={(state) => {
+              setLeaving(null);
+
+              if (state !== undefined) {
+                queryClient.setQueryData(DOMAIN_SIGN_IN_QUERY_KEY, state);
+              } else {
+                void queryClient.invalidateQueries({ queryKey: DOMAIN_SIGN_IN_QUERY_KEY });
+              }
+            }}
+          />
         )}
       </Stack>
     </Card>

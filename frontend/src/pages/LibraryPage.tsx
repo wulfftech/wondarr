@@ -16,6 +16,7 @@ import {
 import { CircleAlert, EllipsisVertical, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavigationType, useNavigate, useNavigationType, useSearchParams } from 'react-router';
+import { useAccess } from '../api/access';
 import { useSongAlbum, type AlbumRefResource } from '../api/albums';
 import { useArtistPosters } from '../api/artistPosters';
 import { filterEntries, useCustomFilters, type CustomFilterResource } from '../api/customFilters';
@@ -186,10 +187,11 @@ function libraryColumns(
   showMusicVideo: boolean,
   qualityNames: ReadonlyMap<string, string>,
   libraryNames: ReadonlyMap<string, string>,
+  canChange: boolean,
 ): PagedColumn<SongResource>[] {
   const onPage = selection.rows.filter((song) => selection.selected.has(Number(song.id))).length;
 
-  return [
+  const columns: PagedColumn<SongResource>[] = [
     {
       label: 'Select',
       sortKey: null,
@@ -240,13 +242,18 @@ function libraryColumns(
       label: 'Monitored',
       sortKey: 'monitored',
       width: 110,
-      render: (song) => (
-        <Switch
-          checked={song.monitored}
-          aria-label={`${song.title} monitored`}
-          onChange={(event) => onUpdate(Number(song.id), event.currentTarget.checked)}
-        />
-      ),
+      render: (song) =>
+        canChange ? (
+          <Switch
+            checked={song.monitored}
+            aria-label={`${song.title} monitored`}
+            onChange={(event) => onUpdate(Number(song.id), event.currentTarget.checked)}
+          />
+        ) : (
+          <Badge variant="light" size="sm" color={song.monitored ? 'blue' : 'gray'}>
+            {song.monitored ? 'Monitored' : 'Unmonitored'}
+          </Badge>
+        ),
     },
     { label: 'Added', sortKey: 'added', width: 120, render: (song) => formatDate(song.added) },
     {
@@ -280,6 +287,9 @@ function libraryColumns(
       ),
     },
   ];
+
+  // The columns that only change things are not there for somebody who may not.
+  return canChange ? columns : columns.filter(({ label }) => !['Select', 'Search', 'Actions'].includes(label));
 }
 
 /**
@@ -454,7 +464,9 @@ export function LibraryPage() {
   const update = useUpdateSong();
   const songs = useSongs(paging, toSongFilters(filters), groupByArtist, view === 'list');
   const posters = useArtistPosters(posterPaging, toSongFilters(filters), view === 'posters');
-  const musicVideos = useMusicVideosEnabled();
+  const canChange = useAccess().can('manage');
+  // The setting is not for a Read user, and the column is only a way to get or remove videos.
+  const musicVideos = useMusicVideosEnabled(canChange);
 
   /** Any change of filters starts again from page 1 with nothing selected. */
   const changeFilters = (change: (current: LibraryFilters) => LibraryFilters, fromView: number | null = null) => {
@@ -584,6 +596,7 @@ export function LibraryPage() {
     musicVideos,
     new Map((qualities.data ?? []).map((quality) => [String(quality.id), quality.name])),
     new Map(libraryList.map((library) => [String(library.id), library.name])),
+    canChange,
   );
 
   return (
@@ -592,6 +605,7 @@ export function LibraryPage() {
         <Title order={2}>Library</Title>
         <Group>
           <SavedViewsMenu
+            readOnly={!canChange}
             views={viewList}
             active={activeView}
             current={toViewEntries(filters)}
@@ -611,9 +625,11 @@ export function LibraryPage() {
           {view === 'list' && (
             <ColumnsMenu labels={columns.map((column) => column.label)} visibility={columnVisibility} />
           )}
-          <Button leftSection={<Plus size={16} />} onClick={() => void navigate('/add')}>
-            Add songs
-          </Button>
+          {canChange && (
+            <Button leftSection={<Plus size={16} />} onClick={() => void navigate('/add')}>
+              Add songs
+            </Button>
+          )}
         </Group>
       </Group>
 
@@ -768,43 +784,49 @@ export function LibraryPage() {
             }
           />
 
-          <MassEditorBar
-            selectedIds={[...selected]}
-            profiles={profileList}
-            libraries={libraryList}
-            knownTags={tagList}
-            musicVideos={musicVideos}
-            onClear={() => {
-              setSelected(new Set());
-              setLastClicked(null);
-            }}
-          />
+          {canChange && (
+            <MassEditorBar
+              selectedIds={[...selected]}
+              profiles={profileList}
+              libraries={libraryList}
+              knownTags={tagList}
+              musicVideos={musicVideos}
+              onClear={() => {
+                setSelected(new Set());
+                setLastClicked(null);
+              }}
+            />
+          )}
         </>
       )}
 
-      <ChangeAlbumModal
-        song={dialog?.kind === 'album' ? dialog.song : null}
-        opened={dialog?.open === true && dialog.kind === 'album'}
-        onClose={closeDialog}
-      />
+      {canChange && (
+        <>
+          <ChangeAlbumModal
+            song={dialog?.kind === 'album' ? dialog.song : null}
+            opened={dialog?.open === true && dialog.kind === 'album'}
+            onClose={closeDialog}
+          />
 
-      <DeleteSongModal
-        song={dialog?.kind === 'delete' ? dialog.song : null}
-        opened={dialog?.open === true && dialog.kind === 'delete'}
-        onClose={closeDialog}
-      />
+          <DeleteSongModal
+            song={dialog?.kind === 'delete' ? dialog.song : null}
+            opened={dialog?.open === true && dialog.kind === 'delete'}
+            onClose={closeDialog}
+          />
 
-      <MoveSongModal
-        song={dialog?.kind === 'move' ? dialog.song : null}
-        opened={dialog?.open === true && dialog.kind === 'move'}
-        onClose={closeDialog}
-      />
+          <MoveSongModal
+            song={dialog?.kind === 'move' ? dialog.song : null}
+            opened={dialog?.open === true && dialog.kind === 'move'}
+            onClose={closeDialog}
+          />
 
-      <ConvertSongModal
-        song={dialog?.kind === 'convert' ? dialog.song : null}
-        opened={dialog?.open === true && dialog.kind === 'convert'}
-        onClose={closeDialog}
-      />
+          <ConvertSongModal
+            song={dialog?.kind === 'convert' ? dialog.song : null}
+            opened={dialog?.open === true && dialog.kind === 'convert'}
+            onClose={closeDialog}
+          />
+        </>
+      )}
     </Stack>
   );
 }

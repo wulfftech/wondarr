@@ -9,7 +9,6 @@ import {
   Modal,
   Stack,
   Switch,
-  TagsInput,
   Text,
   TextInput,
   Title,
@@ -21,11 +20,13 @@ import {
   useNewProxyKey,
   useProxySignIn,
   useSaveProxySignIn,
+  type ProxyAllowed,
   type ProxyCheckResult,
   type ProxySignIn,
 } from '../../api/proxySignIn';
 import { FieldsError } from '../../api/errors';
 import { ErrorState, LoadingState } from '../../components/DataState';
+import { AllowedRow } from '../../components/AllowedRows';
 import { CheckList, CheckRow } from './CheckList';
 
 const MASK = '••••••••';
@@ -135,6 +136,66 @@ function KeyRow({ settings, onNewKey }: { settings: ProxySignIn; onNewKey: () =>
   );
 }
 
+/** The allowed names with their levels, and a field that adds one; new names start at Read. */
+function AllowedUsers({
+  value,
+  onChange,
+  error,
+}: {
+  value: ProxyAllowed[];
+  onChange: (value: ProxyAllowed[]) => void;
+  error?: string | undefined;
+}) {
+  const [name, setName] = useState('');
+
+  function add(): void {
+    const added = name.trim();
+
+    if (added !== '' && !value.some((user) => user.name.toLowerCase() === added.toLowerCase())) {
+      onChange([...value, { name: added, access: 'read' }]);
+    }
+
+    setName('');
+  }
+
+  return (
+    <Input.Wrapper label="Allowed users" labelElement="div" error={error}>
+      <Stack gap="xs">
+        {value.map((user) => (
+          <AllowedRow
+            key={user.name}
+            name={user.name}
+            access={user.access}
+            onAccess={(access) => onChange(value.map((other) => (other === user ? { ...user, access } : other)))}
+            onRemove={() => onChange(value.filter((other) => other !== user))}
+          />
+        ))}
+        <Group gap="xs" wrap="nowrap">
+          <TextInput
+            aria-label="Add a user"
+            placeholder="Username"
+            flex={1}
+            miw={0}
+            value={name}
+            onChange={(event) => setName(event.currentTarget.value)}
+            // A name typed and not added must not be lost on Save.
+            onBlur={add}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                add();
+              }
+            }}
+          />
+          <Button variant="default" onClick={add}>
+            Add
+          </Button>
+        </Group>
+      </Stack>
+    </Input.Wrapper>
+  );
+}
+
 function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
   const save = useSaveProxySignIn();
   const check = useCheckProxy();
@@ -200,8 +261,7 @@ function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
             forget();
           }}
         />
-        <TagsInput
-          label="Allowed users"
+        <AllowedUsers
           value={allowedUsers}
           error={fieldErrors.allowedUsers}
           onChange={(users) => {

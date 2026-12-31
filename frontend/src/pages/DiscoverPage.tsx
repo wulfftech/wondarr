@@ -21,6 +21,7 @@ import { notifications } from '@mantine/notifications';
 import { CircleAlert, Disc3, EyeOff, Plus, Radio, RefreshCw, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useAccess } from '../api/access';
 import {
   DISCOVER_DISMISSALS_PAGE_SIZE,
   DISCOVER_MAX_LIMIT,
@@ -99,7 +100,9 @@ function Cover({ url, size = 56 }: { url: string | null; size?: number }) {
 
 /** The notices about sources that did not contribute, each with what the user can do about it. */
 function SourcesNotice({ sources }: { sources: DiscoverSource[] }) {
-  const lastFmOff = sources.some((source) => source.name === 'lastfm' && source.status === 'skipped');
+  // Only an Admin can set the key.
+  const admin = useAccess().can('admin');
+  const lastFmOff = admin && sources.some((source) => source.name === 'lastfm' && source.status === 'skipped');
   const failed = sources.filter((source) => source.status === 'failed').map((source) => sourceLabel(source.name));
 
   if (!lastFmOff && failed.length === 0) {
