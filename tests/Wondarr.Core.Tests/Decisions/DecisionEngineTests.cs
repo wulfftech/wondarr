@@ -795,10 +795,9 @@ public class DecisionEngineTests
         Judge(context, NewCandidate(remotePath: @"@@b\Hans Zimmer\Inception OST\05 Time (From Inception).mp3", parsed: parsed))
             .Rejections.Should().NotContain(rejection => rejection.Reason == RejectionReason.ArtistMismatch);
 
-        // The same album under a folder that is not the artist: the title names the work, and the length
-        // matches, so it is tried. The sound check decides.
+        // The same album under a folder that is not the artist needs the full title, which this is not.
         Judge(context, NewCandidate(remotePath: @"@@b\Soundtracks\Inception OST\05 Time (From Inception).mp3", parsed: parsed))
-            .Rejections.Should().NotContain(rejection => rejection.Reason == RejectionReason.ArtistMismatch);
+            .Rejections.Should().Contain(rejection => rejection.Reason == RejectionReason.ArtistMismatch);
     }
 
     [Fact]

@@ -547,7 +547,7 @@ public sealed class DecisionEngine
         // A title that is the song plus a "from" credit ("Mangal Rang (From Ramayana)") is filed under the
         // composer as often as under the singer. The length has to match, and the sound check proves the
         // recording. A compilation miss is a different file and does not refuse this one. A file whose own
-        // name is someone else is not tried.
+        // name is someone else is not tried. Soulseek only, because only its file names are read for that.
         if (WorkCreditMatches(context, candidate)
             && FileNameNamesOtherArtist(context.MainArtists, context.SongTitle, candidate) is null
             && !ArtistNamed(context, candidate))
@@ -614,8 +614,9 @@ public sealed class DecisionEngine
     /// <summary>
     /// Whether a candidate passes the artist rule only because its own title is the song's in full on a
     /// compilation path: neither the file name nor a whole folder names one of the song's artists, and the file
-    /// name names no other artist. The import counts such files that the fingerprint check shows to be other
-    /// recordings (<see cref="LearnedEvidence.CompilationMissLimit"/>). A "from" credit is not one of these.
+    /// name names no other artist (such a file fails the rule, though a manual grab may still fetch it). The import
+    /// counts such files that the fingerprint check shows to be other recordings
+    /// (<see cref="LearnedEvidence.CompilationMissLimit"/>).
     /// </summary>
     /// <param name="mainArtists">The song's main artists.</param>
     /// <param name="songTitle">The song's title as MusicBrainz lists it.</param>
@@ -631,17 +632,15 @@ public sealed class DecisionEngine
         ArgumentNullException.ThrowIfNull(songTitle);
         ArgumentNullException.ThrowIfNull(candidate);
 
-        if (mainArtists.Count == 0 || IsUnlistedContainer(candidate) || FileNameNamesOtherArtist(mainArtists, songTitle, candidate) is not null)
-        {
-            return false;
-        }
-
-        return ContainsCompilationMarker(candidate.RemotePath)
+        return mainArtists.Count > 0
+            && !IsUnlistedContainer(candidate)
+            && ContainsCompilationMarker(candidate.RemotePath)
             && !CompilationPathNamesArtist(mainArtists, candidate)
-            && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags);
+            && CandidateTitleMatcher.IsFullTitleMatch(songTitle, candidate, songFlags)
+            && FileNameNamesOtherArtist(mainArtists, songTitle, candidate) is null;
     }
 
-    /// <summary>Whether the file's title is the song's plus a parenthetical the song's title does not have.</summary>
+    /// <summary>Whether the file's name is the song's title plus a parenthetical the title does not have.</summary>
     private static bool WorkCreditTitle(string songTitle, Candidate candidate)
     {
         if (songTitle.Contains('(') || songTitle.Contains('['))
@@ -651,18 +650,19 @@ public sealed class DecisionEngine
 
         var song = TextMatching.Normalize(VersionFlagParser.Parse(songTitle).BaseTitle);
 
-        return CreditsTheWork(CandidateTitle(candidate), song)
-            || CreditsTheWork(Path.GetFileNameWithoutExtension(LastSegment(candidate.RemotePath)), song);
+        // The file name, not the parsed title: the Soulseek parser strips every bracket from the title.
+        return CreditsTheWork(Path.GetFileNameWithoutExtension(LastSegment(candidate.RemotePath)), song);
     }
 
     /// <summary>
-    /// Whether the file's title is the song's plus a "from" credit, and the length is within tolerance.
+    /// Whether a Soulseek file's name is the song's title plus a "from" credit, and the length is within tolerance.
     /// The same "from" a bracket uses to name a film (<c>SoulseekFilenameParser</c>). Another bracket,
     /// such as "(Official Audio)" or "(Remastered)", is not one.
     /// </summary>
     private static bool WorkCreditMatches(DecisionContext context, Candidate candidate)
     {
-        return context.SongDurationMs is { } songMs
+        return candidate.SourceType == SourceTypes.Soulseek
+            && context.SongDurationMs is { } songMs
             && candidate.DurationMs is { } candidateMs
             && Math.Abs(songMs - candidateMs) <= Tolerance(context)
             && WorkCreditTitle(context.SongTitle, candidate);
@@ -697,7 +697,7 @@ public sealed class DecisionEngine
 
     /// <summary>A leading track number and its separator, so the title can be compared without it.</summary>
     private static readonly System.Text.RegularExpressions.Regex LeadingTrackNumber = new(
-        @"^\s*\d{1,3}\s*[-.]?\s*",
+        @"^\s*\d{1,3}\s*[-._]\s*",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
