@@ -920,11 +920,11 @@ public sealed partial class DomainSignInService : IDisposable
 
         if (typed.Length is 0 or > 256 || typed.Contains('@', StringComparison.Ordinal))
         {
-            throw new DomainSignInException("adminUsername", "Enter the admin's name without a domain.");
+            throw new DomainSignInException("adminUsername", "Enter the username without a domain.");
         }
 
         return string.IsNullOrEmpty(password)
-            ? throw new DomainSignInException("adminPassword", "Enter the admin's password.")
+            ? throw new DomainSignInException("adminPassword", "Enter the password.")
             : new DomainAccount(typed, password);
     }
 

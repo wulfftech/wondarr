@@ -110,12 +110,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
                         continue;
                     }
 
-                    if (result.Code == LdapResult.ConstraintViolation && IsAboutAddress(result.Message))
-                    {
-                        throw new DomainException(DomainFailure.AddressTaken, "Another account has this web address.");
-                    }
-
-                    Expect(result, "new account");
+                    ExpectAddress(result, "new account");
 
                     return new DomainAccount(name + "$", password);
                 }
@@ -176,7 +171,7 @@ public sealed class DomainClient : IDomainClient, IDisposable
                 CheckNames(accountName.TrimEnd('$'), hosts);
                 await FindOwnerAsync(directory, target, hosts, accountName, cancellationToken).ConfigureAwait(false);
                 var own = await FindAccountAsync(directory, target, accountName, cancellationToken).ConfigureAwait(false);
-                Expect(await directory.ReplaceAsync(own.Dn, "servicePrincipalName", Values(hosts.Select(Spn)), cancellationToken).ConfigureAwait(false), "address change");
+                ExpectAddress(await directory.ReplaceAsync(own.Dn, "servicePrincipalName", Values(hosts.Select(Spn)), cancellationToken).ConfigureAwait(false), "address change");
 
                 return true;
             },
@@ -549,6 +544,28 @@ public sealed class DomainClient : IDomainClient, IDisposable
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Tells a refused web address apart. Somebody who may only add computers may set the addresses that belong to the
+    /// computer's own name, and no other: Active Directory answers 200B then, and Samba says so.
+    /// </summary>
+    private static void ExpectAddress(LdapResult result, string operation)
+    {
+        if (result.Code == LdapResult.ConstraintViolation)
+        {
+            if (result.Message.Contains("200B", StringComparison.OrdinalIgnoreCase) || result.Message.Contains("spn validation", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DomainException(DomainFailure.NotAllowed, $"The directory refused the {operation}: {result.Message}");
+            }
+
+            if (IsAboutAddress(result.Message))
+            {
+                throw new DomainException(DomainFailure.AddressTaken, "Another account has this web address.");
+            }
+        }
+
+        Expect(result, operation);
     }
 
     private static void Expect(LdapResult result, string operation)

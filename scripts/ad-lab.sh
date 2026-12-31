@@ -25,7 +25,7 @@ tests=tests/Wondarr.ActiveDirectory.Tests
 docker build -q -t wondarr-ad-lab "${tests}/lab" >/dev/null
 dotnet build "${tests}" --nologo -v q
 
-for person in ADMINISTRATOR ALICE BOB CAROL DISABLED MUSTCHANGE EXPIRED NOPREAUTH CROWDED PLANTED VICTIM BYCOMMAND OLDCRYPTO TOOYOUNG; do
+for person in ADMINISTRATOR ALICE BOB CAROL DISABLED MUSTCHANGE EXPIRED NOPREAUTH CROWDED PLANTED VICTIM BYCOMMAND OLDCRYPTO TOOYOUNG JOINER MANAGER; do
     echo "LAB_${person}=Aa1$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 done > "${work}/lab.env"
 chmod 600 "${work}/lab.env"
