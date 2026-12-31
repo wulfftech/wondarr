@@ -36,7 +36,8 @@ docker run -d --name "${name}" --hostname dc1 --network "${name}" --cap-add SYS_
 address="$(docker inspect "${name}" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
 
 for ((second = 0; ; second++)); do
-    if docker exec "${name}" bash -c '[[ -e /ready ]] && host -t SRV _ldap._tcp.dc._msdcs.lab.test 127.0.0.1' >/dev/null 2>&1; then
+    # Samba answers DNS before its Kerberos (88), password (464) and LDAP (389) servers listen.
+    if docker exec "${name}" bash -c '[[ -e /ready ]] && host -t SRV _ldap._tcp.dc._msdcs.lab.test 127.0.0.1 && for port in 88 389 464; do : < "/dev/tcp/127.0.0.1/${port}" || exit 1; done' >/dev/null 2>&1; then
         break
     fi
     if ((second > 90)); then
