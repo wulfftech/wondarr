@@ -243,6 +243,7 @@ POST   /login/proxy                                          open
 POST   /login/proxy/check                                    admin
 POST   /login/setup                                          open
 GET    /login/windows                                        open
+GET    /login/windows/check                                  open
 GET    /logout                                               open
 GET    /ping                                                 open
 HEAD   /ping                                                 open

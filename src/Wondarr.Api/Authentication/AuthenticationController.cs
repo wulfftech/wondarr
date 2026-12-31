@@ -35,6 +35,9 @@ public sealed partial class AuthenticationController : Controller
 
     private static readonly string[] MobileAgents = ["Android", "iPhone", "iPad", "Mobile"];
 
+    // The smallest picture there is: one transparent GIF pixel.
+    private static readonly byte[] Pixel = Convert.FromBase64String("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==");
+
     private readonly IAccountService _accounts;
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly LoginHashLimiter _hashLimiter;
@@ -64,8 +67,8 @@ public sealed partial class AuthenticationController : Controller
 
     /// <summary>
     /// The login form, or the create-your-login form when no login exists yet. A person the proxy vouches for
-    /// goes straight in, and so does a browser that has signed in with Windows before, unless they signed out here:
-    /// then the page offers it as a button.
+    /// goes straight in, and the page takes a browser that signs in with Windows by itself there. Not after signing
+    /// out here: then a person from the proxy gets a button, and a password is typed for a domain account.
     /// </summary>
     [HttpGet("login")]
     public async Task<IActionResult> LoginForm(
@@ -80,28 +83,27 @@ public sealed partial class AuthenticationController : Controller
         var state = await _proxy.GetAsync(cancellationToken).ConfigureAwait(false);
         var proxyUser = _proxy.AllowedUser(Request, state);
 
-        var windows = await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false);
-        var tryWindows = windows && BrowserMark.WindowsWorked.IsSet(Request);
+        var windows = false;
         var error = loginFailed && Enum.TryParse<LoginProblem>(problem, out var known) ? LoginPage.Describe(known, minutes) : null;
 
-        if ((proxyUser is not null || tryWindows) &&
-            !loginFailed &&
+        if (!loginFailed &&
             !BrowserMark.SignedOut.IsSet(Request) &&
             !(await HttpContext.AuthenticateAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false)).Succeeded)
         {
             if (proxyUser is null)
             {
-                return Redirect(WindowsUrl(returnUrl));
+                windows = await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            if (await SignInFromProxyAsync(proxyUser, state, returnUrl, cancellationToken).ConfigureAwait(false) is { } signedIn)
+            else if (await SignInFromProxyAsync(proxyUser, state, returnUrl, cancellationToken).ConfigureAwait(false) is { } signedIn)
             {
                 return signedIn;
             }
-
-            // On the list, but disabled here: a button would only end up here again.
-            error = LoginPage.Describe(LoginProblem.NotAllowed, null);
-            proxyUser = null;
+            else
+            {
+                // On the list, but disabled here: a button would only end up here again.
+                error = LoginPage.Describe(LoginProblem.NotAllowed, null);
+                proxyUser = null;
+            }
         }
 
         return Content(
@@ -114,11 +116,37 @@ public sealed partial class AuthenticationController : Controller
                 error: error,
                 host: Request.Host.Host,
                 proxyUser: proxyUser,
-                windowsSignIn: windows,
+                windowsUrl: windows ? WindowsUrl(returnUrl) : null,
                 choice: !await HasDomainAsync(cancellationToken).ConfigureAwait(false) ? LoginPage.AccountChoice.None
                     : account == LocalAccount ? LoginPage.AccountChoice.Local
                     : LoginPage.AccountChoice.Domain),
             "text/html; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Whether this browser sends its domain ticket by itself. The login page loads this as a picture in a sandboxed
+    /// frame, where a browser that would not never puts up a password box of its own.
+    /// </summary>
+    [HttpGet("login/windows/check")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> CheckWindows(CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+
+        if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return NotFound();
+        }
+
+        if (ReadTicket() is not { } ticket)
+        {
+            Response.Headers.WWWAuthenticate = Negotiate;
+
+            return StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        // NTLM is what a PC outside the domain sends in its place, and Wondarr does not take it.
+        return ticket.AsSpan().IndexOf("NTLMSSP\0"u8) >= 0 ? NotFound() : File(Pixel, "image/gif");
     }
 
     /// <summary>
@@ -131,17 +159,14 @@ public sealed partial class AuthenticationController : Controller
     {
         var urlBase = _serverOptions.CurrentValue.UrlBase;
 
-        // After signing out it takes a click here, and a link on another site is not one.
-        if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false) ||
-            (BrowserMark.SignedOut.IsSet(Request) && !IsSameOrigin()))
+        // After signing out it takes a typed password, whatever link leads here.
+        if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false) || BrowserMark.SignedOut.IsSet(Request))
         {
             return Redirect(urlBase + "/login");
         }
 
         if (ReadTicket() is not { } ticket)
         {
-            // Set again when it works, so a browser that stops having tickets stops being sent here.
-            BrowserMark.WindowsWorked.Clear(HttpContext);
             Response.Headers.WWWAuthenticate = Negotiate;
 
             return Page(
@@ -159,13 +184,9 @@ public sealed partial class AuthenticationController : Controller
 
         if (result.Outcome != DomainLoginOutcome.Success)
         {
-            BrowserMark.WindowsWorked.Clear(HttpContext);
-
             return FailedRedirect(returnUrl, result.Outcome == DomainLoginOutcome.Refused ? LoginProblem.Windows : ProblemOf(result.Outcome));
         }
 
-        BrowserMark.SignedOut.Clear(HttpContext);
-        BrowserMark.WindowsWorked.Set(HttpContext);
         await DomainSession.SignInAsync(HttpContext, result, remember: false).ConfigureAwait(false);
 
         return RedirectInto(IsSignInPath(returnUrl) ? null : returnUrl);

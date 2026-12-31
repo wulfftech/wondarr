@@ -3,41 +3,28 @@ using Microsoft.AspNetCore.Http;
 namespace Wondarr.Api.Authentication;
 
 /// <summary>
-/// A cookie that remembers one thing about this browser and holds no secret; losing it costs a click.
+/// A cookie that remembers one thing about this browser and holds no secret; losing it costs nothing but a sign-in that comes by itself.
 /// </summary>
 internal sealed class BrowserMark
 {
     private readonly string _name;
-    private readonly TimeSpan? _lifetime;
 
-    private BrowserMark(string name, TimeSpan? lifetime)
+    private BrowserMark(string name)
     {
         _name = name;
-        _lifetime = lifetime;
     }
 
     /// <summary>
-    /// The person signed out here. Until the browser closes, a sign-in that needs no typing waits for a click, or
-    /// it would put them straight back in.
+    /// The person signed out here. Until the browser closes or they sign in again, nothing signs them in by itself,
+    /// or it would put them straight back in.
     /// </summary>
-    public static BrowserMark SignedOut { get; } = new("WondarrSignedOut", null);
-
-    /// <summary>
-    /// Windows sign-in has worked in this browser, so it is tried without asking. Not before that: on a PC outside
-    /// the domain the browser would put up a password box of its own.
-    /// </summary>
-    public static BrowserMark WindowsWorked { get; } = new("WondarrWindows", TimeSpan.FromDays(365));
+    public static BrowserMark SignedOut { get; } = new("WondarrSignedOut");
 
     /// <summary>Whether this browser has the mark.</summary>
     public bool IsSet(HttpRequest request) => request.Cookies.ContainsKey(_name);
 
     /// <summary>Makes the mark.</summary>
-    public void Set(HttpContext context)
-    {
-        var options = Options(context);
-        options.MaxAge = _lifetime;
-        context.Response.Cookies.Append(_name, "1", options);
-    }
+    public void Set(HttpContext context) => context.Response.Cookies.Append(_name, "1", Options(context));
 
     /// <summary>Takes it away, when there is one.</summary>
     public void Clear(HttpContext context)

@@ -24,6 +24,7 @@ public sealed class DomainSignInTests : IDisposable
     private const string Settings = "/api/v1/config/domain-sign-in";
     private const string OwnName = "alice";
     private const string OwnPassword = "correct horse battery";
+    private const string TriesWindows = "/login/windows/check";
     private const string Desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0";
 
     private static readonly string[] OwnHost = [Host];
@@ -730,15 +731,20 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
-    public async Task Windows_sign_in_asks_for_a_ticket_and_then_works_by_itself()
+    public async Task Windows_sign_in_works_by_itself_until_signing_out()
     {
         await ConnectAsync("Wondarr Users");
         await AllowAsync(windows: true, "Wondarr Users");
         using var browser = Browser();
 
-        // The first time it waits for a click.
-        (await PageAsync(browser, "/login?returnUrl=/songs")).Should()
-            .Contain("Sign in with Windows").And.Contain("name=\"returnUrl\" value=\"/songs\"");
+        // The page tries by itself, in a frame that never opens a password box, and has no button for it.
+        var page = await PageAsync(browser, "/login?returnUrl=/songs");
+        page.Should().Contain("data-next=\"/login/windows?returnUrl=%2Fsongs\"").And.Contain("/login/windows/check")
+            .And.NotContain("Sign in with Windows");
+        (await CheckAsync(browser, null)).Should().Be(HttpStatusCode.Unauthorized);
+        (await CheckAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be(HttpStatusCode.OK);
+        (await CheckAsync(browser, Convert.ToBase64String("NTLMSSP\0rest"u8))).Should().Be(HttpStatusCode.NotFound, "that is no domain ticket");
+        (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized, "checking signs nobody in");
         using (var asked = await browser.GetAsync(Uri("/login/windows?returnUrl=/songs")))
         {
             asked.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -750,12 +756,13 @@ public sealed class DomainSignInTests : IDisposable
         (await ApiAsync(browser)).Should().Be(HttpStatusCode.OK);
         (await WhoAsync(browser)).Should().Be("LAB\\bob read domain");
 
-        // From then on the login page goes there by itself, except after signing out.
-        await AllowAsync(windows: true, "bob");
-        (await LocationAsync(browser, "/login?returnUrl=/songs")).Should().Be("/login/windows?returnUrl=%2Fsongs");
-        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/");
+        // Not after signing out, until a password was typed.
         (await LocationAsync(browser, "/logout")).Should().Be("/");
-        (await PageAsync(browser, "/login")).Should().Contain("Sign in with Windows");
+        (await PageAsync(browser, "/login")).Should().NotContain(TriesWindows);
+        (await LoginAsync(browser, "bob", "bob's password")).Should().Be("/");
+        await AllowAsync(windows: true, "LAB\\alice");
+        await AllowAsync(windows: true, "Wondarr Users");
+        (await PageAsync(browser, "/login")).Should().Contain(TriesWindows);
     }
 
     [Fact]
@@ -767,27 +774,29 @@ public sealed class DomainSignInTests : IDisposable
         await TicketAsync(browser, FakeDomain.Ticket("bob", Host));
         await AllowAsync(windows: true, "LAB\\alice");
 
-        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Contain("problem=NotAllowed");
-        (await PageAsync(browser, "/login")).Should().Contain("Sign in with Windows", "it no longer goes there by itself");
+        var refused = await TicketAsync(browser, FakeDomain.Ticket("bob", Host));
+        refused.Should().Contain("problem=NotAllowed");
+        (await PageAsync(browser, refused!)).Should().Contain("name=\"password\"").And.NotContain(TriesWindows);
         (await TicketAsync(browser, FakeDomain.Ticket("bob", "other.lab.test"))).Should().Contain("problem=Windows");
         (await TicketAsync(browser, "!!!")).Should().BeNull("something that is not base64 is asked again");
     }
 
     [Fact]
-    public async Task Windows_sign_in_is_offered_only_where_it_can_work()
+    public async Task Windows_sign_in_is_tried_only_where_it_can_work()
     {
         await ConnectAsync("Wondarr Users");
         using var browser = Browser();
-        (await PageAsync(browser, "/login")).Should().NotContain("Sign in with Windows", "the switch is off");
+        (await PageAsync(browser, "/login")).Should().NotContain(TriesWindows, "the switch is off");
+        (await CheckAsync(browser, null)).Should().Be(HttpStatusCode.NotFound);
         await AllowAsync(windows: true, "Wondarr Users");
 
-        (await PageAsync(browser, "/login")).Should().Contain("Sign in with Windows");
+        (await PageAsync(browser, "/login")).Should().Contain(TriesWindows);
         using var http = Browser(https: false);
-        (await PageAsync(http, "/login")).Should().NotContain("Sign in with Windows");
+        (await PageAsync(http, "/login")).Should().NotContain(TriesWindows);
         using var elsewhere = Browser(host: "192.168.1.5");
-        (await PageAsync(elsewhere, "/login")).Should().NotContain("Sign in with Windows");
+        (await PageAsync(elsewhere, "/login")).Should().NotContain(TriesWindows);
         using var phone = Browser(agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148");
-        (await PageAsync(phone, "/login")).Should().NotContain("Sign in with Windows");
+        (await PageAsync(phone, "/login")).Should().NotContain(TriesWindows);
         (await LocationAsync(phone, "/login/windows")).Should().Be("/login");
     }
 
@@ -815,7 +824,7 @@ public sealed class DomainSignInTests : IDisposable
 
         await AllowAsync(windows: true, "Wondarr Users");
         using var browser = Browser();
-        (await PageAsync(browser, "/login")).Should().NotContain("Sign in with Windows");
+        (await PageAsync(browser, "/login")).Should().NotContain(TriesWindows);
         (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/login");
         (await TestAsync(admin)).Should().Contain("account False CommandPassword");
         (await HealthAsync()).Should().StartWith("warning lab.test does not let Wondarr change the password");
@@ -826,7 +835,7 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
-    public async Task A_link_elsewhere_does_not_undo_signing_out()
+    public async Task No_link_undoes_signing_out()
     {
         await ConnectAsync("Wondarr Users");
         await AllowAsync(windows: true, "Wondarr Users");
@@ -834,11 +843,8 @@ public sealed class DomainSignInTests : IDisposable
         await TicketAsync(browser, FakeDomain.Ticket("bob", Host));
         await LocationAsync(browser, "/logout");
 
-        browser.DefaultRequestHeaders.Add("Sec-Fetch-Site", "cross-site");
-        (await LocationAsync(browser, "/login/windows")).Should().Be("/login");
-        browser.DefaultRequestHeaders.Remove("Sec-Fetch-Site");
-        browser.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-origin");
-        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/");
+        (await TicketAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be("/login");
+        (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -947,6 +953,20 @@ public sealed class DomainSignInTests : IDisposable
         using var response = await browser.SendAsync(request);
 
         return response.Headers.Location?.ToString();
+    }
+
+    private static async Task<HttpStatusCode> CheckAsync(HttpClient browser, string? ticket)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Uri("/login/windows/check"));
+
+        if (ticket is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", "Negotiate " + ticket);
+        }
+
+        using var response = await browser.SendAsync(request);
+
+        return response.StatusCode;
     }
 
     private async Task<string> HealthAsync()

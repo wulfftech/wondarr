@@ -38,14 +38,14 @@ On the login page, leave **Domain** picked and type the domain username as `name
 
 ## Windows sign-in
 
-Switch on **Windows sign-in** and save. The login page then has a **Sign in with Windows** button on computers. After it has worked once in a browser, that browser goes straight in from then on. When Windows sign-in fails or is refused, you get the login page.
+Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, until you sign in again or close the browser.
 
 The browser has to be told that it may sign in to this address:
 
 - **Edge and Chrome:** set the policy `AuthServerAllowlist` to `wondarr.example.lan`, for example with Group Policy.
 - **Firefox:** set `network.negotiate-auth.trusted-uris` to `https://wondarr.example.lan`.
 
-A PC outside the domain gets a password box from the browser instead. Cancel it and type your username and password on the page.
+Without that setting, in a private window and on a PC outside the domain you get the login page.
 
 A person in very many groups has a large ticket. If the proxy answers with "400 Bad Request", let it take larger headers. In nginx: `large_client_header_buffers 4 32k;`.
 
@@ -82,4 +82,4 @@ Press **Leave domain**. For each domain user, pick **Convert** (the default) or 
 
 With an admin's login Wondarr deletes its account in the domain; without one it stays there and you delete it.
 
-After you leave and connect again, **Sign in with Windows** can fail on a PC that used it before. The PC still holds a ticket for the old account, for up to 10 hours by default. Sign out of Windows and in again, or run `klist purge` on that PC. Typing the username and password works in the meantime.
+After you leave and connect again, Windows sign-in can fail on a PC that used it before. The PC still holds a ticket for the old account, for up to 10 hours by default. Sign out of Windows and in again, or run `klist purge` on that PC. Typing the username and password works in the meantime.

@@ -137,11 +137,23 @@ internal static class LoginPage
         </form>
         """;
 
-    private const string WindowsForm = """
-        <form method="get" action="__FORM_ACTION__">
-        __RETURN_URL__<button class="alt" type="submit">Sign in with Windows</button>
-        </form>
+    // A picture from another origin, as a sandboxed frame's is, never makes a browser put up a password box. So it
+    // loads only where the browser signs in by itself, and only then does the page go there. Typing stops it.
+    private const string WindowsCheck = """
+        <iframe id="windows" data-next="__NEXT__" sandbox="allow-scripts" srcdoc="__FRAME__" style="position:absolute;width:0;height:0;border:0" aria-hidden="true" tabindex="-1"></iframe>
+        <script>
+        (() => {
+          const frame = document.getElementById('windows');
+          let busy = false;
+          for (const type of ['keydown', 'submit']) addEventListener(type, () => { busy = true; });
+          addEventListener('message', (event) => {
+            if (event.source === frame.contentWindow && event.data === 'windows' && !busy) location.replace(frame.dataset.next);
+          });
+        })();
+        </script>
         """;
+
+    private const string WindowsFrame = """<img src="__CHECK__" alt="" onload="parent.postMessage('windows', '*')">""";
 
     private const string RemoteHint =
         """<p class="hint">No login exists yet. Create it from a device on the same network as Wondarr, or under Settings → General.</p>""";
@@ -228,7 +240,7 @@ internal static class LoginPage
     /// <param name="username">The username to keep filled in on the create form, or to show beside a link. A password is never echoed.</param>
     /// <param name="notice">A plain notice to show above the sign-in form.</param>
     /// <param name="proxyUser">The person the proxy names, who signed out and can come back with one click.</param>
-    /// <param name="windowsSignIn">Whether to offer signing in with the ticket of a domain PC.</param>
+    /// <param name="windowsUrl">Where a browser that sends its domain ticket by itself goes, or <see langword="null"/> not to try.</param>
     /// <param name="choice">Which of the account radio buttons to show and choose.</param>
     /// <param name="token">The token of the link to choose a password with.</param>
     /// <param name="host">The <c>Host</c> the caller used, without a port. Only the untrusted-host and local-host-required pages show it.</param>
@@ -242,7 +254,7 @@ internal static class LoginPage
         string? notice = null,
         string? host = null,
         string? proxyUser = null,
-        bool windowsSignIn = false,
+        string? windowsUrl = null,
         AccountChoice choice = AccountChoice.None,
         string? token = null)
     {
@@ -302,15 +314,12 @@ internal static class LoginPage
                         .Replace(UsernameToken, encoder.Encode(proxyUser), StringComparison.Ordinal);
                 }
 
-                if (windowsSignIn)
+                if (windowsUrl is not null)
                 {
-                    // A form sent with GET drops the query of its address, so the way back goes in a field.
-                    var field = string.IsNullOrEmpty(returnUrl)
-                        ? string.Empty
-                        : $"""<input type="hidden" name="returnUrl" value="{encoder.Encode(returnUrl)}">""";
-                    body += WindowsForm
-                        .Replace(FormActionToken, encoder.Encode($"{urlBase}/login/windows"), StringComparison.Ordinal)
-                        .Replace("__RETURN_URL__", field, StringComparison.Ordinal);
+                    var frame = WindowsFrame.Replace("__CHECK__", encoder.Encode($"{urlBase}/login/windows/check"), StringComparison.Ordinal);
+                    body += WindowsCheck
+                        .Replace("__FRAME__", encoder.Encode(frame), StringComparison.Ordinal)
+                        .Replace("__NEXT__", encoder.Encode(windowsUrl), StringComparison.Ordinal);
                 }
 
                 if (!string.IsNullOrEmpty(notice))
