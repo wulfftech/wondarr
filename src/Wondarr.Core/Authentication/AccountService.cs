@@ -28,6 +28,9 @@ public sealed class AccountService : IAccountService
     private readonly IEventAggregator _events;
     private readonly TimeProvider _time;
 
+    // How many requests the change that is running removed, moved or renamed.
+    private int _requests;
+
     /// <summary>Initialises a new instance of the <see cref="AccountService"/> class.</summary>
     /// <param name="database">Holds the users and their requests.</param>
     /// <param name="hasher">Makes and checks password hashes.</param>
@@ -258,10 +261,8 @@ public sealed class AccountService : IAccountService
             cancellationToken);
 
     /// <inheritdoc />
-    public async Task<bool> DeleteAsync(long id, Func<Task>? alsoSave, CancellationToken cancellationToken)
-    {
-        var requests = 0;
-        var found = await WriteAsync(
+    public Task<bool> DeleteAsync(long id, Func<Task>? alsoSave, CancellationToken cancellationToken) =>
+        WriteAsync(
             async accounts =>
             {
                 if (accounts.Find(row => row.Id == id) is not { } account)
@@ -269,17 +270,12 @@ public sealed class AccountService : IAccountService
                     return false;
                 }
 
-                requests = await RemoveAsync(accounts, account).ConfigureAwait(false);
+                await RemoveAsync(accounts, account).ConfigureAwait(false);
 
                 return true;
             },
             alsoSave,
-            cancellationToken).ConfigureAwait(false);
-
-        await RequestsChangedAsync(requests).ConfigureAwait(false);
-
-        return found;
-    }
+            cancellationToken);
 
     /// <inheritdoc />
     public Task<Account?> SignInDomainAsync(string sid, string name, AccessLevel listed, CancellationToken cancellationToken)
@@ -313,7 +309,7 @@ public sealed class AccountService : IAccountService
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.ListedAccess, listed), cancellationToken);
 
     /// <inheritdoc />
-    public async Task<Account?> MergeDomainAsync(
+    public Task<Account?> MergeDomainAsync(
         long id,
         string sid,
         string name,
@@ -325,8 +321,7 @@ public sealed class AccountService : IAccountService
         ArgumentException.ThrowIfNullOrEmpty(sid);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        var requests = 0;
-        var merged = await WriteAsync(
+        return WriteAsync(
             async accounts =>
             {
                 if (accounts.Find(row => row.Id == id) is not { } account)
@@ -348,7 +343,7 @@ public sealed class AccountService : IAccountService
                         throw new AccountException(null, $"{name} belongs to {other.Username} already.");
                     }
 
-                    requests = await FoldRequestsAsync(other, account).ConfigureAwait(false);
+                    await FoldRequestsAsync(other, account).ConfigureAwait(false);
                     accounts.Remove(other);
                     _database.Accounts.Remove(other);
 
@@ -377,11 +372,7 @@ public sealed class AccountService : IAccountService
                 return account;
             },
             alsoSave,
-            cancellationToken).ConfigureAwait(false);
-
-        await RequestsChangedAsync(requests).ConfigureAwait(false);
-
-        return merged;
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -420,22 +411,21 @@ public sealed class AccountService : IAccountService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Account>> LeaveDomainAsync(
+    public Task<IReadOnlyList<Account>> LeaveDomainAsync(
         IReadOnlyCollection<long> remove,
         Func<Task>? alsoSave,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(remove);
 
-        var requests = 0;
-        var converted = await WriteAsync(
+        return WriteAsync<IReadOnlyList<Account>>(
             async accounts =>
             {
                 CheckLeave(accounts, remove);
 
                 foreach (var account in accounts.FindAll(row => remove.Contains(row.Id)))
                 {
-                    requests += await RemoveAsync(accounts, account).ConfigureAwait(false);
+                    await RemoveAsync(accounts, account).ConfigureAwait(false);
                 }
 
                 var stay = accounts.FindAll(row => row.DomainSid is not null);
@@ -444,11 +434,7 @@ public sealed class AccountService : IAccountService
                 return stay;
             },
             alsoSave,
-            cancellationToken).ConfigureAwait(false);
-
-        await RequestsChangedAsync(requests).ConfigureAwait(false);
-
-        return converted;
+            cancellationToken);
     }
 
     private static string NewStamp() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -526,21 +512,25 @@ public sealed class AccountService : IAccountService
 
     /// <summary>
     /// Runs a change on every row, read fresh, in the gate and one transaction, and refuses it when it would leave no
-    /// Admin with a Wondarr password where there was one.
+    /// Admin with a Wondarr password where there was one. The requests of a user whose name changed get the new one.
     /// </summary>
     private async Task<T> WriteAsync<T>(Func<List<Account>, Task<T>> change, Func<Task>? alsoSave, CancellationToken cancellationToken)
     {
+        T result;
+        int requests;
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
             ForgetTracked();
+            _requests = 0;
             await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
             // There are only so many users, so the rules read them all rather than each asking its own question.
             var accounts = await _database.Accounts.OrderBy(row => row.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
             var hadAdmin = accounts.Exists(IsMainAdmin);
-            var result = await change(accounts).ConfigureAwait(false);
+            var names = accounts.ToDictionary(row => row.Id, row => row.DisplayName);
+            result = await change(accounts).ConfigureAwait(false);
 
             if (hadAdmin && !accounts.Exists(IsMainAdmin))
             {
@@ -549,6 +539,11 @@ public sealed class AccountService : IAccountService
 
             await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+            foreach (var account in accounts.Where(row => names.TryGetValue(row.Id, out var name) && name != row.DisplayName))
+            {
+                await RenameRequesterAsync(account, cancellationToken).ConfigureAwait(false);
+            }
+
             // Nothing goes with a change that found nobody to change.
             if (alsoSave is not null && result is not (null or false))
             {
@@ -556,8 +551,7 @@ public sealed class AccountService : IAccountService
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-            return result;
+            requests = _requests;
         }
         finally
         {
@@ -565,6 +559,14 @@ public sealed class AccountService : IAccountService
             ForgetTracked();
             Gate.Release();
         }
+
+        if (requests > 0)
+        {
+            // After the transaction: whoever listens reads the database.
+            await _events.PublishAsync(new MusicRequestsChangedEvent(), CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return result;
     }
 
     private void ForgetTracked()
@@ -617,11 +619,10 @@ public sealed class AccountService : IAccountService
             cancellationToken);
 
     /// <summary>Deletes a user with everything they asked for; the songs stay.</summary>
-    /// <returns>How many requests went.</returns>
-    private async Task<int> RemoveAsync(List<Account> accounts, Account account)
+    private async Task RemoveAsync(List<Account> accounts, Account account)
     {
         var externalId = ExternalId(account);
-        var requests = await _database.MusicRequests
+        _requests += await _database.MusicRequests
             .CountAsync(row => row.Requester.Provider == RequesterProvider && row.Requester.ExternalId == externalId)
             .ConfigureAwait(false);
 
@@ -632,16 +633,31 @@ public sealed class AccountService : IAccountService
             .ConfigureAwait(false);
         _database.Accounts.Remove(account);
         accounts.Remove(account);
+    }
 
-        return requests;
+    /// <summary>Puts a user's new name on what they asked for, rather than at their next visit.</summary>
+    private async Task RenameRequesterAsync(Account account, CancellationToken cancellationToken)
+    {
+        var externalId = ExternalId(account);
+        var name = account.DisplayName;
+        var renamed = await _database.Requesters
+            .Where(row => row.Provider == RequesterProvider && row.ExternalId == externalId && row.Name != name)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Name, name), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (renamed > 0)
+        {
+            _requests += await _database.MusicRequests
+                .CountAsync(row => row.Requester.Provider == RequesterProvider && row.Requester.ExternalId == externalId, cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
     /// Gives the requests of one user to another. A requester has at most one request for a thing that is not
     /// declined, so where both asked for the same one stays: an approved one before a waiting one, then the newer.
     /// </summary>
-    /// <returns>How many requests changed hands or went.</returns>
-    private async Task<int> FoldRequestsAsync(Account from, Account to)
+    private async Task FoldRequestsAsync(Account from, Account to)
     {
         var fromId = ExternalId(from);
         var toId = ExternalId(to);
@@ -654,7 +670,7 @@ public sealed class AccountService : IAccountService
 
         if (requesters.Find(row => row.ExternalId == fromId) is not { } source)
         {
-            return 0;
+            return;
         }
 
         if (requesters.Find(row => row.ExternalId == toId) is not { } target)
@@ -664,7 +680,9 @@ public sealed class AccountService : IAccountService
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.ExternalId, toId))
                 .ConfigureAwait(false);
 
-            return await _database.MusicRequests.CountAsync(row => row.RequesterId == source.Id).ConfigureAwait(false);
+            _requests += await _database.MusicRequests.CountAsync(row => row.RequesterId == source.Id).ConfigureAwait(false);
+
+            return;
         }
 
         var open = await _database.MusicRequests
@@ -690,10 +708,6 @@ public sealed class AccountService : IAccountService
             .ConfigureAwait(false);
         await _database.Requesters.Where(row => row.Id == source.Id).ExecuteDeleteAsync().ConfigureAwait(false);
 
-        return moved + twice.Count;
+        _requests += moved + twice.Count;
     }
-
-    // After the transaction: whoever listens reads the database.
-    private Task RequestsChangedAsync(int requests) =>
-        requests > 0 ? _events.PublishAsync(new MusicRequestsChangedEvent(), CancellationToken.None) : Task.CompletedTask;
 }

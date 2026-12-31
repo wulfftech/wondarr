@@ -8,7 +8,7 @@ samba-tool domain provision --realm=LAB.TEST --domain=LAB --server-role=dc --dns
 
 samba-tool domain passwordsettings set --account-lockout-threshold=6 --reset-account-lockout-after=20 >/dev/null
 
-for person in alice bob carol disabled mustchange expired nopreauth crowded planted victim; do
+for person in alice bob carol disabled mustchange expired nopreauth crowded planted victim joiner manager; do
     variable="LAB_${person^^}"
     samba-tool user add "${person}" "${!variable}" >/dev/null
 done
@@ -52,6 +52,16 @@ description: Wondarr sign-in
 add: servicePrincipalName
 servicePrincipalName: HTTP/planted.lab.test
 LDIF
+
+# Two people who are no admins: one may only add computers, the other manages them.
+computer=bf967a86-0de6-11d0-a285-00aa003049e2
+allow() {
+    local sid
+    sid="$(samba-tool user show "$1" --attributes=objectSid | sed -n 's/^objectSid: //p')"
+    samba-tool dsacl set --objectdn=CN=Computers,DC=lab,DC=test --sddl="${2//WHO/${sid}}" >/dev/null
+}
+allow joiner "(OA;CI;CC;${computer};;WHO)"
+allow manager "(OA;CI;CCDC;${computer};;WHO)(OA;CIIO;RPWPCRCCDCLCLORCWOWDSDDTSW;;${computer};WHO)"
 
 # Somebody in more groups than one answer holds.
 python3 - > /tmp/crowd.ldif <<'PYTHON'

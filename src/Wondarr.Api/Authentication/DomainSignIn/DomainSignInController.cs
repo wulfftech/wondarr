@@ -213,7 +213,7 @@ public sealed partial class DomainSignInController : ControllerBase
         DomainFailure.AccountUnavailable => ("adminUsername", "This account is disabled, expired or locked."),
         DomainFailure.PasswordExpired => ("adminPassword", "This password has to be changed first."),
         DomainFailure.NotAllowed when ownAccount => ("domain", "The domain does not accept Wondarr's account. Leave the domain and join it again."),
-        DomainFailure.NotAllowed => ("adminUsername", "This account may not do that in the domain."),
+        DomainFailure.NotAllowed => ("adminUsername", "This account may not manage computer accounts in the domain."),
         DomainFailure.NameTaken => ("domain", $"The domain has too many accounts named {DomainSignInService.ComputerName}. Delete the ones that are not used."),
         DomainFailure.AddressTaken => ("hosts", exception.Message),
         DomainFailure.WeakEncryption => ("domain", "Wondarr's account does not use AES. Delete it in the domain and connect again."),
@@ -241,7 +241,7 @@ public sealed partial class DomainSignInController : ControllerBase
     {
         var link = _links.Create(account);
 
-        return new UserLinkResource(account.Id, FormsSession.NameOf(account), link.Url, link.ExpiresAt);
+        return new UserLinkResource(account.Id, account.DisplayName, link.Url, link.ExpiresAt);
     }
 
     private DomainSignInResource Resource(DomainSignInState state) => ToResource(

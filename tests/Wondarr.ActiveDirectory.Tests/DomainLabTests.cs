@@ -134,7 +134,38 @@ public sealed class DomainLabTests : IDisposable
     }
 
     [LabFact]
-    public async Task Only_an_admin_can_join()
+    public async Task Somebody_who_manages_computers_can_do_it_all_without_being_an_admin()
+    {
+        var manager = Person("manager");
+        await _client.JoinAsync(Target, manager, "WONDARR", ["managed.lab.test"], None);
+        var account = await _client.JoinAsync(Target, manager, "WONDARR", ["managed.lab.test"], None);
+
+        await _client.SetHostsAsync(Target, manager, account.Name, ["managed.lab.test", "managed2.lab.test"], None);
+        (await _client.GetHostsAsync(Target, account, None)).Should().HaveCount(2);
+
+        await _client.LeaveAsync(Target, manager, account.Name, None);
+        (await FailureAsync(() => _client.IdentifyAsync(Target, account, None))).Should().Be(DomainFailure.WrongPassword);
+    }
+
+    [LabFact]
+    public async Task Somebody_who_may_only_add_computers_cannot_change_the_addresses()
+    {
+        var joiner = Person("joiner");
+        var account = await _client.JoinAsync(Target, joiner, "WONDARR", ["joined.lab.test"], None);
+
+        (await FailureAsync(async () =>
+        {
+            await _client.SetHostsAsync(Target, joiner, account.Name, ["joined.lab.test", "joined2.lab.test"], None);
+
+            return account;
+        })).Should().Be(DomainFailure.NotAllowed);
+        (await _client.GetHostsAsync(Target, account, None)).Should().Equal("joined.lab.test");
+
+        await _client.LeaveAsync(Target, joiner, account.Name, None);
+    }
+
+    [LabFact]
+    public async Task An_ordinary_user_cannot_join()
     {
         (await FailureAsync(() => _client.JoinAsync(Target, Person("alice"), "WONDARR", ["nobody.lab.test"], None)))
             .Should().Be(DomainFailure.NotAllowed);

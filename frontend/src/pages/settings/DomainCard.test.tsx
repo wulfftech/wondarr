@@ -131,8 +131,8 @@ describe('DomainCard', () => {
     renderApp();
 
     await user.type(await screen.findByLabelText('Domain name'), 'example.lan');
-    await user.type(screen.getByLabelText('Admin username'), 'admin');
-    await user.type(screen.getByLabelText('Admin password'), 'secret');
+    await user.type(screen.getByLabelText('Domain username'), 'admin');
+    await user.type(screen.getByLabelText('Domain password'), 'secret');
     await user.click(screen.getByRole('button', { name: 'Join domain' }));
 
     expect(await screen.findByText('Connected')).toBeInTheDocument();
@@ -153,13 +153,13 @@ describe('DomainCard', () => {
     renderApp();
 
     await user.type(await screen.findByLabelText('Domain name'), 'example.lan');
-    await user.type(screen.getByLabelText('Admin username'), 'admin');
-    await user.type(screen.getByLabelText('Admin password'), 'wrong');
+    await user.type(screen.getByLabelText('Domain username'), 'admin');
+    await user.type(screen.getByLabelText('Domain password'), 'wrong');
     await user.click(screen.getByRole('button', { name: 'Join domain' }));
 
     expect(await screen.findByText('The username or the password is wrong.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Admin password')).toHaveValue('');
-    expect(screen.getByLabelText('Admin username')).toHaveValue('admin');
+    expect(screen.getByLabelText('Domain password')).toHaveValue('');
+    expect(screen.getByLabelText('Domain username')).toHaveValue('admin');
   });
 
   it('makes a command and connects once it has been run', async () => {
@@ -171,7 +171,7 @@ describe('DomainCard', () => {
     renderApp();
 
     await user.click(await screen.findByRole('radio', { name: 'Use a command' }));
-    expect(screen.queryByLabelText('Admin password')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Domain password')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Domain name'), 'example.lan');
     await user.click(screen.getByRole('button', { name: 'Make command' }));
     expect(await screen.findByTestId('domain-command')).toHaveTextContent(COMMAND);
@@ -190,7 +190,7 @@ describe('DomainCard', () => {
     renderApp();
 
     expect(await screen.findByText('Open Wondarr by its https address to connect a domain.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Admin password')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Domain password')).not.toBeInTheDocument();
   });
 
   it('picks groups and users out of the domain, and saves them with the Windows switch', async () => {
@@ -292,7 +292,7 @@ describe('DomainCard', () => {
     expect(await screen.findByRole('button', { name: 'Change web addresses' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Leave domain' }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByLabelText('Admin password')).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText('Domain password')).not.toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
 
     await waitFor(() => expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '', users: [] }));
@@ -324,8 +324,8 @@ describe('DomainCard', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Change web addresses' }));
     const dialog = within(await screen.findByRole('dialog'));
-    await user.type(dialog.getByLabelText('Admin username'), 'admin');
-    await user.type(dialog.getByLabelText('Admin password'), 'secret');
+    await user.type(dialog.getByLabelText('Domain username'), 'admin');
+    await user.type(dialog.getByLabelText('Domain password'), 'secret');
     await user.click(dialog.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

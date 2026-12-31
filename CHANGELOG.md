@@ -6,7 +6,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Added
 
-- **Domain sign-in.** People can sign in with an account of your Windows or Samba domain, and on a domain PC without typing. Under **Settings → General**, off by default: join the domain with an admin's login or a ready-made command, and choose the groups and users that may come in. Needs https. See [Sign in with a domain account](https://wulfftech.github.io/wondarr/guides/domain-sign-in/).
+- **Domain sign-in.** People can sign in with an account of your Windows or Samba domain, and on a domain PC without typing. Under **Settings → General**, off by default: join the domain with the login of a domain admin or of an account that can manage computer accounts, or with a ready-made command, and choose the groups and users that may come in. Needs https. See [Sign in with a domain account](https://wulfftech.github.io/wondarr/guides/domain-sign-in/).
 - **Proxy sign-in.** Authelia, Authentik or another sign-in proxy can sign people in, so nobody signs in twice. Under **Settings → General**, off by default: copy a key into the proxy and list who may come in. See [Sign in through a proxy](https://wulfftech.github.io/wondarr/guides/proxy-sign-in/).
 
 - **Users with three levels.** Read browses the library and requests music, Manage also adds and edits songs, and Admin does everything. Your login becomes the first Admin. Add people under **Settings → Users**, or give domain groups and users a level. See [Users and access levels](https://wulfftech.github.io/wondarr/guides/users/).

@@ -131,7 +131,11 @@ function ConnectForm({ settings }: { settings: DomainSignIn }) {
           }}
         />
         {way === 'command' && makeCommand.data !== undefined && (
-          <Input.Wrapper label="Run as a domain admin" labelElement="div">
+          <Input.Wrapper
+            label="Command"
+            description="Run as a domain admin, or an account that can manage computer accounts"
+            labelElement="div"
+          >
             <Group gap="xs" wrap="nowrap" align="flex-start">
               <Code
                 block

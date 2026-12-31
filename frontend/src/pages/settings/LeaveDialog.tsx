@@ -123,8 +123,8 @@ export function LeaveDialog({
         >
           <Stack gap="md">
             <Text size="sm">
-              Everyone signed in with a domain account is signed out. Without an admin login, {settings.accountName}{' '}
-              stays in the domain.
+              Everyone signed in with a domain account is signed out. Without a login here, {settings.accountName} stays
+              in the domain.
             </Text>
             {users.isPending && <LoadingState />}
             <Problem message={users.error?.message ?? null} />

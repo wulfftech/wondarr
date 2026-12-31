@@ -331,6 +331,33 @@ public sealed class AccountServiceTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Requests_get_the_new_name_at_once()
+    {
+        await _accounts.TryCreateFirstAsync("admin", Password, None);
+        var bob = await _accounts.CreateAsync("bob", AccessLevel.Read, Password, None);
+        await RequestAsync(await RequesterAsync(bob), "bobs", MusicRequestState.Requested);
+        await RequesterAsync(bob, Requester.PlexProvider);
+
+        await _accounts.MergeDomainAsync(bob.Id, Sid, "LAB\\bob", AccessLevel.Read, true, null, None);
+        (await NamesAsync()).Should().Equal("LAB\\bob", "somebody");
+
+        await _accounts.LeaveDomainAsync([], null, None);
+        (await NamesAsync()).Should().Equal("bob", "somebody");
+
+        await _accounts.UpdateAsync(bob.Id, new AccountChange(Username: "robert"), None);
+        (await NamesAsync()).Should().Equal("robert", "somebody");
+
+        await _accounts.UpdateAsync(bob.Id, new AccountChange(Access: AccessLevel.Manage), None);
+        await FluentActions.Awaiting(() => _accounts.MergeDomainAsync(
+            bob.Id, Sid, "LAB\\bob", AccessLevel.Read, true, () => throw new InvalidOperationException(), None)).Should().ThrowAsync<InvalidOperationException>();
+        (await NamesAsync()).Should().Equal("robert", "somebody");
+        await _events.Received(3).PublishAsync(Arg.Any<MusicRequestsChangedEvent>(), Arg.Any<CancellationToken>());
+
+        async Task<List<string>> NamesAsync() =>
+            await _database.Requesters.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Name).ToListAsync();
+    }
+
+    [Fact]
     public async Task Leaving_a_domain_refuses_a_stranger_and_the_last_admin()
     {
         var admin = (await _accounts.TryCreateFirstAsync("admin", Password, None))!;

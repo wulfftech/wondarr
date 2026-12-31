@@ -51,7 +51,8 @@ export function AdminFields({
   return (
     <>
       <TextInput
-        label="Admin username"
+        label="Domain username"
+        description="A domain admin, or an account that can manage computer accounts"
         value={value.adminUsername}
         error={errors.adminUsername}
         autoComplete="off"
@@ -60,7 +61,7 @@ export function AdminFields({
         }}
       />
       <PasswordInput
-        label="Admin password"
+        label="Domain password"
         value={value.adminPassword}
         error={errors.adminPassword}
         // "off" is ignored for a password field; this keeps Wondarr's own login from being filled in here.

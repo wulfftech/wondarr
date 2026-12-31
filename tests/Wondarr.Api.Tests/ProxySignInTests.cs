@@ -166,7 +166,7 @@ public sealed class ProxySignInTests : IDisposable
 
         using var logout = await ThroughProxyAsync(factory, browser, "/wondarr/logout", "alice");
         logout.Headers.GetValues("Set-Cookie").Should()
-            .Contain(cookie => cookie.StartsWith("WondarrSignedOut=1", StringComparison.Ordinal) && cookie.Contains("path=/wondarr", StringComparison.OrdinalIgnoreCase));
+            .Contain(cookie => cookie.StartsWith("WondarrSignedOut=1", StringComparison.Ordinal) && cookie.Contains("path=/wondarr", StringComparison.OrdinalIgnoreCase) && cookie.Contains("max-age=60;", StringComparison.OrdinalIgnoreCase));
         using var page = await ThroughProxyAsync(factory, browser, "/wondarr/login", "alice");
         (await page.Content.ReadAsStringAsync()).Should().Contain("action=\"/wondarr/login/proxy\"");
     }

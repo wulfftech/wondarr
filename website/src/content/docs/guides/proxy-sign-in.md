@@ -75,4 +75,4 @@ http:
 
 What their [level](/wondarr/guides/users/) allows. A level set on the person in **Settings → Users** wins over the one on the list. Admins see the API key and can back up and restore.
 
-A session lasts seven days at most. It ends at once when you take the person off the list, make a new key or switch proxy sign-in off, and when the proxy names somebody else.
+After **Sign out** you get the login page. Open Wondarr a minute or more later and the proxy signs you in again. A session lasts seven days at most. It ends at once when you take the person off the list, make a new key or switch proxy sign-in off, and when the proxy names somebody else.

@@ -314,7 +314,7 @@ public sealed record UserResource(
     /// <summary>Makes the resource.</summary>
     internal static UserResource From(Account account, IReadOnlyList<Account> all) => new(
         account.Id,
-        FormsSession.NameOf(account),
+        account.DisplayName,
         account.Username,
         account.DomainName,
         account.ProxyName,

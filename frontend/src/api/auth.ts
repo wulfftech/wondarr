@@ -5,7 +5,8 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useApiClient } from './context';
+import { loadAppConfig, type CurrentUser } from './bootstrap';
+import { useApiClient, useAppConfig } from './context';
 import { ApiError } from './errors';
 import type { components } from './schema';
 
@@ -52,6 +53,23 @@ function readFieldErrors(body: unknown): Record<string, string[]> {
   }
 
   return result;
+}
+
+/**
+ * Who is signed in, for the account menu: what the page started with, until `refetch` asks again. A merge or
+ * leaving the domain gives somebody another name while their page is open.
+ */
+export function useCurrentUser(): UseQueryResult<CurrentUser, Error> & { data: CurrentUser } {
+  const { user } = useAppConfig();
+  const query = useQuery({
+    queryKey: ['auth', 'me'],
+    queryFn: async () => (await loadAppConfig()).user,
+    initialData: user,
+    staleTime: Infinity,
+    retry: false,
+  });
+
+  return query;
 }
 
 /** Whether a login account exists, and its username. */

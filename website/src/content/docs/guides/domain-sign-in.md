@@ -23,12 +23,14 @@ There are two ways, with the same result: a computer account named `WONDARR`, wi
 
 | Way | What you do |
 |---|---|
-| **Join domain** | Type an admin's username and password. Wondarr uses them once and does not keep them. |
-| **Use a command** | Press **Make command**, run it in PowerShell as a domain admin, then press **Connect**. Wondarr changes the password in the command straight away. If the domain wants passwords kept for a day first, Windows sign-in waits until then. |
+| **Join domain** | Type a domain username and password. Wondarr uses them once and does not keep them. |
+| **Use a command** | Press **Make command**, run it in PowerShell, then press **Connect**. Wondarr changes the password in the command straight away. If the domain wants passwords kept for a day first, Windows sign-in waits until then. |
+
+Both ways need a domain admin, or an account that can manage computer accounts. The right that lets any user add a PC or two is not enough, because Wondarr also registers its web address. To let somebody who is not a domain admin do it, delegate these on the container new computers go in (**Computers**, unless your domain changed it): create and delete computer objects, and full control of the computer objects in it.
 
 On a Samba domain, use **Join domain**.
 
-**Web addresses** are the names people open Wondarr by. They are needed for Windows sign-in, and changing them later needs an admin again.
+**Web addresses** are the names people open Wondarr by. They are needed for Windows sign-in, and changing them later needs such an account again.
 
 Then add the **Allowed groups and users**, pick a [level](/wondarr/guides/users/) for each (new ones start at Read) and press **Save**. **Add a group or user** lists your domain's groups and users; type part of a name to narrow it. Disabled users and built-in groups such as Administrators are not listed. Members of a group inside an allowed group count too. A person in several allowed groups gets the highest level of them; a level set on the person in **Settings → Users** wins over the groups.
 
@@ -38,7 +40,7 @@ On the login page, leave **Domain** picked and type the domain username as `name
 
 ## Windows sign-in
 
-Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, until you sign in again. In most browsers, closing every window also ends that.
+Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, so you can sign in as somebody else. Open Wondarr a minute or more later and it signs you in again.
 
 The browser has to be told that it may sign in to this address:
 
@@ -80,6 +82,6 @@ Press **Test** under **Domain**.
 
 Press **Leave domain**. For each domain user, pick **Convert** (the default) or **Remove**. A converted user keeps their level and requests; one without a Wondarr password gets a link to choose one. Copy the links before you close the window: they work once, for seven days, and are shown only once. **Remove** deletes the user and their requests.
 
-With an admin's login Wondarr deletes its account in the domain; without one it stays there and you delete it.
+Type the login of a domain admin, or of an account that can manage computer accounts, and Wondarr deletes its own account in the domain. Without a login it stays there and you delete it.
 
 After you leave and connect again, Windows sign-in can fail on a PC that used it before. The PC still holds a ticket for the old account, for up to 10 hours by default. Sign out of Windows and in again, or run `klist purge` on that PC. Typing the username and password works in the meantime.
