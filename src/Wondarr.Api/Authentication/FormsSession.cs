@@ -31,10 +31,6 @@ internal static class FormsSession
     /// <summary>What a cookie may hold beside the user and their stamp.</summary>
     private static readonly string[] KeptClaims = [AuthTypeClaim, ListStampClaim, DomainSession.SidClaim, DomainSession.PasswordClaim];
 
-    /// <summary>What the menu and the log call somebody.</summary>
-    /// <param name="account">The user.</param>
-    public static string NameOf(Account account) => account.DomainName ?? account.Username ?? account.ProxyName ?? string.Empty;
-
     /// <summary>Starts a session for somebody who signed in with a Wondarr password.</summary>
     public static Task SignInAsync(HttpContext context, Account account, bool remember) =>
         SignInAsync(
@@ -167,7 +163,7 @@ internal static class FormsSession
 
     private static ClaimsPrincipal Principal(Account account, IEnumerable<Claim> claims) => new(new ClaimsIdentity(
         [
-            new Claim("user", NameOf(account)),
+            new Claim("user", account.DisplayName),
             new Claim(AccountClaims.AccountClaim, account.Id.ToString(CultureInfo.InvariantCulture)),
             new Claim(StampClaim, account.SessionStamp),
             .. claims,

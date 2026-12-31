@@ -54,7 +54,7 @@ public sealed class InitializeController : ControllerBase
             $"{options.UrlBase}/api/v1",
             _tokens.Create(),
             access == AccessLevel.Admin ? options.ApiKey : null,
-            new SignedInUser(account?.Id, account is null ? null : FormsSession.NameOf(account), access, SourceOf(User), account?.HasPassword == true),
+            new SignedInUser(account?.Id, account is null ? null : account.DisplayName, access, SourceOf(User), account?.HasPassword == true),
             options.UrlBase,
             "Wondarr",
             InformationalVersion));

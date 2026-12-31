@@ -246,6 +246,21 @@ describe('the account menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Change password' })).not.toBeInTheDocument();
   });
 
+  it('shows the new name once a merge or leaving the domain changed it', async () => {
+    const user = userEvent.setup();
+    installFetch((url) =>
+      url.endsWith('/initialize.json')
+        ? jsonResponse({ ...createTestConfig(), user: { ...MANAGE, name: 'LAB\\sam' } })
+        : jsonResponse([]),
+    );
+    renderApp(createTestConfig({ apiKey: null, user: MANAGE }));
+
+    await user.click(await screen.findByRole('button', { name: 'Account' }));
+
+    expect(await screen.findByText('LAB\\sam')).toBeInTheDocument();
+    expect(screen.queryByText('sam')).not.toBeInTheDocument();
+  });
+
   it('has no way out without an account', async () => {
     const user = userEvent.setup();
     install();

@@ -57,6 +57,9 @@ public sealed class Account : EntityBase
     /// <summary>Gets or sets when they last signed in.</summary>
     public DateTime? LastSignInAt { get; set; }
 
+    /// <summary>What the menu, the log and their requests call them.</summary>
+    public string DisplayName => DomainName ?? Username ?? ProxyName ?? string.Empty;
+
     /// <summary>The level that counts.</summary>
     public AccessLevel EffectiveAccess => Access ?? ListedAccess ?? AccessLevel.Read;
 

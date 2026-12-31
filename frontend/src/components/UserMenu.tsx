@@ -2,9 +2,8 @@ import { ActionIcon, Alert, Badge, Button, Group, Menu, Modal, PasswordInput, St
 import { CircleAlert, KeyRound, LogOut, UserRound } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ACCESS_LABELS } from '../api/access';
-import { AuthUserUpdateError, useAuthUser, useSetAuthUser } from '../api/auth';
+import { AuthUserUpdateError, useAuthUser, useCurrentUser, useSetAuthUser } from '../api/auth';
 import { LOGOUT_PATH } from '../api/bootstrap';
-import { useAppConfig } from '../api/context';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -68,12 +67,12 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
 
 /** The person icon at the end of the header: who is signed in, and the way out. */
 export function UserMenu() {
-  const { user } = useAppConfig();
+  const { data: user, refetch } = useCurrentUser();
   const [changing, setChanging] = useState(false);
 
   return (
     <>
-      <Menu position="bottom-end" withinPortal>
+      <Menu position="bottom-end" withinPortal onOpen={() => void refetch()}>
         <Menu.Target>
           <ActionIcon variant="default" size="lg" aria-label="Account">
             <UserRound size={16} />
