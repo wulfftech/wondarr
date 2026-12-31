@@ -737,12 +737,12 @@ public sealed class DomainSignInTests : IDisposable
         await AllowAsync(windows: true, "Wondarr Users");
         using var browser = Browser();
 
-        // The page tries by itself, in a frame that never opens a password box, and has no button for it.
+        // The page tries by itself, in a worker that cannot open a password box, and has no button for it.
         var page = await PageAsync(browser, "/login?returnUrl=/songs");
         page.Should().Contain("data-next=\"/login/windows?returnUrl=%2Fsongs\"").And.Contain("/login/windows/check")
             .And.NotContain("Sign in with Windows");
         (await CheckAsync(browser, null)).Should().Be(HttpStatusCode.Unauthorized);
-        (await CheckAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be(HttpStatusCode.OK);
+        (await CheckAsync(browser, FakeDomain.Ticket("bob", Host))).Should().Be(HttpStatusCode.NoContent);
         (await CheckAsync(browser, Convert.ToBase64String("NTLMSSP\0rest"u8))).Should().Be(HttpStatusCode.NotFound, "that is no domain ticket");
         (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized, "checking signs nobody in");
         using (var asked = await browser.GetAsync(Uri("/login/windows?returnUrl=/songs")))
@@ -965,6 +965,7 @@ public sealed class DomainSignInTests : IDisposable
         }
 
         using var response = await browser.SendAsync(request);
+        response.Headers.WwwAuthenticate.ToString().Should().Be(response.StatusCode == HttpStatusCode.Unauthorized ? "Negotiate" : string.Empty);
 
         return response.StatusCode;
     }

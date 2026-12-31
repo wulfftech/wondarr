@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 namespace Wondarr.Api.Authentication;
 
 /// <summary>
-/// A cookie that remembers one thing about this browser and holds no secret; losing it costs nothing but a sign-in that comes by itself.
+/// A cookie that remembers one thing about this browser and holds no secret. Without it, signing in by itself starts again.
 /// </summary>
 internal sealed class BrowserMark
 {

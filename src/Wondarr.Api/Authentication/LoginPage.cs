@@ -27,7 +27,7 @@ public enum LoginProblem
 
 /// <summary>
 /// The server-rendered login form behind <c>GET /login</c>. Deliberately self-contained: inline
-/// CSS, no scripts, no build step, so it works before the SPA is served (P0-08).
+/// CSS, no build step, so it works before the SPA is served (P0-08). The form works without its one script.
 /// </summary>
 internal static class LoginPage
 {
@@ -137,23 +137,25 @@ internal static class LoginPage
         </form>
         """;
 
-    // A picture from another origin, as a sandboxed frame's is, never makes a browser put up a password box. So it
-    // loads only where the browser signs in by itself, and only then does the page go there. Typing stops it.
+    // Asked from a shared worker, which has no window a browser could put up a password box in, so the answer is yes
+    // only where the browser signs in by itself. A picture in a sandboxed frame does the same, but gets no ticket
+    // where third-party cookies are blocked. Typing or clicking stops it.
     private const string WindowsCheck = """
-        <iframe id="windows" data-next="__NEXT__" sandbox="allow-scripts" srcdoc="__FRAME__" style="position:absolute;width:0;height:0;border:0" aria-hidden="true" tabindex="-1"></iframe>
-        <script>
+        <script data-check="__CHECK__" data-next="__NEXT__">
         (() => {
-          const frame = document.getElementById('windows');
+          if (!window.SharedWorker) return;
+          const { check, next } = document.currentScript.dataset;
           let busy = false;
-          for (const type of ['keydown', 'submit']) addEventListener(type, () => { busy = true; });
-          addEventListener('message', (event) => {
-            if (event.source === frame.contentWindow && event.data === 'windows' && !busy) location.replace(frame.dataset.next);
-          });
+          for (const type of ['keydown', 'pointerdown', 'submit']) addEventListener(type, () => { busy = true; });
+          const source = `onconnect = (event) => {
+            fetch(${JSON.stringify(new URL(check, location.href).href)}, { credentials: 'include', cache: 'no-store' })
+              .then((answer) => event.ports[0].postMessage(answer.ok), () => {});
+          };`;
+          const worker = new SharedWorker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+          worker.port.onmessage = (event) => { if (event.data === true && !busy) location.replace(next); };
         })();
         </script>
         """;
-
-    private const string WindowsFrame = """<img src="__CHECK__" alt="" onload="parent.postMessage('windows', '*')">""";
 
     private const string RemoteHint =
         """<p class="hint">No login exists yet. Create it from a device on the same network as Wondarr, or under Settings → General.</p>""";
@@ -316,9 +318,8 @@ internal static class LoginPage
 
                 if (windowsUrl is not null)
                 {
-                    var frame = WindowsFrame.Replace("__CHECK__", encoder.Encode($"{urlBase}/login/windows/check"), StringComparison.Ordinal);
                     body += WindowsCheck
-                        .Replace("__FRAME__", encoder.Encode(frame), StringComparison.Ordinal)
+                        .Replace("__CHECK__", encoder.Encode($"{urlBase}/login/windows/check"), StringComparison.Ordinal)
                         .Replace("__NEXT__", encoder.Encode(windowsUrl), StringComparison.Ordinal);
                 }
 

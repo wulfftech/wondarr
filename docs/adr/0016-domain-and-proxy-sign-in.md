@@ -28,7 +28,7 @@ Works over https only.
 - A web address is registered only when no other account owns the name. An old account of Wondarr's own at the same address is deleted and made anew.
 - **Allowed** are security groups and users, never none, stored by SID. Nested groups count.
 - **Typed login:** `name`, `DOMAIN\name` or `name@domain`. The stored login's own name is only checked against the stored login. The password is checked with Kerberos and never sent, stored or logged. The answer counts only when the domain controller also proves itself with a ticket for Wondarr's own account.
-- **Windows sign-in:** the login page of a desktop browser tries it by itself, except after signing out. It first loads a picture in a sandboxed frame, which the browser answers only when it signs in silently, so no browser puts up a password box of its own. Kerberos only, one use per ticket, for the address the browser used.
+- **Windows sign-in:** the login page of a desktop browser tries it by itself, except after signing out. It first asks from a shared worker, which gets a yes only where the browser signs in silently, so no browser puts up a password box of its own. A picture in a sandboxed frame was tried and left out: it gets no ticket where third-party cookies are blocked. Kerberos only, one use per ticket, for the address the browser used.
 - The directory is read over LDAP with the Kerberos key as encryption, so the domain controller needs no certificate. It has to own a name that only a domain controller has.
 - Wrong passwords are counted per account, however its name was typed, and stop one try before the domain would lock it.
 

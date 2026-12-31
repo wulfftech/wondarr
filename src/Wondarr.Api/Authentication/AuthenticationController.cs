@@ -35,9 +35,6 @@ public sealed partial class AuthenticationController : Controller
 
     private static readonly string[] MobileAgents = ["Android", "iPhone", "iPad", "Mobile"];
 
-    // The smallest picture there is: one transparent GIF pixel.
-    private static readonly byte[] Pixel = Convert.FromBase64String("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==");
-
     private readonly IAccountService _accounts;
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly LoginHashLimiter _hashLimiter;
@@ -124,8 +121,8 @@ public sealed partial class AuthenticationController : Controller
     }
 
     /// <summary>
-    /// Whether this browser sends its domain ticket by itself. The login page loads this as a picture in a sandboxed
-    /// frame, where a browser that would not never puts up a password box of its own.
+    /// Whether this browser sends its domain ticket by itself. The login page asks from a shared worker, where a
+    /// browser that would not has no window to put up a password box in.
     /// </summary>
     [HttpGet("login/windows/check")]
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -146,7 +143,7 @@ public sealed partial class AuthenticationController : Controller
         }
 
         // NTLM is what a PC outside the domain sends in its place, and Wondarr does not take it.
-        return ticket.AsSpan().IndexOf("NTLMSSP\0"u8) >= 0 ? NotFound() : File(Pixel, "image/gif");
+        return ticket.AsSpan().IndexOf("NTLMSSP\0"u8) >= 0 ? NotFound() : NoContent();
     }
 
     /// <summary>

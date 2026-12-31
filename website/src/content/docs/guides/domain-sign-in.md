@@ -38,14 +38,14 @@ On the login page, leave **Domain** picked and type the domain username as `name
 
 ## Windows sign-in
 
-Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, until you sign in again or close the browser.
+Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, until you sign in again. In most browsers, closing every window also ends that.
 
 The browser has to be told that it may sign in to this address:
 
 - **Edge and Chrome:** set the policy `AuthServerAllowlist` to `wondarr.example.lan`, for example with Group Policy.
 - **Firefox:** set `network.negotiate-auth.trusted-uris` to `https://wondarr.example.lan`.
 
-Without that setting, in a private window and on a PC outside the domain you get the login page.
+Without that setting, in a private window and on a PC outside the domain you get the login page. You get it too when your proxy adds a Content-Security-Policy that stops inline scripts or `blob:` workers.
 
 A person in very many groups has a large ticket. If the proxy answers with "400 Bad Request", let it take larger headers. In nginx: `large_client_header_buffers 4 32k;`.
 
