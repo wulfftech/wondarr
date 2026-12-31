@@ -40,7 +40,7 @@ On the login page, leave **Domain** picked and type the domain username as `name
 
 ## Windows sign-in
 
-Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, until you sign in again. In most browsers, closing every window also ends that.
+Switch on **Windows sign-in** and save. A browser on a domain PC then goes straight in. Everywhere else, and when Windows sign-in is refused, you get the login page. After **Sign out** you get the login page too, so you can sign in as somebody else. Open Wondarr a minute or more later and it signs you in again.
 
 The browser has to be told that it may sign in to this address:
 

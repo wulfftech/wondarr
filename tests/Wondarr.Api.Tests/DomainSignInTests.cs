@@ -756,7 +756,7 @@ public sealed class DomainSignInTests : IDisposable
         (await ApiAsync(browser)).Should().Be(HttpStatusCode.OK);
         (await WhoAsync(browser)).Should().Be("LAB\\bob read domain");
 
-        // Not after signing out, until a password was typed.
+        // Not right after signing out, until a password was typed.
         (await LocationAsync(browser, "/logout")).Should().Be("/");
         (await PageAsync(browser, "/login")).Should().NotContain(TriesWindows);
         (await LoginAsync(browser, "bob", "bob's password")).Should().Be("/");

@@ -156,7 +156,7 @@ public sealed partial class AuthenticationController : Controller
     {
         var urlBase = _serverOptions.CurrentValue.UrlBase;
 
-        // After signing out it takes a typed password, whatever link leads here.
+        // Right after signing out it takes a typed password, whatever link leads here.
         if (!await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false) || BrowserMark.SignedOut.IsSet(Request))
         {
             return Redirect(urlBase + "/login");
@@ -402,7 +402,7 @@ public sealed partial class AuthenticationController : Controller
         return await SignInAndRedirectAsync(changed, rememberMe: null, returnUrl: null).ConfigureAwait(false);
     }
 
-    /// <summary>Ends the Forms session. The proxy does not start the next one by itself.</summary>
+    /// <summary>Ends the Forms session. Neither the proxy nor Windows starts the next one by itself for a minute.</summary>
     [HttpGet("logout")]
     public async Task<IActionResult> Logout()
     {
