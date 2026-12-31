@@ -3,7 +3,9 @@
 // backup's file name, a restore is staged and applied on the next start (Lidarr swaps the files in
 // place), and validation failures answer 400 problem details rather than throwing.
 
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Backup;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.SystemInfo;
@@ -15,6 +17,7 @@ namespace Wondarr.Api.SystemInfo;
 /// start, which is why every restore answers <c>restartRequired</c> and stops the app.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/system/backup")]
 public sealed class BackupController : ControllerBase
 {

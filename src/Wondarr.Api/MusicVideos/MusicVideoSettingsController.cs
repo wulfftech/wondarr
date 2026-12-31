@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.MusicVideos;
 
 namespace Wondarr.Api.MusicVideos;
@@ -10,6 +12,7 @@ namespace Wondarr.Api.MusicVideos;
 /// turned on.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/musicvideo/settings")]
 public sealed class MusicVideoSettingsController : ControllerBase
 {
@@ -27,6 +30,7 @@ public sealed class MusicVideoSettingsController : ControllerBase
     /// <summary>Reads the settings and what a live check of the video root finds.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet]
+    [RequiresAccess(AccessLevel.Manage)]
     [Produces("application/json")]
     public async Task<ActionResult<MusicVideoSettingsResource>> GetSettings(CancellationToken cancellationToken)
     {

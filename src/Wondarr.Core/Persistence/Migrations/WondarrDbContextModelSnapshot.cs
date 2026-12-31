@@ -73,6 +73,93 @@ namespace Wondarr.Core.Persistence.Migrations
                     b.ToTable("discover_dismissal", (string)null);
                 });
 
+            modelBuilder.Entity("Wondarr.Core.Domain.Account", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Access")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("access");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DomainName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("domain_name");
+
+                    b.Property<string>("DomainSid")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("domain_sid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Hash")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("hash");
+
+                    b.Property<int>("Iterations")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("iterations");
+
+                    b.Property<DateTime?>("LastSignInAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_sign_in_at");
+
+                    b.Property<string>("ListedAccess")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("listed_access");
+
+                    b.Property<string>("ProxyName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("proxy_name")
+                        .UseCollation("NOCASE");
+
+                    b.Property<string>("Salt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("salt");
+
+                    b.Property<string>("SessionStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("session_stamp");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("username")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id")
+                        .HasName("pk_account");
+
+                    b.HasIndex("DomainSid")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_domain_sid")
+                        .HasFilter("domain_sid IS NOT NULL");
+
+                    b.HasIndex("ProxyName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_proxy_name")
+                        .HasFilter("proxy_name IS NOT NULL");
+
+                    b.HasIndex("Username")
+                        .IsUnique()
+                        .HasDatabaseName("ix_account_username")
+                        .HasFilter("username IS NOT NULL");
+
+                    b.ToTable("account", (string)null);
+                });
+
             modelBuilder.Entity("Wondarr.Core.Domain.AddedTorrent", b =>
                 {
                     b.Property<long>("Id")

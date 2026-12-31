@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Wondarr.Core.Requests;
 
-/// <summary>The request page's settings, one JSON row of the <c>setting</c> table.</summary>
+/// <summary>The settings of requests, one JSON row of the <c>setting</c> table.</summary>
 public sealed record RequestSettings
 {
     /// <summary>The songs a new requester may ask for in seven days, until the owner changes it.</summary>
@@ -14,8 +14,11 @@ public sealed record RequestSettings
     /// <summary>The highest weekly limit; 0 is no limit.</summary>
     public const int MaxWeeklySongLimit = 500;
 
-    /// <summary>Whether the page and its API answer at all.</summary>
+    /// <summary>Whether the request page and its API answer at all.</summary>
     public bool Enabled { get; init; }
+
+    /// <summary>Whether signed-in users of the app may request (ADR-0017). On in settings saved without it.</summary>
+    public bool UsersMayRequest { get; init; } = true;
 
     /// <summary>The profile requested songs are wanted at, or <see langword="null"/> for the standard one.</summary>
     public long? QualityProfileId { get; init; }
@@ -46,7 +49,7 @@ public sealed class RequestSettingsException : Exception
 /// <summary>Reads and writes <see cref="RequestSettings"/>.</summary>
 public interface IRequestSettingsService
 {
-    /// <summary>Reads the settings; the defaults, with the page off, when none were saved.</summary>
+    /// <summary>Reads the settings; the defaults, with the request page off, when none were saved.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<RequestSettings> GetAsync(CancellationToken cancellationToken);
 

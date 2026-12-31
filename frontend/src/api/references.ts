@@ -315,12 +315,13 @@ export function useMatchQueue(
 }
 
 /** How many files are waiting in the Match queue, or `null` while that is unknown. */
-export function useMatchQueueTotal(): number | null {
+export function useMatchQueueTotal(enabled = true): number | null {
   const client = useApiClient();
 
   const query = useQuery({
     // A single row is enough: the header badge needs the total, not the page.
     queryKey: [...MATCH_QUEUE_QUERY_KEY, 'total'],
+    enabled,
     // Scheduled scans add entries with no UI action to invalidate on; poll as a fallback.
     refetchInterval: 60_000,
     queryFn: async (): Promise<number> => {

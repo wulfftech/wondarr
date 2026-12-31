@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,9 +10,10 @@ namespace Wondarr.Api.Commands;
 /// The command endpoint the UI and *arr-style clients use. Modelled on Lidarr's
 /// <c>CommandController</c> (<c>src/Lidarr.Api.V1/Commands/CommandController.cs</c>): the whole
 /// request body is kept as the command's body, and the command runs in the background — the
-/// response only says that it was queued.
+/// response only says that it was queued. Which level a command takes depends on its name (<see cref="CommandAccess"/>).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/command")]
 public sealed class CommandController : ControllerBase
 {
@@ -51,6 +54,13 @@ public sealed class CommandController : ControllerBase
 
         var name = nameElement.GetString()!;
 
+        var needed = CommandAccess.ToStart(name, body);
+
+        if (!User.May(needed))
+        {
+            return AccessRefusal.For(needed);
+        }
+
         try
         {
             var record = await _commandQueue
@@ -76,7 +86,7 @@ public sealed class CommandController : ControllerBase
     {
         var records = await _commandQueue.ListAsync(50, cancellationToken).ConfigureAwait(false);
 
-        return Ok(records.Select(record => record.ToResource()).ToList());
+        return Ok(records.Where(record => User.May(CommandAccess.LevelOf(record.Name))).Select(record => record.ToResource()).ToList());
     }
 
     /// <summary>Reads one command.</summary>
@@ -88,7 +98,14 @@ public sealed class CommandController : ControllerBase
     {
         var record = await _commandQueue.GetAsync(id, cancellationToken).ConfigureAwait(false);
 
-        return record is null ? NotFound() : Ok(record.ToResource());
+        if (record is null)
+        {
+            return NotFound();
+        }
+
+        var needed = CommandAccess.LevelOf(record.Name);
+
+        return User.May(needed) ? Ok(record.ToResource()) : AccessRefusal.For(needed);
     }
 
     /// <summary>Cancels a command that has not started, or a running one that allows it (a search waiting for a download slot).</summary>
@@ -102,6 +119,13 @@ public sealed class CommandController : ControllerBase
         if (record is null)
         {
             return NotFound();
+        }
+
+        var needed = CommandAccess.LevelOf(record.Name);
+
+        if (!User.May(needed))
+        {
+            return AccessRefusal.For(needed);
         }
 
         return await _commandQueue.CancelAsync(id, cancellationToken).ConfigureAwait(false)

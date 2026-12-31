@@ -1,7 +1,10 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Wondarr.ActiveDirectory;
 using Wondarr.Api.Authentication;
+using Wondarr.Api.Authentication.DomainSignIn;
+using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Api.Frontend;
 using Wondarr.Api.Requests;
 using Wondarr.Api.SignalR;
@@ -19,6 +22,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -28,8 +32,8 @@ namespace Wondarr.Api.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds the controllers and the authentication pipeline the *arrs use: an API key on
-    /// <c>/api/v1</c> by default, and the configured UI method for everything else.
+    /// Adds the controllers and the authentication pipeline the *arrs use: an API key, or the web UI's own
+    /// session, on <c>/api/v1</c> by default, and the configured UI method for everything else.
     /// </summary>
     public static IServiceCollection AddWondarrApi(this IServiceCollection services, WondarrPaths paths)
     {
@@ -69,13 +73,21 @@ public static class ServiceCollectionExtensions
             });
 
             // Require authentication on everything except the actions marked [AllowAnonymous].
-            options.FallbackPolicy = new AuthorizationPolicyBuilder("API")
+            options.FallbackPolicy = new AuthorizationPolicyBuilder("API", WebSessionAuthenticationHandler.SchemeName)
                 .RequireAuthenticatedUser()
                 .Build();
         });
 
         services.AddAppAuthentication();
         services.AddSingleton<DownloadTokenService>();
+        services.AddSingleton<EventTokenService>();
+        services.AddSingleton<WebClientTokens>();
+        services.AddSingleton<PasswordLinks>();
+        services.AddSingleton<ProxySignInService>();
+        services.AddSingleton<IDomainClient, DomainClient>();
+        services.AddSingleton<PasswordAttempts>();
+        services.AddSingleton<DomainSignInService>();
+        services.AddScoped<IHealthCheck, SignInHealthCheck>();
         services.AddLoginRateLimiting();
         services.AddSingleton<RequestPageLimits>();
 
@@ -121,6 +133,7 @@ public static class ServiceCollectionExtensions
                 options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             });
 
+        services.AddSingleton<IUserIdProvider, AccessLevelIdProvider>();
         services.AddSingleton<SignalRBroadcaster>();
 
         // The relays are stateless and the aggregator resolves handlers from a scope, so registering

@@ -28,6 +28,7 @@ public sealed class QueueEventsRelay : IHandle<QueueItemChangedEvent>, IHandle<S
         ArgumentNullException.ThrowIfNull(message);
 
         return _broadcaster.BroadcastAsync(
+            AccessLevel.Manage,
             SignalRMessageNames.Queue,
             "updated",
             new QueueItemUpdateResource(message.QueueItemId, message.SongId, message.State, message.Progress, message.Message),
@@ -40,6 +41,7 @@ public sealed class QueueEventsRelay : IHandle<QueueItemChangedEvent>, IHandle<S
         ArgumentNullException.ThrowIfNull(message);
 
         return _broadcaster.BroadcastAsync(
+            AccessLevel.Read,
             SignalRMessageNames.Song,
             "updated",
             new SongUpdateResource(message.SongId),

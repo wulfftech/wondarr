@@ -29,7 +29,7 @@ export function useAppConfig(): AppConfig {
   return useApiContext().config;
 }
 
-/** The openapi-fetch client, with the API key middleware already installed. */
+/** The openapi-fetch client, with the session middleware already installed. */
 export function useApiClient(): ApiClient {
   return useApiContext().client;
 }

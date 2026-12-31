@@ -1,7 +1,7 @@
 import type { IRetryPolicy } from '@microsoft/signalr';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestConfig } from '../test/helpers';
+import { createTestConfig, installFetch, jsonResponse } from '../test/helpers';
 import { applyEventMessage, connectEventStream, neverGiveUpRetryPolicy, reconnectDelay } from './signalr';
 
 /**
@@ -17,11 +17,14 @@ const hub = vi.hoisted(() => ({
   reconnected: undefined as (() => void) | undefined,
   closed: undefined as (() => void) | undefined,
   retryPolicy: null as IRetryPolicy | null,
+  accessToken: undefined as (() => string | Promise<string>) | undefined,
 }));
 
 vi.mock('@microsoft/signalr', () => {
   class HubConnectionBuilder {
-    withUrl(): this {
+    withUrl(_url: string, options: { accessTokenFactory?: () => string | Promise<string> }): this {
+      hub.accessToken = options.accessTokenFactory;
+
       return this;
     }
 
@@ -319,6 +322,22 @@ describe('connectEventStream', () => {
 
     expect(hub.retryPolicy).toBe(neverGiveUpRetryPolicy);
     await stream.stop();
+  });
+
+  it('opens with a token asked for on the session, a fresh one each time, and never the API key', async () => {
+    hub.start.mockResolvedValue(undefined);
+    let minted = 0;
+    const mock = installFetch(() => jsonResponse({ token: `token-${++minted}`, expiresInSeconds: 3600 }));
+
+    const stream = connectEventStream(createTestConfig(), new QueryClient());
+
+    expect(await hub.accessToken?.()).toBe('token-1');
+    expect(await hub.accessToken?.()).toBe('token-2');
+    expect(mock.calls[0]?.url).toContain('/api/v1/system/event-token');
+    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('test-client-token');
+    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Api-Key')).toBeNull();
+    await stream.stop();
+    vi.unstubAllGlobals();
   });
 
   it('retries a first start that fails, reports the gap, and catches up once it connects', async () => {

@@ -26,11 +26,12 @@ export const REQUESTS_QUERY_KEY = ['requests'] as const;
 const REQUESTERS_KEY = [...REQUESTS_QUERY_KEY, 'requesters'] as const;
 
 /** Whether the request page is on, and how many requests wait. */
-export function useRequestStatus(): UseQueryResult<MusicRequestStatusResource, Error> {
+export function useRequestStatus(enabled = true): UseQueryResult<MusicRequestStatusResource, Error> {
   const client = useApiClient();
 
   return useQuery({
     queryKey: [...REQUESTS_QUERY_KEY, 'status'],
+    enabled,
     queryFn: async (): Promise<MusicRequestStatusResource> => {
       const { data, response } = await client.GET('/api/v1/request/status');
 
@@ -98,7 +99,7 @@ export function useRequesters(): UseQueryResult<RequesterResource[], Error> {
         throw new ApiError(response.status, 'The requesters could not be read.');
       }
 
-      return data;
+      return data as RequesterResource[];
     },
   });
 }

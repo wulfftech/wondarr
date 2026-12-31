@@ -1,13 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Wondarr.Api.Authentication;
-using Wondarr.Api.Middleware;
-using Wondarr.Api.Songs;
-using Wondarr.Core.Albums;
 using Wondarr.Core.Domain;
-using Wondarr.Core.Identity;
-using Wondarr.Core.Metadata.Deezer;
-using Wondarr.Core.Metadata.Http;
 using Wondarr.Core.Plex;
 using Wondarr.Core.Requests;
 using Microsoft.AspNetCore.Authentication;
@@ -24,22 +18,17 @@ namespace Wondarr.Api.Requests;
 /// </summary>
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
-[MetadataUnavailableFilter]
 [Authorize(Policy = RequesterSession.PolicyName)]
 [Route("request/api")]
-public sealed partial class RequestPageController : ControllerBase
+public sealed class RequestPageController : RequestingController
 {
     /// <summary>The cookie that ties a sign-in to the browser that started it.</summary>
     internal const string PinCookieName = "WondarrRequestSignIn";
 
     private const string PinPurpose = "Wondarr.Requests.SignIn";
-    private const int SearchLimit = 20;
-    private const int MaxTermLength = 200;
-
     private static readonly TimeSpan PinLifetime = TimeSpan.FromMinutes(15);
 
     private readonly IRequesterService _requesters;
-    private readonly IMusicRequestService _requests;
     private readonly RequestPageLimits _limits;
     private readonly ITimeLimitedDataProtector _protector;
 
@@ -53,17 +42,18 @@ public sealed partial class RequestPageController : ControllerBase
         IMusicRequestService requests,
         RequestPageLimits limits,
         IDataProtectionProvider protection)
+        : base(requests, limits)
     {
         ArgumentNullException.ThrowIfNull(requesters);
-        ArgumentNullException.ThrowIfNull(requests);
-        ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(protection);
 
         _requesters = requesters;
-        _requests = requests;
         _limits = limits;
         _protector = protection.CreateProtector(PinPurpose).ToTimeLimitedDataProtector();
     }
+
+    /// <inheritdoc />
+    protected override long RequesterId => User.RequesterId();
 
     /// <summary>Starts a sign-in: the plex.tv page to go to. It sends the browser back here once it is approved.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -152,113 +142,11 @@ public sealed partial class RequestPageController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Whether there is a session, and what is left of the week's limit.</summary>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    [HttpGet("me")]
-    public async Task<ActionResult<MeResource>> Me(CancellationToken cancellationToken)
-    {
-        var allowance = await _requests.GetAllowanceAsync(User.RequesterId(), cancellationToken).ConfigureAwait(false);
-
-        return Ok(new MeResource(allowance.Left));
-    }
-
-    /// <summary>Searches for songs, albums or artists.</summary>
-    /// <param name="kind">What to search for.</param>
-    /// <param name="term">What was typed.</param>
-    /// <param name="identities">Searches songs.</param>
-    /// <param name="albums">Searches albums.</param>
-    /// <param name="deezer">Searches artists.</param>
-    /// <param name="cancellationToken">Cancels the search.</param>
-    [HttpGet("search")]
-    public async Task<ActionResult<IReadOnlyList<SearchResultResource>>> Search(
-        [FromQuery] MusicRequestKind kind,
-        [FromQuery] string? term,
-        [FromServices] IIdentityResolver identities,
-        [FromServices] IAlbumService albums,
-        [FromServices] IDeezerClient deezer,
-        CancellationToken cancellationToken)
-    {
-        if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(term) || term.Length > MaxTermLength)
-        {
-            return Problem(
-                title: "Invalid search",
-                detail: $"Enter 1 to {MaxTermLength} characters",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        if (_limits.Search(HttpContext, out var place) is { } refused)
-        {
-            return refused;
-        }
-
-        using (place)
-        {
-            var results = kind switch
-            {
-                MusicRequestKind.Song => (await identities
-                        .SearchPartialAsync(term, SearchLimit, cancellationToken)
-                        .ConfigureAwait(false))
-                    .Items.Select(SearchResultResource.From).OfType<SearchResultResource>().ToList(),
-                MusicRequestKind.Album => (await albums
-                        .SearchPartialAsync(term, SearchLimit, cancellationToken)
-                        .ConfigureAwait(false))
-                    .Items.Select(SearchResultResource.From).OfType<SearchResultResource>().ToList(),
-                _ => await SearchArtistsAsync(deezer, term, cancellationToken).ConfigureAwait(false),
-            };
-
-            var statuses = await _requests
-                .GetStatusesAsync(User.RequesterId(), [.. results.Select(result => result.ToLookup())], cancellationToken)
-                .ConfigureAwait(false);
-
-            return Ok(results
-                .Select(result => statuses.TryGetValue(result.ToLookup(), out var status)
-                    ? result with { Status = status }
-                    : result)
-                .ToList());
-        }
-    }
-
-    /// <summary>A fresh 30 s preview address for one song.</summary>
-    /// <param name="deezerId">The song's Deezer id.</param>
-    /// <param name="isrc">Its ISRC, when it has no Deezer id.</param>
-    /// <param name="deezer">Answers with the address.</param>
-    /// <param name="cancellationToken">Cancels the lookup.</param>
-    [HttpGet("preview")]
-    public async Task<ActionResult<PreviewResource>> Preview(
-        [FromQuery] long? deezerId,
-        [FromQuery] string? isrc,
-        [FromServices] IDeezerClient deezer,
-        CancellationToken cancellationToken)
-    {
-        if (deezerId is null or <= 0 && (isrc is null || !IsrcPattern().IsMatch(isrc)))
-        {
-            return NotFound();
-        }
-
-        if (_limits.Preview(HttpContext) is { } refused)
-        {
-            return refused;
-        }
-
-        var trackId = deezerId is > 0
-            ? deezerId
-            : (await deezer.GetTrackByIsrcAsync(isrc!, cancellationToken).ConfigureAwait(false))?.Id;
-        var url = trackId is { } id
-            ? await deezer.GetFreshPreviewUrlAsync(id, cancellationToken).ConfigureAwait(false)
-            : null;
-
-        return string.IsNullOrWhiteSpace(url) ? NotFound() : Ok(new PreviewResource(url));
-    }
-
     /// <summary>The requester's own requests, newest first.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("requests")]
-    public async Task<ActionResult<IReadOnlyList<OwnRequestResource>>> List(CancellationToken cancellationToken)
-    {
-        var views = await _requests.ListForAsync(User.RequesterId(), cancellationToken).ConfigureAwait(false);
-
-        return Ok(views.Select(OwnRequestResource.From).ToList());
-    }
+    public Task<ActionResult<IReadOnlyList<OwnRequestResource>>> List(CancellationToken cancellationToken) =>
+        ListOwnAsync(cancellationToken);
 
     /// <summary>Asks for a song, an album or an artist.</summary>
     /// <param name="resource">What to ask for.</param>
@@ -266,79 +154,17 @@ public sealed partial class RequestPageController : ControllerBase
     /// <returns>What it reads as now; 409 when it does not fit the week's limit.</returns>
     [HttpPost("requests")]
     [Consumes("application/json")]
-    public async Task<ActionResult<RequestAnswerResource>> Create(
+    public Task<ActionResult<RequestAnswerResource>> Create(
         [FromBody] RequestInputResource resource,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(resource);
-
-        // The JSON reader takes any integer for an enum.
-        if (!Enum.IsDefined(resource.Kind))
-        {
-            return Problem(title: "Invalid request", statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        if (_limits.Request(HttpContext) is { } refused)
-        {
-            return refused;
-        }
-
-        // Somebody is waiting: a provider that asks for a long pause answers as unavailable instead.
-        using var interactive = InteractiveRequests.Begin();
-
-        try
-        {
-            var outcome = await _requests
-                .CreateAsync(
-                    User.RequesterId(),
-                    resource.Kind,
-                    resource.Source ?? string.Empty,
-                    resource.Id ?? string.Empty,
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            return outcome switch
-            {
-                RequestOutcome.Accepted accepted => Ok(new RequestAnswerResource(accepted.View.Status)),
-                RequestOutcome.AlreadyHeld held => Ok(new RequestAnswerResource(held.Status)),
-                RequestOutcome.Refused => Unauthorized(),
-                RequestOutcome.OverLimit over => Problem(
-                    title: "Over the weekly limit",
-                    detail: $"{Songs(over.Songs)}, {over.Left} left this week",
-                    statusCode: StatusCodes.Status409Conflict),
-                _ => Problem(title: "Not found", detail: "No songs found", statusCode: StatusCodes.Status404NotFound),
-            };
-        }
-        catch (ArgumentException)
-        {
-            return Problem(title: "Invalid request", statusCode: StatusCodes.Status400BadRequest);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        CreateOwnAsync(resource, cancellationToken);
 
     /// <summary>Takes back a request the owner has not answered.</summary>
     /// <param name="id">The request; somebody else's is not found.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     [HttpDelete("requests/{id:long}")]
-    public async Task<IActionResult> Cancel(long id, CancellationToken cancellationToken) =>
-        await _requests.CancelAsync(User.RequesterId(), id, cancellationToken).ConfigureAwait(false)
-            ? NoContent()
-            : NotFound();
-
-    private static async Task<List<SearchResultResource>> SearchArtistsAsync(
-        IDeezerClient deezer,
-        string term,
-        CancellationToken cancellationToken)
-    {
-        using var interactive = InteractiveRequests.Begin();
-        var found = await deezer.SearchArtistsAsync(term.Trim(), SearchLimit, cancellationToken).ConfigureAwait(false);
-
-        return [.. found.Data.Where(artist => artist.Id > 0).Select(SearchResultResource.From)];
-    }
-
-    [GeneratedRegex("^[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}$", RegexOptions.CultureInvariant)]
-    private static partial Regex IsrcPattern();
-
-    private static string Songs(int count) => count == 1 ? "1 song" : $"{count} songs";
+    public Task<IActionResult> Cancel(long id, CancellationToken cancellationToken) =>
+        CancelOwnAsync(id, cancellationToken);
 
     private long? ReadPin()
     {

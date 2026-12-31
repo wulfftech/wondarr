@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Commands;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Domain;
@@ -15,6 +16,7 @@ namespace Wondarr.Api.References;
 /// places Wondarr files songs into. The rules live in <see cref="IReferenceLibraryService"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/referencelibrary")]
 public sealed class ReferenceLibraryController : ControllerBase
 {

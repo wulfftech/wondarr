@@ -53,7 +53,8 @@ describe('App', () => {
     await user.click(screen.getByRole('link', { name: 'Settings' }));
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
 
-    await user.click(screen.getByRole('link', { name: 'System' }));
+    await user.click(screen.getByRole('button', { name: 'System' }));
+    await user.click(await screen.findByRole('link', { name: 'Status' }));
     await waitFor(() => expect(window.location.pathname).toBe('/system/status'));
     expect(await screen.findByRole('heading', { name: 'Status' })).toBeInTheDocument();
   });

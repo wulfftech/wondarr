@@ -1,10 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Songs;
 
 namespace Wondarr.Api.Songs;
 
 /// <summary>A song's file: taking a wrong one away so the song is searched for again.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/song")]
 public sealed class SongFileController : ControllerBase
 {

@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Importing;
@@ -14,6 +15,7 @@ namespace Wondarr.Api.Queue;
 /// removes one. The rules live in <see cref="IQueueService"/> and <see cref="IQueueActions"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/queue")]
 public sealed class QueueController : ControllerBase
 {

@@ -7,7 +7,7 @@ import { useRequestSettings, useSaveRequestSettings, type RequestSettingsResourc
 import { ApprovalControl } from '../../components/ApprovalControl';
 import { ErrorState, LoadingState } from '../../components/DataState';
 
-/** The request page's settings: on or off, where requested songs go, and what a new requester starts with. */
+/** The request settings: who may ask, where requested songs go, and what a new requester starts with. */
 function RequestSettingsForm({ stored }: { stored: RequestSettingsResource }) {
   const save = useSaveRequestSettings();
   const profiles = useQualityProfiles().data ?? [];
@@ -34,7 +34,12 @@ function RequestSettingsForm({ stored }: { stored: RequestSettingsResource }) {
       >
         <Stack gap="md">
           <Switch
-            label="Request page"
+            label="Requests by Wondarr users"
+            checked={draft.usersMayRequest}
+            onChange={(event) => set({ usersMayRequest: event.currentTarget.checked })}
+          />
+          <Switch
+            label="Request page with Plex sign-in"
             checked={draft.enabled}
             error={errors.enabled}
             onChange={(event) => set({ enabled: event.currentTarget.checked })}

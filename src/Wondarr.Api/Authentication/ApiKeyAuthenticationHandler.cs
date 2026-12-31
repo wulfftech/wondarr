@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
@@ -35,6 +36,12 @@ public sealed class ApiKeyAuthenticationOptions : AuthenticationSchemeOptions
     /// the one path it was minted for, in place of the key.
     /// </summary>
     public bool AcceptDownloadToken { get; set; }
+
+    /// <summary>
+    /// Whether a token minted by <see cref="EventTokenService"/> authenticates in place of the key. The
+    /// ticket then ends when the token does.
+    /// </summary>
+    public bool AcceptEventToken { get; set; }
 }
 
 /// <summary>
@@ -47,6 +54,7 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
 
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly DownloadTokenService _downloadTokens;
+    private readonly EventTokenService _eventTokens;
 
     /// <summary>Initialises a new instance of the <see cref="ApiKeyAuthenticationHandler"/> class.</summary>
     public ApiKeyAuthenticationHandler(
@@ -54,11 +62,13 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
         ILoggerFactory logger,
         UrlEncoder encoder,
         IOptionsMonitor<ServerOptions> serverOptions,
-        DownloadTokenService downloadTokens)
+        DownloadTokenService downloadTokens,
+        EventTokenService eventTokens)
         : base(options, logger, encoder)
     {
         _serverOptions = serverOptions;
         _downloadTokens = downloadTokens;
+        _eventTokens = eventTokens;
     }
 
     /// <inheritdoc />
@@ -69,9 +79,19 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
 
         if (string.IsNullOrWhiteSpace(providedApiKey) && HasValidDownloadToken())
         {
-            var tokenIdentity = new ClaimsIdentity([new Claim("DownloadToken", "true")], Options.AuthenticationType);
+            // It opens the one path it was made for, and only somebody who may read that got it.
+            var tokenIdentity = new ClaimsIdentity([new Claim("DownloadToken", "true"), AccountClaims.At(AccessLevel.Admin)], Options.AuthenticationType);
 
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(tokenIdentity), Options.Scheme)));
+        }
+
+        if (Options.AcceptEventToken && _eventTokens.Validate(providedApiKey) is { } token)
+        {
+            var eventIdentity = new ClaimsIdentity([new Claim("EventToken", "true"), AccountClaims.At(token.Access)], Options.AuthenticationType);
+            var eventProperties = new AuthenticationProperties { ExpiresUtc = token.Ends };
+
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(new ClaimsPrincipal(eventIdentity), eventProperties, Options.Scheme)));
         }
 
         if (string.IsNullOrWhiteSpace(providedApiKey) || string.IsNullOrWhiteSpace(configuredApiKey))
@@ -87,7 +107,7 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim("ApiKey", "true")], Options.AuthenticationType);
+        var identity = new ClaimsIdentity([new Claim("ApiKey", "true"), AccountClaims.At(AccessLevel.Admin)], Options.AuthenticationType);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Options.Scheme);
 

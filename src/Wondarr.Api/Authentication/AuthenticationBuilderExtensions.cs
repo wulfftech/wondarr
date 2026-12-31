@@ -32,7 +32,7 @@ public static class AuthenticationBuilderExtensions
         authenticationBuilder.AddScheme<AuthenticationSchemeOptions, NoAuthenticationHandler>(name, _ => { });
 
     /// <summary>
-    /// Adds <c>None</c>, <c>External</c>, <c>Forms</c> (cookie), <c>API</c> and <c>SignalR</c>.
+    /// Adds <c>None</c>, <c>External</c>, <c>Forms</c> (cookie), <c>Web</c>, <c>API</c> and <c>SignalR</c>.
     /// </summary>
     public static AuthenticationBuilder AddAppAuthentication(this IServiceCollection services)
     {
@@ -56,6 +56,7 @@ public static class AuthenticationBuilderExtensions
             .AddExternal(nameof(AuthenticationMethod.External))
             .AddCookie(nameof(AuthenticationMethod.Forms))
             .AddCookie(RequesterSession.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, WebSessionAuthenticationHandler>(WebSessionAuthenticationHandler.SchemeName, _ => { })
             .AddApiKey("API", options =>
             {
                 options.HeaderName = "X-Api-Key";
@@ -66,6 +67,7 @@ public static class AuthenticationBuilderExtensions
             {
                 options.HeaderName = "X-Api-Key";
                 options.QueryName = "access_token";
+                options.AcceptEventToken = true;
             });
     }
 }

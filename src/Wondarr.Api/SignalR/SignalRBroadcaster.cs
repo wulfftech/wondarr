@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.SignalR;
 
@@ -18,12 +19,14 @@ public sealed class SignalRBroadcaster
         _hubContext = hubContext;
     }
 
-    /// <summary>Sends one message to every connected client.</summary>
+    /// <summary>Sends one message to every connected client that may read what it holds.</summary>
+    /// <param name="lowest">The lowest level that could read the resource through the API.</param>
     /// <param name="name">The resource family, one of <see cref="SignalRMessageNames"/>.</param>
     /// <param name="action">The change: <c>updated</c>, <c>sync</c> or <c>deleted</c>.</param>
     /// <param name="resource">The resource the action applies to, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     public Task BroadcastAsync(
+        AccessLevel lowest,
         string name,
         string action,
         object? resource,
@@ -32,7 +35,7 @@ public sealed class SignalRBroadcaster
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(action);
 
-        return _hubContext.Clients.All.ReceiveMessage(
+        return _hubContext.Clients.Users(AccessLevelIdProvider.From(lowest)).ReceiveMessage(
             new SignalRMessage(name, new SignalRMessageBody(action, resource)));
     }
 }

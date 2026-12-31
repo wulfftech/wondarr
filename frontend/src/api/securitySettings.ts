@@ -59,3 +59,24 @@ export function useSaveSecuritySettings(): UseMutationResult<SecuritySettings, E
     },
   });
 }
+
+/** Makes everyone sign in, the local network included. The session of whoever skipped the login ends with it. */
+export function useRequireLogin(): UseMutationResult<SecuritySettings, Error, void> {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (): Promise<SecuritySettings> => {
+      const { data, error, response } = await client.POST('/api/v1/config/security/require-login');
+
+      if (!response.ok || data === undefined) {
+        throw new ApiError(response.status, firstMessage(error) ?? 'The setting could not be saved.');
+      }
+
+      return data;
+    },
+    onSuccess: (settings) => {
+      queryClient.setQueryData(SECURITY_SETTINGS_QUERY_KEY, settings);
+    },
+  });
+}

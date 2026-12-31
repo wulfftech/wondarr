@@ -11,6 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Wondarr.ActiveDirectory\Wondarr.ActiveDirectory.csproj" />
     <ProjectReference Include="..\Wondarr.Core\Wondarr.Core.csproj" />
     <ProjectReference Include="..\Wondarr.Sources.Slskd\Wondarr.Sources.Slskd.csproj" />
     <ProjectReference Include="..\Wondarr.Sources.Torznab\Wondarr.Sources.Torznab.csproj" />

@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Searching;
 
 namespace Wondarr.Api.Searching;
@@ -10,6 +12,7 @@ namespace Wondarr.Api.Searching;
 /// controller maps resources and turns a refusal into an RFC 7807 validation problem.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/config/search")]
 public sealed class SearchSettingsController : ControllerBase
 {

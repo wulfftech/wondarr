@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
 using Wondarr.Core.CustomFilters;
 using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace Wondarr.Api.CustomFilters;
 
 /// <summary>Saved views of the list pages (Lidarr's custom filters): a label and the filters the UI applies.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/customfilter")]
 public sealed class CustomFilterController : ControllerBase
 {
@@ -25,6 +27,7 @@ public sealed class CustomFilterController : ControllerBase
     /// <param name="type">Only views of this type, for example <c>library</c>.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<List<CustomFilterResource>>> GetCustomFilters(
         string? type,
@@ -39,6 +42,7 @@ public sealed class CustomFilterController : ControllerBase
     /// <param name="id">The view id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<CustomFilterResource>> GetCustomFilter(long id, CancellationToken cancellationToken)
     {

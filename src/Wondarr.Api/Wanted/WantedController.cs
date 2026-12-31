@@ -1,6 +1,8 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.MusicVideos;
 using Wondarr.Api.Paging;
 using Wondarr.Api.Songs;
+using Wondarr.Core.Domain;
 using Wondarr.Core.MusicVideos;
 using Wondarr.Core.Wanted;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +15,7 @@ namespace Wondarr.Api.Wanted;
 /// (ARCHITECTURE §5.6).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/wanted")]
 public sealed class WantedController : ControllerBase
 {

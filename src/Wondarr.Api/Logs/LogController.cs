@@ -3,7 +3,9 @@
 // JSON files through ILogFileReader, which bounds the scan; because the shared paging resource cannot
 // carry it, the truncation is reported in the X-Wondarr-Log-Truncated response header.
 
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Serilog.Events;
@@ -15,6 +17,7 @@ namespace Wondarr.Api.Logs;
 /// live in (ARCHITECTURE §5.6). slskd's output is in the same files, under the <c>slskd</c> logger.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/log")]
 public sealed class LogController : ControllerBase
 {

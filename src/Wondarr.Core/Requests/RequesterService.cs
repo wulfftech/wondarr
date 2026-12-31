@@ -33,7 +33,7 @@ public sealed record RequesterSignIn(RequesterSignInStatus Status, Requester? Re
 /// <param name="SongsThisWeek">How many songs they requested in the last seven days.</param>
 public sealed record RequesterView(Requester Requester, int SongsThisWeek);
 
-/// <summary>Signs requesters in with their own Plex account, and keeps their settings.</summary>
+/// <summary>Signs requesters in with their own Plex account, knows the app's users who request, and keeps their settings.</summary>
 public interface IRequesterService
 {
     /// <summary>Creates the PIN a person approves on plex.tv.</summary>
@@ -56,7 +56,16 @@ public interface IRequesterService
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<Requester?> FindSessionAsync(long id, string? stamp, CancellationToken cancellationToken);
 
-    /// <summary>Lists everyone who has signed in, by name.</summary>
+    /// <summary>
+    /// The requester row of a user of the app, made with the new-requester defaults at the first use and kept
+    /// under the name they have now. One whose access is off is returned too: the caller has to look.
+    /// </summary>
+    /// <param name="accountId">The user's account.</param>
+    /// <param name="name">What they are called now; empty leaves the stored name alone.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    Task<Requester> ForAccountAsync(long accountId, string name, CancellationToken cancellationToken);
+
+    /// <summary>Lists everyone who has signed in to the request page or used requests in the app, by name.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     Task<IReadOnlyList<RequesterView>> ListAsync(CancellationToken cancellationToken);
 
@@ -208,6 +217,46 @@ public sealed class RequesterService : IRequesterService
     }
 
     /// <inheritdoc />
+    public async Task<Requester> ForAccountAsync(long accountId, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        var externalId = accountId.ToString(CultureInfo.InvariantCulture);
+        var requester = await FindAsync(Requester.AccountProvider, externalId, cancellationToken).ConfigureAwait(false)
+            ?? await AddOrFindAsync(
+                await NewAsync(
+                    Requester.AccountProvider,
+                    externalId,
+                    name.Length > 0 ? name : "User " + externalId,
+                    cancellationToken).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var renamed = name.Length > 0 && !string.Equals(requester.Name, name, StringComparison.Ordinal);
+        var seen = requester.Enabled && (requester.LastSeenAt is not { } last || now - last >= LastSeenInterval);
+
+        if (renamed || seen)
+        {
+            requester.Name = renamed ? name : requester.Name;
+            requester.LastSeenAt = seen ? now : requester.LastSeenAt;
+
+            // These two columns only, so this never writes the owner's changes back over.
+            await _database.Requesters
+                .Where(row => row.Id == requester.Id)
+                .ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(row => row.Name, requester.Name)
+                        .SetProperty(row => row.LastSeenAt, requester.LastSeenAt),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        _database.Entry(requester).State = EntityState.Detached;
+
+        return requester;
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<RequesterView>> ListAsync(CancellationToken cancellationToken)
     {
         var requesters = await _database.Requesters
@@ -296,39 +345,17 @@ public sealed class RequesterService : IRequesterService
     private async Task<Requester> SaveAsync(PlexAccount account, CancellationToken cancellationToken)
     {
         var externalId = account.Id.ToString(CultureInfo.InvariantCulture);
-        var known = await FindAsync(externalId, cancellationToken).ConfigureAwait(false);
+        var known = await FindAsync(Requester.PlexProvider, externalId, cancellationToken).ConfigureAwait(false);
 
         if (known is null)
         {
-            var settings = await _settings.GetAsync(cancellationToken).ConfigureAwait(false);
-            var added = new Requester
+            var added = await NewAsync(Requester.PlexProvider, externalId, account.Name, cancellationToken)
+                .ConfigureAwait(false);
+            known = await AddOrFindAsync(added, cancellationToken).ConfigureAwait(false);
+
+            if (ReferenceEquals(known, added))
             {
-                ExternalId = externalId,
-                Name = account.Name,
-                Approval = settings.NewRequesterApproval,
-                WeeklySongLimit = settings.NewRequesterWeeklySongLimit,
-                SessionStamp = NewStamp(),
-                LastSeenAt = _time.GetUtcNow().UtcDateTime,
-            };
-
-            _database.Requesters.Add(added);
-
-            try
-            {
-                await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
                 return added;
-            }
-            catch (DbUpdateException)
-            {
-                // Two tabs finished the same first sign-in; the other one's row is the person.
-                _database.Entry(added).State = EntityState.Detached;
-                known = await FindAsync(externalId, cancellationToken).ConfigureAwait(false);
-
-                if (known is null)
-                {
-                    throw;
-                }
             }
         }
 
@@ -344,9 +371,54 @@ public sealed class RequesterService : IRequesterService
         return known;
     }
 
-    private Task<Requester?> FindAsync(string externalId, CancellationToken cancellationToken) =>
+    private async Task<Requester> NewAsync(
+        string provider,
+        string externalId,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        var settings = await _settings.GetAsync(cancellationToken).ConfigureAwait(false);
+
+        return new Requester
+        {
+            Provider = provider,
+            ExternalId = externalId,
+            Name = name,
+            Approval = settings.NewRequesterApproval,
+            WeeklySongLimit = settings.NewRequesterWeeklySongLimit,
+            SessionStamp = NewStamp(),
+            LastSeenAt = _time.GetUtcNow().UtcDateTime,
+        };
+    }
+
+    /// <summary>Stores a new requester, or answers with the row another request stored in the meantime.</summary>
+    private async Task<Requester> AddOrFindAsync(Requester added, CancellationToken cancellationToken)
+    {
+        _database.Requesters.Add(added);
+
+        try
+        {
+            await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            return added;
+        }
+        catch (DbUpdateException)
+        {
+            // Two tabs made the same first row; the other one's is the person.
+            _database.Entry(added).State = EntityState.Detached;
+
+            if (await FindAsync(added.Provider, added.ExternalId, cancellationToken).ConfigureAwait(false) is { } known)
+            {
+                return known;
+            }
+
+            throw;
+        }
+    }
+
+    private Task<Requester?> FindAsync(string provider, string externalId, CancellationToken cancellationToken) =>
         _database.Requesters.FirstOrDefaultAsync(
-            row => row.Provider == Requester.PlexProvider && row.ExternalId == externalId,
+            row => row.Provider == provider && row.ExternalId == externalId,
             cancellationToken);
 
     private static string NewStamp() => Guid.NewGuid().ToString("N");

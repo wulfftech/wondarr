@@ -29,7 +29,10 @@ import {
 import { useSaveSecuritySettings, useSecuritySettings } from '../../api/securitySettings';
 import { useSaveUpdateSettings, useUpdateSettings, type UpdateSettings } from '../../api/update';
 import { ErrorState, LoadingState } from '../../components/DataState';
+import { DomainCard } from './DomainCard';
 import { FeedbackSettingsCard } from './FeedbackSettingsCard';
+import { LoginRuleGate } from './LoginRuleGate';
+import { ProxySignInCard } from './ProxySignInCard';
 
 const MASK = '••••••••';
 const MAX_USERNAME_LENGTH = 64;
@@ -40,8 +43,7 @@ function maskedKey(apiKey: string): string {
   return apiKey.length > 4 ? `${MASK}${apiKey.slice(-4)}` : MASK;
 }
 
-function ApiKeyBlock() {
-  const { apiKey } = useAppConfig();
+function ApiKeyBlock({ apiKey }: { apiKey: string }) {
   const [shown, setShown] = useState(false);
 
   return (
@@ -126,6 +128,7 @@ function LocalHostSwitch() {
 
 function LoginBlock() {
   const user = useAuthUser();
+  const security = useSecuritySettings();
   const save = useSetAuthUser();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -239,10 +242,12 @@ function LoginBlock() {
           </Group>
         </Stack>
       </form>
-      <Text size="sm" c="dimmed">
-        Wondarr asks for this login when it is reached from outside your network (
-        <Code>server.auth_required: disabledForLocalAddresses</Code>, the default).
-      </Text>
+      {security.data?.loginRule === 'localNetworkSkips' && (
+        <Text size="sm" c="dimmed">
+          Wondarr asks for this login when it is reached from outside your network (
+          <Code>server.auth_required: disabledForLocalAddresses</Code>, the default).
+        </Text>
+      )}
     </Stack>
   );
 }
@@ -507,20 +512,27 @@ function InstanceCard() {
 }
 
 /**
- * Settings → General: the API key, the login account, the optional metadata keys, the feedback token, update
+ * Settings → General: the API key, the login account, sign-in with a domain or through a proxy, the optional metadata keys, the feedback token, update
  * checks, and how this instance is reached.
  */
 export function GeneralSettingsPage() {
+  const { apiKey, user } = useAppConfig();
+
   return (
     <Stack gap="md">
       <Card withBorder padding="md">
         <Stack gap="lg">
           <Title order={4}>Security</Title>
-          <ApiKeyBlock />
-          <LoginBlock />
+          {apiKey !== null && <ApiKeyBlock apiKey={apiKey} />}
+          {/* A domain or proxy person without a Wondarr password has no login of their own to change. */}
+          {(user.id === null || user.hasPassword) && <LoginBlock />}
           <LocalHostBlock />
         </Stack>
       </Card>
+      <LoginRuleGate>
+        <DomainCard />
+        <ProxySignInCard />
+      </LoginRuleGate>
       <MetadataServicesCard />
       <FeedbackSettingsCard />
       <UpdatesCard />

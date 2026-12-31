@@ -1,5 +1,6 @@
 using Wondarr.Api.Health;
 using Wondarr.Core.HealthCheck;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Messaging;
 
 namespace Wondarr.Api.SignalR;
@@ -36,6 +37,7 @@ public sealed class HealthEventsRelay : IHandle<HealthCheckCompletedEvent>
             .ToList();
 
         return _broadcaster.BroadcastAsync(
+            AccessLevel.Admin,
             SignalRMessageNames.Health,
             "sync",
             resources,

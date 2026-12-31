@@ -31,12 +31,12 @@ function show(handler: FetchHandler) {
 }
 
 describe('ApiImage', () => {
-  it('asks for the picture with the API key, and lets go of it when it leaves the page', async () => {
+  it('asks for the picture on the session, and lets go of it when it leaves the page', async () => {
     const { mock, view } = show(() => new Response('picture'));
 
     expect(screen.getByText('Loading')).toBeInTheDocument();
     await waitFor(() => expect(view.container.querySelector('img')?.src).toBe('blob:picture'));
-    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Api-Key')).toBe('test-api-key');
+    expect(new Headers(mock.calls[0]?.init?.headers).get('X-Wondarr-Client')).toBe('test-client-token');
 
     view.unmount();
     expect(revoke).toHaveBeenCalledWith('blob:picture');

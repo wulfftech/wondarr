@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import type { AppConfig } from './bootstrap';
 import type { paths } from './schema';
+import { handleUnauthorized, sessionHeaders } from './session';
 
 /** The openapi-fetch client, typed from the generated schema. */
 export type ApiClient = ReturnType<typeof createClient<paths>>;
@@ -10,13 +11,22 @@ export function apiOrigin(config: AppConfig): string {
   return new URL(config.urlBase || '/', window.location.origin).toString().replace(/\/+$/, '');
 }
 
-/** Adds the API key the *arr convention expects to every request. */
-function apiKeyMiddleware(config: AppConfig): Middleware {
+/** Makes every request on the browser's session, and notices when that has ended. */
+function sessionMiddleware(config: AppConfig): Middleware {
   return {
     onRequest({ request }) {
-      request.headers.set('X-Api-Key', config.apiKey);
+      for (const [name, value] of Object.entries(sessionHeaders(config))) {
+        request.headers.set(name, value);
+      }
 
       return request;
+    },
+    onResponse({ response }) {
+      if (response.status === 401) {
+        void handleUnauthorized(config);
+      }
+
+      return undefined;
     },
   };
 }
@@ -27,7 +37,7 @@ function apiKeyMiddleware(config: AppConfig): Middleware {
  */
 export function createApiClient(config: AppConfig): ApiClient {
   const client = createClient<paths>({ baseUrl: apiOrigin(config) });
-  client.use(apiKeyMiddleware(config));
+  client.use(sessionMiddleware(config));
 
   return client;
 }

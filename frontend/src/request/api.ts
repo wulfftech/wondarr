@@ -6,10 +6,14 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import { createContext, use } from 'react';
 import type { RequestStatus } from '../components/RequestStatusBadge';
 
 /**
- * The request page's API (`RequestPageController`). It is not in the OpenAPI document, which describes what
+ * The request page's API (`RequestPageController`). The main app shows the same screens to a signed-in user by
+ * handing them its own `call` through `RequestApiContext`.
+ *
+ * It is not in the OpenAPI document, which describes what
  * the API key opens, so its shapes are written out here. The session is a cookie the browser keeps to
  * itself; there is no key, and nothing here imports the main app's client.
  */
@@ -90,7 +94,15 @@ export async function call<T>(path: string, method = 'GET', body?: unknown): Pro
   return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
-function problemText(body: string): string | null {
+/** Where the shared screens send their calls, and what their cached answers are filed under. */
+export interface RequestApi {
+  call: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+  keys: readonly string[];
+}
+
+export const RequestApiContext = createContext<RequestApi>({ call, keys: [] });
+
+export function problemText(body: string): string | null {
   try {
     const { detail } = JSON.parse(body) as { detail?: unknown };
 
@@ -113,9 +125,12 @@ export function onApiError(queryClient: QueryClient, error: unknown): void {
 }
 
 /** The signed-in requester, or `null` when there is no session. */
-export function useMe(): UseQueryResult<Me | null, Error> {
+export function useMe(enabled = true): UseQueryResult<Me | null, Error> {
+  const { call, keys } = use(RequestApiContext);
+
   return useQuery({
-    queryKey: ME_KEY,
+    queryKey: [...keys, ...ME_KEY],
+    enabled,
     queryFn: async (): Promise<Me | null> => {
       try {
         return await call<Me>('me');
@@ -132,6 +147,8 @@ export function useMe(): UseQueryResult<Me | null, Error> {
 
 /** Asks plex.tv for a sign-in and goes there; Plex sends the browser back to this page. */
 export function useStartSignIn(): UseMutationResult<void, Error, void> {
+  const { call } = use(RequestApiContext);
+
   return useMutation({
     mutationFn: async (): Promise<void> => {
       const { authUrl } = await call<{ authUrl: string }>('signin', 'POST');
@@ -146,6 +163,7 @@ export const SIGN_IN_POLL_MS = 3000;
 /** Whether the sign-in this browser started has gone through. Polls only while there is one waiting. */
 export function useSignInCheck(): UseQueryResult<SignInStatus, Error> {
   const queryClient = useQueryClient();
+  const { call } = use(RequestApiContext);
 
   return useQuery({
     queryKey: ['signin'],
@@ -166,6 +184,7 @@ export function useSignInCheck(): UseQueryResult<SignInStatus, Error> {
 /** Ends the session and forgets everything the page had read. */
 export function useSignOut(): UseMutationResult<void, Error, void> {
   const queryClient = useQueryClient();
+  const { call } = use(RequestApiContext);
 
   return useMutation({
     mutationFn: () => call<void>('signout', 'POST'),
@@ -178,8 +197,10 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
 
 /** One search. It is not repeated on its own: searches are limited, and a request updates its row here. */
 export function useSearch(kind: RequestKind, term: string): UseQueryResult<SearchResult[], Error> {
+  const { call, keys } = use(RequestApiContext);
+
   return useQuery({
-    queryKey: ['search', kind, term],
+    queryKey: [...keys, 'search', kind, term],
     enabled: term !== '',
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -190,8 +211,10 @@ export function useSearch(kind: RequestKind, term: string): UseQueryResult<Searc
 
 /** The requester's own requests. Songs arrive while the page is open, so the list is read again now and then. */
 export function useOwnRequests(): UseQueryResult<OwnRequest[], Error> {
+  const { call, keys } = use(RequestApiContext);
+
   return useQuery({
-    queryKey: REQUESTS_KEY,
+    queryKey: [...keys, ...REQUESTS_KEY],
     refetchInterval: 30_000,
     queryFn: () => call<OwnRequest[]>('requests'),
   });
@@ -200,12 +223,13 @@ export function useOwnRequests(): UseQueryResult<OwnRequest[], Error> {
 /** Asks for one search result, and shows what became of it in every search that lists it. */
 export function useCreateRequest(): UseMutationResult<{ status: RequestStatus }, Error, SearchResult> {
   const queryClient = useQueryClient();
+  const { call, keys } = use(RequestApiContext);
 
   return useMutation({
     mutationFn: ({ kind, source, id }: SearchResult) =>
       call<{ status: RequestStatus }>('requests', 'POST', { kind, source, id }),
     onSuccess: ({ status }, asked) => {
-      queryClient.setQueriesData<SearchResult[]>({ queryKey: ['search'] }, (results) =>
+      queryClient.setQueriesData<SearchResult[]>({ queryKey: [...keys, 'search'] }, (results) =>
         results?.map((result) =>
           result.kind === asked.kind && result.source === asked.source && result.id === asked.id
             ? { ...result, status }
@@ -213,13 +237,15 @@ export function useCreateRequest(): UseMutationResult<{ status: RequestStatus },
         ),
       );
     },
-    onSettled: () => Promise.all([invalidate(queryClient, ME_KEY), invalidate(queryClient, REQUESTS_KEY)]),
+    onSettled: () =>
+      Promise.all([invalidate(queryClient, [...keys, ...ME_KEY]), invalidate(queryClient, [...keys, ...REQUESTS_KEY])]),
   });
 }
 
 /** Takes back a request that still waits. */
 export function useCancelRequest(): UseMutationResult<void, Error, number> {
   const queryClient = useQueryClient();
+  const { call, keys } = use(RequestApiContext);
 
   return useMutation({
     mutationFn: async (id: number): Promise<void> => {
@@ -234,9 +260,12 @@ export function useCancelRequest(): UseMutationResult<void, Error, number> {
     },
     onSettled: () => {
       // The searches show "Requested" for it; they are read again when they are next on screen.
-      queryClient.removeQueries({ queryKey: ['search'], type: 'inactive' });
+      queryClient.removeQueries({ queryKey: [...keys, 'search'], type: 'inactive' });
 
-      return Promise.all([invalidate(queryClient, ME_KEY), invalidate(queryClient, REQUESTS_KEY)]);
+      return Promise.all([
+        invalidate(queryClient, [...keys, ...ME_KEY]),
+        invalidate(queryClient, [...keys, ...REQUESTS_KEY]),
+      ]);
     },
   });
 }

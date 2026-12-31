@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Searching;
 
 namespace Wondarr.Api.Release;
@@ -12,6 +14,7 @@ namespace Wondarr.Api.Release;
 /// the push but its title, protocol and outcome is logged (download URLs can carry tracker passkeys).
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/release/push")]
 public sealed class ReleasePushController : ControllerBase
 {
