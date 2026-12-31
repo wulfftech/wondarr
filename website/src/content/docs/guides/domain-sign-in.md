@@ -30,15 +30,15 @@ On a Samba domain, use **Join domain**.
 
 **Web addresses** are the names people open Wondarr by. They are needed for Windows sign-in, and changing them later needs an admin again.
 
-Then pick the **Allowed groups and users** and press **Save**. The box lists your domain's groups and users; type part of a name to narrow it. Disabled users and built-in groups such as Administrators are not listed. Members of a group inside an allowed group count too.
+Then add the **Allowed groups and users**, pick a [level](/wondarr/guides/users/) for each (new ones start at Read) and press **Save**. **Add a group or user** lists your domain's groups and users; type part of a name to narrow it. Disabled users and built-in groups such as Administrators are not listed. Members of a group inside an allowed group count too. A person in several allowed groups gets the highest level of them; a level set on the person in **Settings → Users** wins over the groups.
 
 ## Sign in
 
-On the login page, type the domain username as `name`, `DOMAIN\name` or `name@example.lan`. If Wondarr's own login has the same name, type `DOMAIN\name` for the domain account.
+On the login page, leave **Domain** picked and type the domain username as `name`, `DOMAIN\name` or `name@example.lan`. For a user with a password in Wondarr, pick **Local**. The password goes only where you picked.
 
 ## Windows sign-in
 
-Switch on **Windows sign-in** and save. The login page then has a **Sign in with Windows** button on computers. After it has worked once in a browser, that browser goes straight in from then on.
+Switch on **Windows sign-in** and save. The login page then has a **Sign in with Windows** button on computers. After it has worked once in a browser, that browser goes straight in from then on. When Windows sign-in fails or is refused, you get the login page.
 
 The browser has to be told that it may sign in to this address:
 
@@ -51,9 +51,9 @@ A person in very many groups has a large ticket. If the proxy answers with "400 
 
 ## What people who come in this way can do
 
-Everything in the app, except what would let them back in after you take them off the list: they do not see the API key, and cannot download or restore a backup, change Wondarr's own login, or change the sign-in settings. For those, sign in with Wondarr's own login.
+What their [level](/wondarr/guides/users/) allows. Admins from the domain see the API key and can back up and restore. Taking the level away does not take back a key they noted; change the key for that.
 
-For someone who should only ask for songs, use the [request page](/wondarr/guides/request-page/) instead. It has its own list of people.
+To turn an existing Wondarr user into the same person's domain account, [merge them](/wondarr/guides/users/#merge-with-a-domain-account).
 
 Wondarr asks the domain again every 15 minutes. Somebody whose account is disabled, whose password changed or who left the group is signed out then. While the domain does not answer, sessions go on for up to a day.
 
@@ -76,6 +76,10 @@ Press **Test** under **Domain**.
 | Allowed groups and users: Missing | The group or user no longer exists. |
 | Web addresses: Missing | The address is no longer registered. Press **Change** and save it again. |
 
-To leave, press **Leave domain**. With an admin's login Wondarr deletes the account; without one it stays in the domain and you delete it there.
+## Leave
+
+Press **Leave domain**. For each domain user, pick **Convert** (the default) or **Remove**. A converted user keeps their level and requests; one without a Wondarr password gets a link to choose one. Copy the links before you close the window: they work once, for seven days, and are shown only once. **Remove** deletes the user and their requests.
+
+With an admin's login Wondarr deletes its account in the domain; without one it stays there and you delete it.
 
 After you leave and connect again, **Sign in with Windows** can fail on a PC that used it before. The PC still holds a ticket for the old account, for up to 10 hours by default. Sign out of Windows and in again, or run `klist purge` on that PC. Typing the username and password works in the meantime.

@@ -6,13 +6,26 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useApiClient } from './context';
+import type { AccessLevel } from './access';
+import { useApiClient, useAppConfig } from './context';
 import { ApiError, FieldsError } from './errors';
+import { apiJson } from './json';
 import type { components } from './schema';
 
 /** Sign-in with an account of a Windows or Samba domain (Settings → General → Domain). */
 
-export type DomainSignIn = components['schemas']['DomainSignInResource'];
+// from the contract, replace with schema.d.ts
+export interface DomainAllowed {
+  sid: string;
+  name: string;
+  kind: DomainMatch['kind'];
+  access: AccessLevel;
+}
+
+// from the contract, replace with schema.d.ts
+export type DomainSignIn = Omit<components['schemas']['DomainSignInResource'], 'allowed'> & {
+  allowed: DomainAllowed[];
+};
 export type DomainCheckItem = components['schemas']['DomainCheckItem'];
 export type DomainMatch = components['schemas']['DomainMatch'];
 
@@ -26,6 +39,18 @@ export interface DomainPlace {
 export interface AdminLogin {
   adminUsername: string;
   adminPassword: string;
+}
+
+// from the contract, replace with schema.d.ts
+export interface LeaveDomain extends AdminLogin {
+  /** A domain user who is not named is converted. */
+  users: { id: number; action: 'convert' | 'remove' }[];
+}
+
+// from the contract, replace with schema.d.ts
+export interface LeftDomain {
+  state: DomainSignIn;
+  links: { id: number; name: string; url: string; expiresAt: string }[];
 }
 
 export const DOMAIN_SIGN_IN_QUERY_KEY = ['domain-sign-in'] as const;
@@ -45,7 +70,7 @@ export function useDomainSignIn(): UseQueryResult<DomainSignIn, Error> {
         throw new ApiError(response.status, 'The domain settings could not be read.');
       }
 
-      return data;
+      return data as DomainSignIn;
     },
   });
 }
@@ -76,7 +101,7 @@ export function useDomainDirectory(term: string, enabled: boolean): UseQueryResu
 }
 
 interface Answer {
-  data?: DomainSignIn | undefined;
+  data?: components['schemas']['DomainSignInResource'] | undefined;
   error?: unknown;
   response: Response;
 }
@@ -98,7 +123,7 @@ function useDomainChange<T>(
         throw new FieldsError(response.status, error, REFUSED);
       }
 
-      return data;
+      return data as DomainSignIn;
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(DOMAIN_SIGN_IN_QUERY_KEY, settings);
@@ -122,9 +147,10 @@ export function useConnectDomain(): UseMutationResult<DomainSignIn, Error, void>
 export function useSaveDomainSignIn(): UseMutationResult<
   DomainSignIn,
   Error,
-  { allowed: string[]; windowsSignIn: boolean }
+  { allowed: { sid: string; access: AccessLevel }[]; windowsSignIn: boolean }
 > {
-  return useDomainChange((client, body) => client.PUT('/api/v1/config/domain-sign-in', { body }));
+  // from the contract, replace with schema.d.ts: the cast goes once the schema has the levels.
+  return useDomainChange((client, body) => client.PUT('/api/v1/config/domain-sign-in', { body: body as never }));
 }
 
 /** Replaces the web addresses, with an admin's login. */
@@ -132,9 +158,19 @@ export function useSetDomainHosts(): UseMutationResult<DomainSignIn, Error, Admi
   return useDomainChange((client, body) => client.POST('/api/v1/config/domain-sign-in/hosts', { body }));
 }
 
-/** Leaves the domain; with an admin's login the account there is deleted too. */
-export function useLeaveDomain(): UseMutationResult<DomainSignIn, Error, AdminLogin> {
-  return useDomainChange((client, body) => client.POST('/api/v1/config/domain-sign-in/leave', { body }));
+/**
+ * Leaves the domain; with an admin's login the account there is deleted too. The caller puts `state` in place once
+ * the links have been seen.
+ */
+export function useLeaveDomain(): UseMutationResult<LeftDomain, Error, LeaveDomain> {
+  const config = useAppConfig();
+
+  return useMutation({
+    // Neither the admin's password nor the links stay in the mutation cache.
+    gcTime: 0,
+    mutationFn: (body: LeaveDomain) =>
+      apiJson<LeftDomain>(config, '/api/v1/config/domain-sign-in/leave', REFUSED, 'POST', body),
+  });
 }
 
 /** Makes the command an admin can run instead of typing a login into Wondarr. */

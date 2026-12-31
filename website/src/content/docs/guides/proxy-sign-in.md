@@ -5,7 +5,7 @@ description: Let Authelia, Authentik or another sign-in proxy sign people in to 
 
 A reverse proxy with its own sign-in, such as Authelia or Authentik, tells the app behind it who signed in by adding a header with the person's name. Wondarr can use that name instead of asking for its own login.
 
-It works beside Wondarr's login. The login stays as the way in when the proxy is down, and for the things only it may do.
+It works beside Wondarr's login. The login stays as the way in when the proxy is down.
 
 ## Switch it on
 
@@ -13,7 +13,7 @@ It works beside Wondarr's login. The login stays as the way in when the proxy is
 2. Under **Proxy sign-in**, press **Require the login everywhere** if the button is there. With the login skipped for your own network, a list of allowed people would keep nobody out.
 3. Press **Copy key** and add the header to the proxy, in the place that asks for the sign-in. See the examples below.
 4. Set **User header** to the header your proxy sends the name in: `Remote-User` for Authelia, `X-authentik-username` for Authentik.
-5. Add the **Allowed users**, by the name the proxy sends.
+5. Add the **Allowed users**, by the name the proxy sends, and pick a [level](/wondarr/guides/users/) for each. New ones start at Read.
 6. Open Wondarr through the proxy, switch on **Sign in through the proxy** and press **Save**.
 
 Wondarr tests the proxy before it switches on. The test sends a request through the proxy with a made-up name in the user header. The key has to arrive, and the made-up name must not.
@@ -73,8 +73,6 @@ http:
 
 ## What people who come in this way can do
 
-Everything in the app, except what would let them back in after you take them off the list: they do not see the API key, and cannot download or restore a backup, change Wondarr's own login, or change the sign-in settings. For those, sign in with Wondarr's own login: **Settings → General → Sign in with Wondarr's own login**.
-
-For someone who should only ask for songs, use the [request page](/wondarr/guides/request-page/) instead. It has its own list of people: taking somebody off the list here does not take them off that one.
+What their [level](/wondarr/guides/users/) allows. A level set on the person in **Settings → Users** wins over the one on the list. Admins see the API key and can back up and restore.
 
 A session lasts seven days at most. It ends at once when you take the person off the list, make a new key or switch proxy sign-in off, and when the proxy names somebody else.

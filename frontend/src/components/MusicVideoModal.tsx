@@ -432,6 +432,25 @@ function ManageView({
   );
 }
 
+/** The song's video to look at, with nothing that changes it. */
+export function MusicVideoView({ songId }: { songId: number }) {
+  const video = useSongMusicVideo(songId);
+
+  if (video.isPending) {
+    return <LoadingState />;
+  }
+
+  if (video.error !== null) {
+    return <ErrorState message={video.error.message} />;
+  }
+
+  if (video.data === null) {
+    return null;
+  }
+
+  return <ChosenVideo video={video.data} />;
+}
+
 export interface MusicVideoPanelProps {
   /** The song whose video this is. */
   songId: number;

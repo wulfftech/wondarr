@@ -21,6 +21,7 @@ import {
   Inbox,
   Library,
   Moon,
+  Music,
   Plus,
   Radio,
   ScrollText,
@@ -34,6 +35,7 @@ import {
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useEventStreamConnected } from '../app/signalr';
+import { useAccess } from '../api/access';
 import { useAppConfig } from '../api/context';
 import { useHealth } from '../api/hooks';
 import { useMusicVideoMatchSummary } from '../api/musicVideoMatch';
@@ -41,19 +43,23 @@ import { useMusicVideosEnabled } from '../api/musicVideos';
 import { useMatchQueueTotal } from '../api/references';
 import { useRequestStatus } from '../api/requests';
 import { isProblem } from '../api/types';
+import { useMe } from '../request/api';
 import iconUrl from '../../public/icon.svg';
 import { FeedbackButton } from './FeedbackButton';
 import { UpdateBadge } from './UpdateBadge';
+import { UserMenu } from './UserMenu';
 
+/** `level` is the lowest that sees the item. */
 const NAV_ITEMS = [
-  { to: '/library', match: ['/library', '/song'], label: 'Library', icon: Library },
-  { to: '/add', match: ['/add'], label: 'Add songs', icon: Plus },
-  { to: '/wanted', match: ['/wanted'], label: 'Wanted', icon: Star },
-  { to: '/discover', match: ['/discover'], label: 'Discover', icon: Radio },
-  { to: '/match', match: ['/match'], label: 'Match', icon: GitMerge },
-  { to: '/requests', match: ['/requests'], label: 'Requests', icon: Inbox },
-  { to: '/activity', match: ['/activity'], label: 'Activity', icon: Activity },
-  { to: '/settings', match: ['/settings'], label: 'Settings', icon: Settings },
+  { to: '/library', match: ['/library', '/song'], label: 'Library', icon: Library, level: 'read' },
+  { to: '/request-music', match: ['/request-music'], label: 'Request', icon: Music, level: 'read' },
+  { to: '/add', match: ['/add'], label: 'Add songs', icon: Plus, level: 'manage' },
+  { to: '/wanted', match: ['/wanted'], label: 'Wanted', icon: Star, level: 'manage' },
+  { to: '/discover', match: ['/discover'], label: 'Discover', icon: Radio, level: 'manage' },
+  { to: '/match', match: ['/match'], label: 'Match', icon: GitMerge, level: 'manage' },
+  { to: '/requests', match: ['/requests'], label: 'Requests', icon: Inbox, level: 'manage' },
+  { to: '/activity', match: ['/activity'], label: 'Activity', icon: Activity, level: 'manage' },
+  { to: '/settings', match: ['/settings'], label: 'Settings', icon: Settings, level: 'admin' },
 ] as const;
 
 /** Under System, which opens by itself while one of them is on screen. */
@@ -71,8 +77,8 @@ function isOpen(pathname: string, match: readonly string[]): boolean {
 }
 
 /** The count of health checks that are not `ok`, or `null` while the list is unknown. */
-function useProblemCount(): number | null {
-  const health = useHealth();
+function useProblemCount(ask: boolean): number | null {
+  const health = useHealth(ask);
 
   return health.data === undefined ? null : health.data.filter(isProblem).length;
 }
@@ -142,12 +148,15 @@ function matchBadgeLabel(files: number, videos: number): string {
   return `${String(files + videos)} to review: ${parts.join(', ')}`;
 }
 
-/** The *arr shell: a fixed navbar, a header with the instance name, health, feedback and the theme toggle. */
+/** The *arr shell: a fixed navbar, a header with the instance name, health, feedback, theme and the user menu. */
 export function AppLayout() {
   const { instanceName } = useAppConfig();
-  const problemCount = useProblemCount();
-  const matchTotal = useMatchQueueTotal();
-  const videosEnabled = useMusicVideosEnabled();
+  const { level, can } = useAccess();
+  const manages = can('manage');
+  const admin = can('admin');
+  const problemCount = useProblemCount(admin);
+  const matchTotal = useMatchQueueTotal(manages);
+  const videosEnabled = useMusicVideosEnabled(manages);
   const videoSummary = useMusicVideoMatchSummary(videosEnabled);
   // Unmatched videos are not in the library, so there is nothing to do for them: only the ambiguous ones count.
   const videoAmbiguous = videosEnabled ? Number(videoSummary.data?.ambiguous ?? 0) : 0;
@@ -155,7 +164,9 @@ export function AppLayout() {
   const videosLoading = videosEnabled && videoSummary.data === undefined && !videoSummary.isError;
   const matchBadge = videosLoading ? 0 : (matchTotal ?? 0) + videoAmbiguous;
   const showDisconnected = useAfterGrace(!useEventStreamConnected(), DISCONNECTED_GRACE_MS);
-  const requests = useRequestStatus().data;
+  const requests = useRequestStatus(manages).data;
+  // A Read user asks for music inside the app; the call answers 404 while that is switched off.
+  const mayRequest = useMe(level === 'read').data != null;
   const pendingRequests = Number(requests?.pending ?? 0);
   const { pathname } = useLocation();
   const [navOpened, { toggle: toggleNav, close: closeNav }] = useDisclosure(false);
@@ -206,67 +217,74 @@ export function AppLayout() {
             <VisuallyHidden aria-live="polite" role="status">
               {showDisconnected ? DISCONNECTED_MESSAGE : ''}
             </VisuallyHidden>
-            <UpdateBadge />
+            {admin && <UpdateBadge />}
             {problemCount !== null && <HealthBadge count={problemCount} />}
-            <FeedbackButton />
+            {manages && <FeedbackButton />}
             <ColorSchemeToggle />
+            <UserMenu />
           </Group>
         </Group>
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
-        {NAV_ITEMS.filter(({ to }) => to !== '/requests' || requests?.enabled === true).map(
-          ({ to, match, label, icon: Icon }) => (
-            <MantineNavLink
-              key={to}
-              component={NavLink}
-              to={to}
-              active={isOpen(pathname, match)}
-              label={label}
-              // Following the link to the page already open changes no pathname, so close on the tap itself.
-              onClick={closeNav}
-              leftSection={<Icon size={16} />}
-              rightSection={
-                label === 'Match' && matchBadge > 0 ? (
-                  <Badge variant="light" color="yellow" aria-label={matchBadgeLabel(matchTotal ?? 0, videoAmbiguous)}>
-                    {matchBadge}
-                  </Badge>
-                ) : label === 'Requests' && pendingRequests > 0 ? (
-                  <Badge
-                    variant="light"
-                    color="yellow"
-                    aria-label={
-                      pendingRequests === 1 ? '1 pending request' : `${String(pendingRequests)} pending requests`
-                    }
-                  >
-                    {pendingRequests}
-                  </Badge>
-                ) : undefined
-              }
-            />
-          ),
+        {NAV_ITEMS.filter((item) => {
+          if (item.to === '/request-music') {
+            return level === 'read' && mayRequest;
+          }
+
+          return can(item.level) && (item.to !== '/requests' || requests?.enabled === true);
+        }).map(({ to, match, label, icon: Icon }) => (
+          <MantineNavLink
+            key={to}
+            component={NavLink}
+            to={to}
+            active={isOpen(pathname, match)}
+            label={label}
+            // Following the link to the page already open changes no pathname, so close on the tap itself.
+            onClick={closeNav}
+            leftSection={<Icon size={16} />}
+            rightSection={
+              label === 'Match' && matchBadge > 0 ? (
+                <Badge variant="light" color="yellow" aria-label={matchBadgeLabel(matchTotal ?? 0, videoAmbiguous)}>
+                  {matchBadge}
+                </Badge>
+              ) : label === 'Requests' && pendingRequests > 0 ? (
+                <Badge
+                  variant="light"
+                  color="yellow"
+                  aria-label={
+                    pendingRequests === 1 ? '1 pending request' : `${String(pendingRequests)} pending requests`
+                  }
+                >
+                  {pendingRequests}
+                </Badge>
+              ) : undefined
+            }
+          />
+        ))}
+        {admin && (
+          <MantineNavLink
+            component="button"
+            type="button"
+            label="System"
+            leftSection={<Server size={16} />}
+            childrenOffset="md"
+            opened={systemOpened}
+            onChange={setSystemOpened}
+          >
+            {SYSTEM_ITEMS.map(({ to, match, label, icon: Icon }) => (
+              <MantineNavLink
+                key={to}
+                component={NavLink}
+                to={to}
+                active={isOpen(pathname, match)}
+                label={label}
+                onClick={closeNav}
+                leftSection={<Icon size={16} />}
+              />
+            ))}
+          </MantineNavLink>
         )}
-        <MantineNavLink
-          component="button"
-          type="button"
-          label="System"
-          leftSection={<Server size={16} />}
-          childrenOffset="md"
-          opened={systemOpened}
-          onChange={setSystemOpened}
-        >
-          {SYSTEM_ITEMS.map(({ to, match, label, icon: Icon }) => (
-            <MantineNavLink
-              key={to}
-              component={NavLink}
-              to={to}
-              active={isOpen(pathname, match)}
-              label={label}
-              onClick={closeNav}
-              leftSection={<Icon size={16} />}
-            />
-          ))}
-        </MantineNavLink>
       </AppShell.Navbar>
 
       <AppShell.Main>

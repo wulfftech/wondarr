@@ -15,10 +15,15 @@ import { problemError } from './songs';
 
 export type MusicRequestResource = components['schemas']['MusicRequestResource'];
 export type MusicRequestPage = components['schemas']['PagingResourceOfMusicRequestResource'];
-export type MusicRequestStatusResource = components['schemas']['MusicRequestStatusResource'];
-export type RequesterResource = components['schemas']['RequesterResource'];
+// from the contract, replace with schema.d.ts
+export type MusicRequestStatusResource = components['schemas']['MusicRequestStatusResource'] & {
+  usersMayRequest: boolean;
+};
+// from the contract, replace with schema.d.ts
+export type RequesterResource = components['schemas']['RequesterResource'] & { provider: string };
 export type RequesterInputResource = components['schemas']['RequesterInputResource'];
-export type RequestSettingsResource = components['schemas']['RequestSettingsResource'];
+// from the contract, replace with schema.d.ts
+export type RequestSettingsResource = components['schemas']['RequestSettingsResource'] & { usersMayRequest: boolean };
 
 /** Everything below hangs off this key, so one `request` push refreshes the list, the badge and the counts. */
 export const REQUESTS_QUERY_KEY = ['requests'] as const;
@@ -26,11 +31,12 @@ export const REQUESTS_QUERY_KEY = ['requests'] as const;
 const REQUESTERS_KEY = [...REQUESTS_QUERY_KEY, 'requesters'] as const;
 
 /** Whether the request page is on, and how many requests wait. */
-export function useRequestStatus(): UseQueryResult<MusicRequestStatusResource, Error> {
+export function useRequestStatus(enabled = true): UseQueryResult<MusicRequestStatusResource, Error> {
   const client = useApiClient();
 
   return useQuery({
     queryKey: [...REQUESTS_QUERY_KEY, 'status'],
+    enabled,
     queryFn: async (): Promise<MusicRequestStatusResource> => {
       const { data, response } = await client.GET('/api/v1/request/status');
 
@@ -38,7 +44,7 @@ export function useRequestStatus(): UseQueryResult<MusicRequestStatusResource, E
         throw new ApiError(response.status, 'The request status could not be read.');
       }
 
-      return data;
+      return data as MusicRequestStatusResource;
     },
   });
 }
@@ -98,7 +104,7 @@ export function useRequesters(): UseQueryResult<RequesterResource[], Error> {
         throw new ApiError(response.status, 'The requesters could not be read.');
       }
 
-      return data;
+      return data as RequesterResource[];
     },
   });
 }
@@ -131,7 +137,7 @@ export function useUpdateRequester(): UseMutationResult<
         throw problemError(response.status, error, 'The requester could not be saved. Try again.');
       }
 
-      return data;
+      return data as RequesterResource;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: REQUESTERS_KEY }),
   });
@@ -150,7 +156,7 @@ export function useRequestSettings(): UseQueryResult<RequestSettingsResource, Er
         throw new ApiError(response.status, 'The request settings could not be read.');
       }
 
-      return data;
+      return data as RequestSettingsResource;
     },
   });
 }
@@ -168,7 +174,7 @@ export function useSaveRequestSettings(): UseMutationResult<RequestSettingsResou
         throw problemError(response.status, error, 'The request settings could not be saved. Try again.');
       }
 
-      return data;
+      return data as RequestSettingsResource;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: REQUESTS_QUERY_KEY }),
   });

@@ -1,4 +1,16 @@
+import { isAccessLevel, type AccessLevel } from './access';
 import { ApiError } from './errors';
+
+// from the contract, replace with schema.d.ts
+/** Who `initialize.json` says is signed in. */
+export interface CurrentUser {
+  /** `null` for a caller without an account. */
+  id: number | null;
+  name: string | null;
+  access: AccessLevel;
+  source: 'local' | 'domain' | 'proxy' | 'none';
+  hasPassword: boolean;
+}
 
 /** What `initialize.json` hands the SPA (see `InitializeController` in the API host). */
 export interface AppConfig {
@@ -11,8 +23,8 @@ export interface AppConfig {
    * works on its session (see `session.ts`) and never sends the key. Never log this.
    */
   apiKey: string | null;
-  /** Whether this session may change who gets in; false for somebody who came in through the proxy. */
-  managesAccess: boolean;
+  /** Who is signed in and at what level. */
+  user: CurrentUser;
   /** The configured URL base, or an empty string for the site root. */
   urlBase: string;
   /** The display name of this instance. */
@@ -39,6 +51,22 @@ function readString(source: Record<string, unknown>, key: string): string {
   }
 
   return value;
+}
+
+function readUser(value: unknown): CurrentUser {
+  if (!isRecord(value) || !isAccessLevel(value.access)) {
+    throw new TypeError('initialize.json is missing "user".');
+  }
+
+  const source = value.source;
+
+  return {
+    id: typeof value.id === 'number' ? value.id : null,
+    name: typeof value.name === 'string' ? value.name : null,
+    access: value.access,
+    source: source === 'local' || source === 'domain' || source === 'proxy' ? source : 'none',
+    hasPassword: value.hasPassword === true,
+  };
 }
 
 /** The relative URL that ends the session and lands on the login page. */
@@ -82,8 +110,9 @@ export async function loadAppConfig(fetchImpl: typeof fetch = fetch): Promise<Ap
   return {
     apiRoot: readString(payload, 'apiRoot'),
     clientToken: readString(payload, 'clientToken'),
-    apiKey: payload.apiKey === null ? null : readString(payload, 'apiKey'),
-    managesAccess: payload.managesAccess === true,
+    // Only an Admin is given the key.
+    apiKey: payload.apiKey === null || payload.apiKey === undefined ? null : readString(payload, 'apiKey'),
+    user: readUser(payload.user),
     urlBase: readString(payload, 'urlBase'),
     instanceName: readString(payload, 'instanceName'),
     version: readString(payload, 'version'),

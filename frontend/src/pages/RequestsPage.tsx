@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Group, NumberInput, Stack, Switch, Table, Tabs, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Card, Group, NumberInput, Stack, Switch, Table, Tabs, Text, Title } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -196,6 +196,9 @@ function RequesterRow({
         </Text>
       </Table.Td>
       <Table.Td>
+        <Badge variant="light">{requester.provider === 'account' ? 'Wondarr' : 'Plex'}</Badge>
+      </Table.Td>
+      <Table.Td>
         <ApprovalControl
           aria-label={`Approval, ${requester.name}`}
           value={requester.approval}
@@ -243,11 +246,12 @@ function RequestersTab() {
       )}
 
       <Card withBorder padding="md">
-        <Table.ScrollContainer minWidth={720}>
+        <Table.ScrollContainer minWidth={820}>
           <Table verticalSpacing="xs">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Requester</Table.Th>
+                <Table.Th w={100}>Sign-in</Table.Th>
                 <Table.Th w={150}>Approval</Table.Th>
                 <Table.Th w={150}>Songs per week</Table.Th>
                 <Table.Th w={110}>This week</Table.Th>

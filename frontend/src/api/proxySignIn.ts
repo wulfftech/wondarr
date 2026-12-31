@@ -5,6 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { AccessLevel } from './access';
 import { apiOrigin } from './client';
 import { useApiClient, useAppConfig } from './context';
 import { ApiError, FieldsError } from './errors';
@@ -13,13 +14,22 @@ import { sessionFetch } from './session';
 
 /** Sign-in by a reverse proxy that names the person in a header (Settings → General → Proxy sign-in). */
 
-export type ProxySignIn = components['schemas']['ProxySignInResource'];
+// from the contract, replace with schema.d.ts
+export interface ProxyAllowed {
+  name: string;
+  access: AccessLevel;
+}
+
+// from the contract, replace with schema.d.ts
+export type ProxySignIn = Omit<components['schemas']['ProxySignInResource'], 'allowedUsers'> & {
+  allowedUsers: ProxyAllowed[];
+};
 export type ProxyCheckResult = components['schemas']['ProxyCheckResult'];
 
 export interface ProxySignInUpdate {
   enabled: boolean;
   userHeader: string;
-  allowedUsers: string[];
+  allowedUsers: ProxyAllowed[];
 }
 
 export const PROXY_SIGN_IN_QUERY_KEY = ['proxy-sign-in'] as const;
@@ -37,7 +47,7 @@ export function useProxySignIn(): UseQueryResult<ProxySignIn, Error> {
         throw new ApiError(response.status, 'The proxy sign-in settings could not be read.');
       }
 
-      return data;
+      return data as unknown as ProxySignIn;
     },
   });
 }
@@ -49,13 +59,16 @@ export function useSaveProxySignIn(): UseMutationResult<ProxySignIn, Error, Prox
 
   return useMutation({
     mutationFn: async (body: ProxySignInUpdate): Promise<ProxySignIn> => {
-      const { data, error, response } = await client.PUT('/api/v1/config/proxy-sign-in', { body });
+      const { data, error, response } = await client.PUT('/api/v1/config/proxy-sign-in', {
+        // from the contract, replace with schema.d.ts: the cast goes once the schema has the levels.
+        body: body as never,
+      });
 
       if (!response.ok || data === undefined) {
         throw new FieldsError(response.status, error, 'The proxy sign-in settings could not be saved.');
       }
 
-      return data;
+      return data as unknown as ProxySignIn;
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(PROXY_SIGN_IN_QUERY_KEY, settings);
@@ -76,7 +89,7 @@ export function useNewProxyKey(): UseMutationResult<ProxySignIn, Error, void> {
         throw new ApiError(response.status, 'A new key could not be made.');
       }
 
-      return data;
+      return data as unknown as ProxySignIn;
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(PROXY_SIGN_IN_QUERY_KEY, settings);

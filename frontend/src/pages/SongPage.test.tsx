@@ -274,7 +274,7 @@ describe('SongPage', () => {
     expect(screen.getByText('disco')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Monitored' })).toBeChecked();
     expect(screen.getAllByLabelText('Quality profile')[0]).toHaveValue('Standard 320');
-    expect(document.querySelector('img')).toHaveAttribute('src', expect.stringContaining('coverartarchive.org'));
+    expect(document.querySelector('main img')).toHaveAttribute('src', expect.stringContaining('coverartarchive.org'));
     await waitFor(() => expect(document.title).toBe('Daft Punk - Get Lucky · Wondarr'));
   });
 
@@ -333,7 +333,7 @@ describe('SongPage', () => {
 
     await screen.findByRole('heading', { name: 'Get Lucky' });
     await waitFor(() =>
-      expect(document.querySelector('img')).toHaveAttribute('src', expect.stringContaining('dzcdn.net')),
+      expect(document.querySelector('main img')).toHaveAttribute('src', expect.stringContaining('dzcdn.net')),
     );
   });
 

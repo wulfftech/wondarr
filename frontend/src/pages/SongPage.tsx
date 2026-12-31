@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useAccess } from '../api/access';
 import { ApiError } from '../api/errors';
 import { useMusicVideosEnabled } from '../api/musicVideos';
 import { useLibraries, useQualityDefinitions, useQualityProfiles } from '../api/profiles';
@@ -81,9 +82,12 @@ export function SongPage() {
   const definitions = useQualityDefinitions();
   const update = useUpdateSong();
   const search = useSongSearchCommand();
-  const musicVideos = useMusicVideosEnabled();
+  const canChange = useAccess().can('manage');
+  const videosEnabled = useMusicVideosEnabled(canChange);
 
   const data = song.data;
+  // A Read user may not read the setting: the tab is there when the song has a video to look at.
+  const musicVideos = canChange ? videosEnabled : data?.musicVideo != null;
 
   useRefreshSongLookups(data);
 
@@ -105,6 +109,7 @@ export function SongPage() {
   const requested = params.get('tab');
   const active: SongTab =
     TABS.includes(requested as SongTab) &&
+    (canChange || (requested !== 'history' && requested !== 'queue')) &&
     (requested !== 'lastfm' || lastFm !== null) &&
     (requested !== 'musicvideo' || musicVideos)
       ? (requested as SongTab)
@@ -131,6 +136,7 @@ export function SongPage() {
   return (
     <Stack gap="lg">
       <SongHeader
+        readOnly={!canChange}
         song={data}
         details={details.data}
         profiles={profileList}
@@ -189,14 +195,15 @@ export function SongPage() {
           {lastFm !== null && <Tabs.Tab value="lastfm">Last.fm</Tabs.Tab>}
           <Tabs.Tab value="lyrics">Lyrics</Tabs.Tab>
           {musicVideos && <Tabs.Tab value="musicvideo">Music video</Tabs.Tab>}
-          <Tabs.Tab value="history">History</Tabs.Tab>
-          <Tabs.Tab value="queue">Queue &amp; blocklist</Tabs.Tab>
+          {canChange && <Tabs.Tab value="history">History</Tabs.Tab>}
+          {canChange && <Tabs.Tab value="queue">Queue &amp; blocklist</Tabs.Tab>}
         </Tabs.List>
 
         {/* Only the open tab is mounted, so nothing a tab asks for is fetched before it is opened. */}
         <Tabs.Panel value="file" pt="md">
           {active === 'file' && (
             <FileTab
+              readOnly={!canChange}
               song={data}
               qualityNames={qualityNames}
               onSearch={startSearch}
@@ -227,7 +234,11 @@ export function SongPage() {
         {musicVideos && (
           <Tabs.Panel value="musicvideo" pt="md">
             {active === 'musicvideo' && (
-              <MusicVideoTab songId={songId} durationMs={data.durationMs === null ? null : Number(data.durationMs)} />
+              <MusicVideoTab
+                readOnly={!canChange}
+                songId={songId}
+                durationMs={data.durationMs === null ? null : Number(data.durationMs)}
+              />
             )}
           </Tabs.Panel>
         )}
@@ -252,16 +263,20 @@ export function SongPage() {
         </Tabs.Panel>
       </Tabs>
 
-      <ChangeAlbumModal song={data} opened={dialog === 'album'} onClose={close} />
-      <ConvertSongModal song={data} opened={dialog === 'convert'} onClose={close} />
-      <MoveSongModal song={data} opened={dialog === 'move'} onClose={close} />
-      <RemoveFileModal song={data} opened={dialog === 'removeFile'} onClose={close} />
-      <DeleteSongModal
-        song={data}
-        opened={dialog === 'delete'}
-        onClose={close}
-        onDeleted={() => void navigate('/library')}
-      />
+      {canChange && (
+        <>
+          <ChangeAlbumModal song={data} opened={dialog === 'album'} onClose={close} />
+          <ConvertSongModal song={data} opened={dialog === 'convert'} onClose={close} />
+          <MoveSongModal song={data} opened={dialog === 'move'} onClose={close} />
+          <RemoveFileModal song={data} opened={dialog === 'removeFile'} onClose={close} />
+          <DeleteSongModal
+            song={data}
+            opened={dialog === 'delete'}
+            onClose={close}
+            onDeleted={() => void navigate('/library')}
+          />
+        </>
+      )}
     </Stack>
   );
 }

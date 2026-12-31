@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DomainCheckItem, DomainMatch, DomainSignIn } from '../../api/domainSignIn';
 import { HEALTH_ENTRIES, SYSTEM_STATUS } from '../../test/fixtures';
-import { createTestConfig, installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
+import { installFetch, jsonResponse, renderApp, resetLocation } from '../../test/helpers';
 
 const NOT_CONNECTED: DomainSignIn = {
   connected: false,
@@ -23,8 +23,8 @@ const CONNECTED: DomainSignIn = {
   accountName: 'WONDARR$',
   hosts: ['wondarr.example.lan'],
   allowed: [
-    { sid: 'S-1-5-21-1-2-3-1105', name: 'Wondarr Users', kind: 'group' },
-    { sid: 'S-1-5-21-1-2-3-1106', name: 'alice', kind: 'user' },
+    { sid: 'S-1-5-21-1-2-3-1105', name: 'Wondarr Users', kind: 'group', access: 'manage' },
+    { sid: 'S-1-5-21-1-2-3-1106', name: 'alice', kind: 'user', access: 'read' },
   ],
 };
 const DIRECTORY: DomainMatch[] = [
@@ -32,13 +32,24 @@ const DIRECTORY: DomainMatch[] = [
   { sid: 'S-1-5-21-1-2-3-1105', name: 'Wondarr Users', fullName: null, kind: 'group' },
   { sid: 'S-1-5-21-1-2-3-1108', name: 'bob', fullName: 'Robert Example', kind: 'user' },
 ];
+const LEFT = { state: NOT_CONNECTED, links: [] };
+
+/** A domain user as Settings → Users has them. */
+function domainUser(id: number, name: string, extra: Record<string, unknown> = {}) {
+  return { id, name, domainName: name, hasPassword: false, isLastAdmin: false, ...extra };
+}
+
 const COMMAND = "New-ADComputer WONDARR -AccountPassword 'made-up'";
 
 let calls: { path: string; method: string; body: unknown }[];
+let users: unknown[];
 
 beforeEach(() => {
   resetLocation('/settings/general');
   calls = [];
+  // jsdom has no scrollIntoView, which Mantine's combobox calls as it opens.
+  Element.prototype.scrollIntoView = vi.fn();
+  users = [];
 });
 
 afterEach(() => {
@@ -52,7 +63,8 @@ function refusal(field: string, message: string): Response {
 function install(start: DomainSignIn, answers: Record<string, () => Response> = {}): void {
   installFetch(async (url, init) => {
     const input = vi.mocked(fetch).mock.calls.at(-1)?.[0];
-    const text = input instanceof Request ? await input.clone().text() : '';
+    const text =
+      input instanceof Request ? await input.clone().text() : typeof init?.body === 'string' ? init.body : '';
     const path = new URL(url, 'http://localhost').pathname;
     const method = init?.method ?? 'GET';
 
@@ -69,6 +81,10 @@ function install(start: DomainSignIn, answers: Record<string, () => Response> = 
       }
 
       return answers[`${method} ${action}`]?.() ?? jsonResponse(start);
+    }
+
+    if (path === '/api/v1/user') {
+      return jsonResponse(users);
     }
 
     if (path === '/api/v1/config/security') {
@@ -177,7 +193,7 @@ describe('DomainCard', () => {
     const toggle = await screen.findByRole('switch', { name: 'Windows sign-in' });
     const card = within(toggle.closest('form') as HTMLFormElement);
     await user.click(toggle);
-    const picker = card.getByRole('combobox', { name: 'Allowed groups and users' });
+    const picker = card.getByRole('combobox', { name: 'Add a group or user' });
     await user.click(picker);
 
     // Everything is there before anything is typed, except what is on the list already.
@@ -195,7 +211,11 @@ describe('DomainCard', () => {
 
     expect(await card.findByText('Saved')).toBeInTheDocument();
     expect(sent('')).toEqual({
-      allowed: ['S-1-5-21-1-2-3-1105', 'S-1-5-21-1-2-3-1106', 'S-1-5-21-1-2-3-1108'],
+      allowed: [
+        { sid: 'S-1-5-21-1-2-3-1105', access: 'manage' },
+        { sid: 'S-1-5-21-1-2-3-1106', access: 'read' },
+        { sid: 'S-1-5-21-1-2-3-1108', access: 'read' },
+      ],
       windowsSignIn: true,
     });
   });
@@ -205,7 +225,7 @@ describe('DomainCard', () => {
     install(CONNECTED);
     renderApp();
 
-    await user.type(await screen.findByRole('combobox', { name: 'Allowed groups and users' }), 'nobody{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Add a group or user' }), 'nobody{Enter}');
 
     expect(await screen.findByText('No matches')).toBeInTheDocument();
     await user.keyboard('{Enter}');
@@ -217,7 +237,7 @@ describe('DomainCard', () => {
     install(CONNECTED, { 'GET /directory': () => refusal('controller', 'The domain controller does not answer.') });
     renderApp();
 
-    await user.click(await screen.findByRole('combobox', { name: 'Allowed groups and users' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Add a group or user' }));
 
     expect(await screen.findByText('The domain controller does not answer.')).toBeInTheDocument();
   });
@@ -244,7 +264,7 @@ describe('DomainCard', () => {
 
   it('leaves without an admin login, after saying what stays behind', async () => {
     const user = userEvent.setup();
-    install(CONNECTED, { 'POST /leave': () => jsonResponse(NOT_CONNECTED) });
+    install(CONNECTED, { 'POST /leave': () => jsonResponse(LEFT) });
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: 'Leave domain' }));
@@ -253,12 +273,12 @@ describe('DomainCard', () => {
     await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
 
     expect(await screen.findByLabelText('Domain name')).toBeInTheDocument();
-    expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '' });
+    expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '', users: [] });
   });
 
   it('offers no admin login over plain http, but still leaves', async () => {
     const user = userEvent.setup();
-    install({ ...CONNECTED, secure: false }, { 'POST /leave': () => jsonResponse(NOT_CONNECTED) });
+    install({ ...CONNECTED, secure: false }, { 'POST /leave': () => jsonResponse(LEFT) });
     renderApp();
 
     expect(await screen.findByRole('button', { name: 'Change web addresses' })).toBeDisabled();
@@ -267,7 +287,7 @@ describe('DomainCard', () => {
     expect(dialog.queryByLabelText('Admin password')).not.toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
 
-    await waitFor(() => expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '' }));
+    await waitFor(() => expect(sent('/leave')).toEqual({ adminUsername: '', adminPassword: '', users: [] }));
   });
 
   it('shows the connection a failed join left behind', async () => {
@@ -308,11 +328,67 @@ describe('DomainCard', () => {
     });
   });
 
-  it('is not there for a session that may not change who gets in', async () => {
-    install(CONNECTED);
-    renderApp(createTestConfig({ apiKey: null, managesAccess: false }));
+  it('takes a name off the allowed list and changes a level', async () => {
+    const user = userEvent.setup();
+    install(CONNECTED, { 'PUT ': () => jsonResponse(CONNECTED) });
+    renderApp();
 
-    await screen.findByRole('link', { name: "Sign in with Wondarr's own login" });
-    expect(calls).toHaveLength(0);
+    await user.click(await screen.findByRole('button', { name: 'Remove alice' }));
+    await user.click(screen.getByRole('combobox', { name: 'Access, Wondarr Users' }));
+    await user.click(screen.getByRole('option', { name: 'Admin' }));
+    const card = within(screen.getByRole('switch', { name: 'Windows sign-in' }).closest('form') as HTMLFormElement);
+    await user.click(card.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent('')).toEqual({
+        allowed: [{ sid: 'S-1-5-21-1-2-3-1105', access: 'admin' }],
+        windowsSignIn: false,
+      }),
+    );
+  });
+
+  it('converts or removes each domain user on leaving, and shows the links once', async () => {
+    const user = userEvent.setup();
+    users = [
+      domainUser(1, 'owner', { hasPassword: true, isLastAdmin: true }),
+      domainUser(2, 'alice'),
+      domainUser(3, 'bob'),
+      { id: 4, name: 'carol', domainName: null, hasPassword: true, isLastAdmin: false },
+    ];
+    install(CONNECTED, {
+      'POST /leave': () =>
+        jsonResponse({
+          state: NOT_CONNECTED,
+          links: [{ id: 2, name: 'alice', url: '/login/password?token=t1', expiresAt: '2026-01-08T00:00:00Z' }],
+        }),
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'Leave domain' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const bob = within(await dialog.findByRole('group', { name: 'bob' }));
+    expect(dialog.queryByRole('group', { name: 'carol' })).not.toBeInTheDocument();
+    expect(within(dialog.getByRole('group', { name: 'owner' })).getByText('Has password')).toBeInTheDocument();
+    expect(within(dialog.getByRole('group', { name: 'owner' })).getByRole('radio', { name: 'Remove' })).toBeDisabled();
+
+    const all = within(dialog.getByRole('radiogroup', { name: 'All domain users' }));
+    await user.click(all.getByRole('radio', { name: 'Remove' }));
+    await user.click(within(dialog.getByRole('group', { name: 'alice' })).getByRole('radio', { name: 'Convert' }));
+    expect(bob.getByRole('radio', { name: 'Remove' })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Leave domain' }));
+
+    expect(await dialog.findByLabelText('alice')).toHaveValue(`${window.location.origin}/login/password?token=t1`);
+    expect(sent('/leave')).toMatchObject({
+      users: [
+        { id: 1, action: 'convert' },
+        { id: 2, action: 'convert' },
+        { id: 3, action: 'remove' },
+      ],
+    });
+    // Still the connected card behind the links.
+    expect(screen.queryByLabelText('Domain name')).not.toBeInTheDocument();
+
+    await user.click(dialog.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByLabelText('Domain name')).toBeInTheDocument();
   });
 });

@@ -42,11 +42,12 @@ export function useSystemStatus(): UseQueryResult<SystemStatus, Error> {
 }
 
 /** Every health check result, `ok` ones included. */
-export function useHealth(): UseQueryResult<HealthEntry[], Error> {
+export function useHealth(enabled = true): UseQueryResult<HealthEntry[], Error> {
   const client = useApiClient();
 
   return useQuery({
     queryKey: HEALTH_QUERY_KEY,
+    enabled,
     // The SignalR push is the fast path; this catches a missed one.
     refetchInterval: 60_000,
     queryFn: async (): Promise<HealthEntry[]> => {
