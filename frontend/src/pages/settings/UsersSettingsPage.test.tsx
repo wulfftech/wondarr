@@ -151,6 +151,12 @@ describe('Settings → Users', () => {
     expect(dialog.getByRole('switch', { name: 'Keep Wondarr password' })).toBeChecked();
     await user.click(dialog.getByRole('combobox', { name: 'Domain account' }));
     await user.click(await screen.findByRole('option', { name: 'bob' }));
+
+    // There is one to pick, so the list goes and stays away.
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+    await user.click(dialog.getByRole('combobox', { name: 'Domain account' }));
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+
     await user.click(dialog.getByRole('button', { name: 'Merge' }));
 
     await waitFor(() => expect(writes.at(-1)?.body).toEqual({ sid: 'S-1-5-21-9', keepPassword: true }));

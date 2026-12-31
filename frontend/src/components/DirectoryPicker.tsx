@@ -27,7 +27,10 @@ export function DirectoryPicker({
   max?: number;
 }) {
   const [term, setTerm] = useState('');
-  const [opened, setOpened] = useState(false);
+  const [wanted, setOpened] = useState(false);
+  // The field keeps the focus after a pick and would show the list again, with nothing more to take from it.
+  const full = max !== undefined && value.length >= max;
+  const opened = wanted && !full;
   const [debounced] = useDebouncedValue(term.trim(), 250);
   const directory = useDomainDirectory(debounced, opened);
 
@@ -50,6 +53,7 @@ export function DirectoryPicker({
       error={error ?? directory.error?.message}
       loading={opened && directory.isFetching}
       maxDropdownHeight={320}
+      dropdownOpened={opened}
       // The server has searched already, in more names than the one shown.
       filter={({ options }) => options}
       nothingFoundMessage={opened && directory.isSuccess && !directory.isFetching ? 'No matches' : undefined}
@@ -74,7 +78,7 @@ export function DirectoryPicker({
           event.preventDefault();
         }
       }}
-      onSearchChange={setTerm}
+      onSearchChange={(text) => setTerm(full ? '' : text)}
       onDropdownOpen={() => {
         setOpened(true);
       }}
@@ -82,6 +86,10 @@ export function DirectoryPicker({
         setOpened(false);
       }}
       onChange={(sids) => {
+        if (max !== undefined && sids.length >= max) {
+          setOpened(false);
+        }
+
         onChange(sids.flatMap((sid) => entries.get(sid) ?? []));
       }}
     />
