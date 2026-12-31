@@ -16,6 +16,7 @@ namespace Wondarr.Core.Tests.Persistence;
 public sealed class AddedTorrentsMigrationTests
 {
     private const string PreviousMigration = "20261226132312_AddMusicRequests";
+    private const string Migration = "20261228011715_AddAddedTorrents";
     private const string Shared = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string Failed = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Foreign = "cccccccccccccccccccccccccccccccccccccccc";
@@ -50,7 +51,7 @@ public sealed class AddedTorrentsMigrationTests
         const string queue = "SELECT id || '|' || state || '|' || coalesce(handle, '') FROM queue_item ORDER BY id;";
         var before = await database.ReadStringsAsync(queue);
 
-        await MigrateAsync(database);
+        await MigrateAsync(database, Migration);
 
         (await database.ReadStringsAsync(queue)).Should().HaveCount(13).And.Equal(before);
 
@@ -72,7 +73,7 @@ public sealed class AddedTorrentsMigrationTests
         }
 
         // Starting again runs no migration, so a row that was dropped since does not come back.
-        await MigrateAsync(database);
+        await MigrateAsync(database, Migration);
         (await database.ReadStringsAsync("SELECT info_hash FROM added_torrent;")).Should().BeEmpty();
 
         await MigrateAsync(database, PreviousMigration);

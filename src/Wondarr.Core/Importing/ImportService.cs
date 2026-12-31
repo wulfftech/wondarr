@@ -734,8 +734,8 @@ public sealed partial class ImportService : IImportService
         // A manual grab is the file the user named. Once it decodes, a later identity refusal does not
         // delete it or teach the song to skip it. A file that does not decode still cannot be filed, and
         // an automatic grab is refused as before.
-        if ((verification.Outcome == VerificationOutcome.Failed || verification.Media is null)
-            && (verification.Media is null || await IsAutomaticGrabAsync(item, cancellationToken).ConfigureAwait(false)))
+        if (verification.Media is null
+            || (verification.Outcome == VerificationOutcome.Failed && !item.UserPicked))
         {
             return await RejectAsync(
                     item,
@@ -758,7 +758,9 @@ public sealed partial class ImportService : IImportService
 
         var media = verification.Media;
         var measured = verification.MeasuredQualityId ?? SoulseekQuality.Unknown;
-        var needsReview = verification.Outcome == VerificationOutcome.NeedsReview;
+
+        // Failed here is a manual grab that was kept: it is marked like any other file the check did not confirm.
+        var needsReview = verification.Outcome is VerificationOutcome.NeedsReview or VerificationOutcome.Failed;
         var fingerprintVerified = verification.Outcome == VerificationOutcome.Passed
             && verification.FingerprintVerified;
 
@@ -794,7 +796,7 @@ public sealed partial class ImportService : IImportService
         // An automatic grab only ever wins when it is a genuine upgrade; a manual grab is the user's
         // own decision and replaces whatever the song held.
         if (song.File is { } held
-            && await IsAutomaticGrabAsync(item, cancellationToken).ConfigureAwait(false)
+            && !item.UserPicked
             && !profile.IsUpgrade(held.QualityId, measured))
         {
             var currentQuality = await _database.Qualities
@@ -820,7 +822,7 @@ public sealed partial class ImportService : IImportService
         // passed on its length and replaced the Rolling Stones' recording.
         if (song.File is not null
             && !fingerprintVerified
-            && await IsAutomaticGrabAsync(item, cancellationToken).ConfigureAwait(false))
+            && !item.UserPicked)
         {
             return await RejectAsync(
                     item,
@@ -1506,20 +1508,6 @@ public sealed partial class ImportService : IImportService
             .IncludeFilingGraph()
             .FirstOrDefaultAsync(song => song.Id == songId, cancellationToken)
             .ConfigureAwait(false);
-
-    /// <summary>Whether the grab that produced this item was started by the user.</summary>
-    private async Task<bool> IsAutomaticGrabAsync(QueueItem item, CancellationToken cancellationToken)
-    {
-        var trigger = await _database.SearchRuns
-            .AsNoTracking()
-            .Where(run => run.Id == item.SearchRunId)
-            .Select(run => (SearchTrigger?)run.Trigger)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        // A manual grab is the user's decision: whatever it brought replaces what the song had.
-        return trigger is not SearchTrigger.Manual;
-    }
 
     /// <summary>
     /// Decides which recording id AcoustID recognised, when the song has none and no other song holds

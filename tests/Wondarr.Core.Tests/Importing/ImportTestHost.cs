@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Wondarr.Core.Blocklisting;
+using Wondarr.Core.Decisions;
 using Wondarr.Core.Domain;
 using Wondarr.Core.History;
 using Wondarr.Core.Importing;
@@ -86,7 +87,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
     public QueueTracker NextProcess() =>
         new(
             _services.GetRequiredService<IServiceScopeFactory>(),
-            [],
+            _services.GetServices<ISourceProvider>(),
             new TestOptionsMonitor<QueueOptions>(new QueueOptions()),
             _services.GetRequiredService<IOptionsMonitor<SearchOptions>>(),
             Time,
@@ -143,8 +144,11 @@ internal sealed class ImportTestHost : IAsyncDisposable
     /// <summary>What the process knows about the AcoustID key, shared by every import.</summary>
     public AcoustIdKeyState KeyState => _services.GetRequiredService<AcoustIdKeyState>();
 
-    /// <summary>The scripted search service, which records the next-attempt asks.</summary>
+    /// <summary>The scripted search service, which records the next-attempt asks; not used by a host made with a source.</summary>
     public FakeSongSearchService Search { get; private init; } = null!;
+
+    /// <summary>The search the services use: the real one on a host made with a source.</summary>
+    public ISongSearchService SearchInUse => _scope.ServiceProvider.GetRequiredService<ISongSearchService>();
 
     /// <summary>Every log line written so far, formatted as it would reach the log file.</summary>
     public List<string> LogMessages { get; private init; } = null!;
@@ -156,7 +160,9 @@ internal sealed class ImportTestHost : IAsyncDisposable
     public ISongFileLock SongFileLock => _scope.ServiceProvider.GetRequiredService<ISongFileLock>();
 
     /// <summary>Builds a host over a fresh database and a fresh downloads folder.</summary>
-    public static async Task<ImportTestHost> CreateAsync(Action<SearchOptions>? configure = null)
+    /// <param name="configure">Changes the search limits before the services read them.</param>
+    /// <param name="source">A source for the real search and the queue poll to use, instead of the scripted search.</param>
+    public static async Task<ImportTestHost> CreateAsync(Action<SearchOptions>? configure = null, ISourceProvider? source = null)
     {
         var database = new SqliteTestDatabase();
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 9, 29, 12, 0, 0, TimeSpan.Zero));
@@ -219,7 +225,21 @@ internal sealed class ImportTestHost : IAsyncDisposable
         services.AddSingleton<IReplayGainAnalyzer>(replayGain);
         services.AddSingleton<IFilePlacer>(placer);
         services.AddSingleton<ICoverFetcher>(covers);
-        services.AddSingleton<ISongSearchService>(search);
+
+        if (source is null)
+        {
+            services.AddSingleton<ISongSearchService>(search);
+        }
+        else
+        {
+            services.AddSingleton(source);
+            services.AddSingleton<DecisionEngine>();
+            services.AddSingleton<SlotWaiters>();
+            services.AddScoped<SlotWaitContext>();
+            services.AddScoped<ISearchRunService, SearchRunService>();
+            services.AddScoped<ISongSearchService, SongSearchService>();
+        }
+
         services.AddSingleton<IEventAggregator>(events);
         services.AddSingleton<ISongFileLock>(songFileLock);
         services.AddSingleton<AcoustIdKeyState>();
@@ -380,7 +400,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
         var run = new SearchRun
         {
             SongId = song.Id,
-            Trigger = options.Trigger,
+            Trigger = options.UserPicked ? SearchTrigger.Manual : SearchTrigger.Automatic,
             StartedAt = Time.GetUtcNow().UtcDateTime,
         };
 
@@ -430,6 +450,7 @@ internal sealed class ImportTestHost : IAsyncDisposable
             State = options.State,
             Progress = 0.5,
             Attempt = options.Attempt,
+            UserPicked = options.UserPicked,
             SizeBytes = 30_000_000,
             DownloadPath = options.WithDownloadPath ? downloadPath : null,
         };
@@ -680,8 +701,8 @@ internal sealed class ImportSeedOptions
     /// <summary>Which automatic attempt this grab is.</summary>
     public int Attempt { get; set; } = 1;
 
-    /// <summary>What started the search run.</summary>
-    public SearchTrigger Trigger { get; set; } = SearchTrigger.Automatic;
+    /// <summary>Whether the user picked the candidate in the interactive search.</summary>
+    public bool UserPicked { get; set; }
 
     /// <summary>The source the grab went through.</summary>
     public string SourceType { get; set; } = SourceTypes.Soulseek;

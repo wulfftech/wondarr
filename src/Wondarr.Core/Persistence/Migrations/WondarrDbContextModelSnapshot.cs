@@ -2375,6 +2375,10 @@ namespace Wondarr.Core.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
 
+                    b.Property<bool>("UserPicked")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("user_picked");
+
                     b.HasKey("Id")
                         .HasName("pk_queue_item");
 

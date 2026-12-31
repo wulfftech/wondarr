@@ -621,6 +621,7 @@ public async Task A_container_grab_takes_the_other_wanted_songs_of_the_same_arti
     var items = await context.QueueItems.AsNoTracking().OrderBy(item => item.Id).ToListAsync(Token);
 
     items.Select(item => item.SongId).Should().Equal(alpha, beta, gamma);
+    items.Select(item => item.UserPicked).Should().Equal([true, false, false], "the user picked the file of the first song only");
     items.Should().NotContain(item => item.SongId == stranger, "another artist's song is never bundled");
     var bundled = await context.Candidates.AsNoTracking().Where(candidate => candidate.SongId == beta).SingleAsync(Token);
     bundled.BlocklistKey.Should().Be(BlocklistKeys.Torrent("0123456789abcdef0123456789abcdef01234567", files[1].Path));

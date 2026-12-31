@@ -133,8 +133,8 @@ public interface ISongSearchService
     Task<long?> GrabBestAsync(long searchRunId, int attempt, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Grabs one candidate by id, whether the decision engine accepted it or not — used by the manual
-    /// grab, where the user decides, and by <see cref="GrabBestAsync"/>.
+    /// Grabs one candidate the user picked, by id, whether the decision engine accepted it or not. The
+    /// queue item says so (<see cref="QueueItem.UserPicked"/>).
     /// </summary>
     /// <param name="candidateRecordId">The stored candidate to grab.</param>
     /// <param name="attempt">Which automatic attempt this is, 1-based; stored on the queue item.</param>
@@ -1132,7 +1132,7 @@ public sealed partial class SongSearchService : ISongSearchService
 
             try
             {
-                return await GrabCandidateAsync(candidate.Id, attempt + failures, cancellationToken).ConfigureAwait(false);
+                return await GrabCandidateAsync(candidate.Id, attempt + failures, userPicked: false, bundle: true, siblings: null, cancellationToken).ConfigureAwait(false);
             }
             catch (AlreadyDownloadingException)
             {
@@ -1199,7 +1199,7 @@ public sealed partial class SongSearchService : ISongSearchService
         long candidateRecordId,
         int attempt,
         CancellationToken cancellationToken) =>
-        GrabCandidateAsync(candidateRecordId, attempt, bundle: true, siblings: null, cancellationToken);
+        GrabCandidateAsync(candidateRecordId, attempt, userPicked: true, bundle: true, siblings: null, cancellationToken);
 
     /// <summary>
     /// Grabs one candidate; a container grab with <paramref name="bundle"/> set also takes every other
@@ -1209,6 +1209,7 @@ public sealed partial class SongSearchService : ISongSearchService
     private async Task<long> GrabCandidateAsync(
         long candidateRecordId,
         int attempt,
+        bool userPicked,
         bool bundle,
         IReadOnlyList<BundledSongData>? siblings,
         CancellationToken cancellationToken)
@@ -1273,6 +1274,7 @@ public sealed partial class SongSearchService : ISongSearchService
             SourceInstanceId = record.SourceInstanceId,
             State = QueueItemState.Queued,
             Attempt = attempt,
+            UserPicked = userPicked,
             SizeBytes = candidate.SizeBytes,
             Destination = string.Concat("wondarr/", Guid.NewGuid().ToString("N")),
             NextCheckAt = now,
@@ -1460,7 +1462,7 @@ public sealed partial class SongSearchService : ISongSearchService
             _database.Candidates.Add(record);
             await _database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            await GrabCandidateAsync(record.Id, attempt, bundle: false, siblings, cancellationToken).ConfigureAwait(false);
+            await GrabCandidateAsync(record.Id, attempt, userPicked: false, bundle: false, siblings, cancellationToken).ConfigureAwait(false);
             LogBundled(_logger, song.Song.Id, grabbed.SongId, record.Id);
         }
         catch (Exception exception) when (exception is AlreadyDownloadingException or GrabFailedException or DbUpdateException)

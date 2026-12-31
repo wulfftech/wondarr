@@ -115,7 +115,7 @@ Notifier
 | `import_list_item` | `import_list_id`, `external_id`, `song_id?`, `raw` (json), `state` (added/unresolved/skipped) |
 | `search_run` | `song_id`, `trigger` (auto/manual/upgrade/list), `started_at`, `finished_at`, `sources` (json), `candidate_count`, `outcome` |
 | `candidate` | `search_run_id`, `song_id`, `source_instance_id`, `blocklist_key`, `normalised` (json: title/artist/album guess, duration, codec, bitrate, sr, depth, size, availability metrics), `score`, `rejections` (json), `grabbed` |
-| `queue_item` | `song_id`, `candidate_id`, `source_instance_id`, `handle` (json), `state` (queued/downloading/paused/completed/importing/failed), `progress`, `bytes`, `eta`, `message`, `attempts`, `next_check_at`, `import_target` (where the import was about to place the file; LIBRARY_OUTPUT §7.7). Leaving `completed` is a conditional update on the state, so an import and a removal by the user cannot both take an item |
+| `queue_item` | `song_id`, `candidate_id`, `source_instance_id`, `handle` (json), `state` (queued/downloading/paused/completed/importing/failed), `progress`, `bytes`, `eta`, `message`, `attempts`, `user_picked` (the user chose this candidate in the interactive search), `next_check_at`, `import_target` (where the import was about to place the file; LIBRARY_OUTPUT §7.7). Leaving `completed` is a conditional update on the state, so an import and a removal by the user cannot both take an item |
 | `history` | `song_id`, `event` (grabbed/imported/upgraded/failed/verified/rejected/deleted/renamed), `source_instance_id?`, `data` (json), `quality_id?` |
 | `blocklist` | `song_id?`, `source_type`, `blocklist_key`, `reason`, `expires_at?` |
 | `metadata_cache` | `provider`, `key`, `payload` (json), `fetched_at`, `ttl` |
