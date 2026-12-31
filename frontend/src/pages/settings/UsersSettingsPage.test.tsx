@@ -100,7 +100,7 @@ describe('Settings → Users', () => {
     expect(alice.getByText('Manage', { selector: '.mantine-Badge-label' })).toBeInTheDocument();
   });
 
-  it('changes a level, and sends a domain user back to the list', async () => {
+  it('changes the level of a domain user', async () => {
     const user = userEvent.setup();
     answers['PUT /api/v1/user/3'] = () => jsonResponse(ALICE);
     renderApp();
