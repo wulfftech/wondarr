@@ -5,7 +5,9 @@ using System.Data;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +17,7 @@ namespace Wondarr.Api.SystemInfo;
 
 /// <summary>The endpoint dashboards and *arr clients probe for the app's identity and version.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/system")]
 public sealed class SystemController : ControllerBase
 {

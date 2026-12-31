@@ -1,5 +1,5 @@
 // Ported from Lidarr (https://github.com/Lidarr/Lidarr), src/Lidarr.Http/Authentication/AuthenticationController.cs, GPL-3.0.
-// Adapted for Wondarr: credentials come from ICredentialStore, the URL base from
+// Adapted for Wondarr: users come from IAccountService, the URL base from
 // IOptionsMonitor<ServerOptions>, and GET /login renders the form the reverse proxy redirects to.
 
 using System.Globalization;
@@ -9,6 +9,7 @@ using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Api.Extensions;
 using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -19,40 +20,45 @@ using Microsoft.Net.Http.Headers;
 
 namespace Wondarr.Api.Authentication;
 
-/// <summary>Signs the local user in and out of the web UI.</summary>
+/// <summary>Signs people in and out of the web UI.</summary>
 [AllowAnonymous]
 [ApiController]
 public sealed partial class AuthenticationController : Controller
 {
-    // The largest legitimate form is a username (at most 64 characters), a password and the
-    // remember-me box, well under a kilobyte; 8 KB leaves room for a long passphrase and percent-encoding.
+    // The largest legitimate form is a username (at most 64 characters), a password typed twice and the token of a
+    // link, well under two kilobytes; 8 KB leaves room for a long passphrase and percent-encoding.
     private const int MaxFormBytes = 8 * 1024;
 
     private const string Negotiate = "Negotiate";
+    private const string DomainAccount = "domain";
+    private const string LocalAccount = "local";
 
     private static readonly string[] MobileAgents = ["Android", "iPhone", "iPad", "Mobile"];
 
-    private readonly ICredentialStore _credentials;
+    private readonly IAccountService _accounts;
     private readonly IOptionsMonitor<ServerOptions> _serverOptions;
     private readonly LoginHashLimiter _hashLimiter;
     private readonly ProxySignInService _proxy;
     private readonly DomainSignInService _domain;
+    private readonly PasswordLinks _links;
     private readonly ILogger<AuthenticationController> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="AuthenticationController"/> class.</summary>
     public AuthenticationController(
-        ICredentialStore credentials,
+        IAccountService accounts,
         IOptionsMonitor<ServerOptions> serverOptions,
         LoginHashLimiter hashLimiter,
         ProxySignInService proxy,
         DomainSignInService domain,
+        PasswordLinks links,
         ILogger<AuthenticationController> logger)
     {
-        _credentials = credentials;
+        _accounts = accounts;
         _serverOptions = serverOptions;
         _hashLimiter = hashLimiter;
         _proxy = proxy;
         _domain = domain;
+        _links = links;
         _logger = logger;
     }
 
@@ -67,23 +73,35 @@ public sealed partial class AuthenticationController : Controller
         [FromQuery] string? returnUrl,
         [FromQuery] string? problem,
         [FromQuery] int? minutes,
+        [FromQuery] string? account,
         CancellationToken cancellationToken)
     {
-        var configured = await _credentials.IsConfiguredAsync(cancellationToken).ConfigureAwait(false);
+        var configured = await _accounts.IsConfiguredAsync(cancellationToken).ConfigureAwait(false);
         var state = await _proxy.GetAsync(cancellationToken).ConfigureAwait(false);
         var proxyUser = _proxy.AllowedUser(Request, state);
 
         var windows = await HasWindowsSignInAsync(cancellationToken).ConfigureAwait(false);
         var tryWindows = windows && BrowserMark.WindowsWorked.IsSet(Request);
+        var error = loginFailed && Enum.TryParse<LoginProblem>(problem, out var known) ? LoginPage.Describe(known, minutes) : null;
 
         if ((proxyUser is not null || tryWindows) &&
             !loginFailed &&
             !BrowserMark.SignedOut.IsSet(Request) &&
             !(await HttpContext.AuthenticateAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false)).Succeeded)
         {
-            return proxyUser is not null
-                ? await SignInFromProxyAsync(proxyUser, state, returnUrl).ConfigureAwait(false)
-                : Redirect(WindowsUrl(returnUrl));
+            if (proxyUser is null)
+            {
+                return Redirect(WindowsUrl(returnUrl));
+            }
+
+            if (await SignInFromProxyAsync(proxyUser, state, returnUrl, cancellationToken).ConfigureAwait(false) is { } signedIn)
+            {
+                return signedIn;
+            }
+
+            // On the list, but disabled here: a button would only end up here again.
+            error = LoginPage.Describe(LoginProblem.NotAllowed, null);
+            proxyUser = null;
         }
 
         return Content(
@@ -93,10 +111,13 @@ public sealed partial class AuthenticationController : Controller
                 VariantFor(configured),
                 Url.IsLocalUrl(returnUrl) ? returnUrl : null,
                 notice: configured && Request.Query.ContainsKey("exists") ? "A login already exists. Sign in with it." : null,
-                error: loginFailed && Enum.TryParse<LoginProblem>(problem, out var known) ? LoginPage.Describe(known, minutes) : null,
+                error: error,
                 host: Request.Host.Host,
                 proxyUser: proxyUser,
-                windowsSignIn: windows),
+                windowsSignIn: windows,
+                choice: !await HasDomainAsync(cancellationToken).ConfigureAwait(false) ? LoginPage.AccountChoice.None
+                    : account == LocalAccount ? LoginPage.AccountChoice.Local
+                    : LoginPage.AccountChoice.Domain),
             "text/html; charset=utf-8");
     }
 
@@ -130,7 +151,8 @@ public sealed partial class AuthenticationController : Controller
                     true,
                     LoginPage.Variant.SignIn,
                     Url.IsLocalUrl(returnUrl) ? returnUrl : null,
-                    LoginPage.Describe(LoginProblem.Windows, null)));
+                    LoginPage.Describe(LoginProblem.Windows, null),
+                    choice: LoginPage.AccountChoice.Domain));
         }
 
         var result = await _domain.LoginWithTicketAsync(ticket, Request.Host.Host, cancellationToken).ConfigureAwait(false);
@@ -144,7 +166,7 @@ public sealed partial class AuthenticationController : Controller
 
         BrowserMark.SignedOut.Clear(HttpContext);
         BrowserMark.WindowsWorked.Set(HttpContext);
-        await DomainSession.SignInAsync(HttpContext, result.User!, result.Settings!, remember: false).ConfigureAwait(false);
+        await DomainSession.SignInAsync(HttpContext, result, remember: false).ConfigureAwait(false);
 
         return RedirectInto(IsSignInPath(returnUrl) ? null : returnUrl);
     }
@@ -161,12 +183,19 @@ public sealed partial class AuthenticationController : Controller
 
         var state = await _proxy.GetAsync(cancellationToken).ConfigureAwait(false);
 
-        return _proxy.AllowedUser(Request, state) is { } user
-            ? await SignInFromProxyAsync(user, state, returnUrl).ConfigureAwait(false)
-            : Redirect(_serverOptions.CurrentValue.UrlBase + "/login");
+        if (_proxy.AllowedUser(Request, state) is not { } user)
+        {
+            return Redirect(_serverOptions.CurrentValue.UrlBase + "/login");
+        }
+
+        return await SignInFromProxyAsync(user, state, returnUrl, cancellationToken).ConfigureAwait(false)
+            ?? FailedRedirect(returnUrl, LoginProblem.NotAllowed);
     }
 
-    /// <summary>Verifies the form and starts a Forms session.</summary>
+    /// <summary>
+    /// Verifies the form and starts a session. The form says where the password belongs, and it is never tried at the
+    /// other place.
+    /// </summary>
     [HttpPost("login")]
     [LoginFormSizeLimit(MaxFormBytes)]
     public async Task<IActionResult> Login(
@@ -174,16 +203,19 @@ public sealed partial class AuthenticationController : Controller
         [FromQuery] string? returnUrl,
         CancellationToken cancellationToken)
     {
-        var urlBase = _serverOptions.CurrentValue.UrlBase;
-
         if (resource?.Username is null || resource.Password is null)
         {
-            return Redirect($"{urlBase}/login?returnUrl={Uri.EscapeDataString(returnUrl ?? string.Empty)}&loginFailed=true");
+            return FailedRedirect(returnUrl, null);
         }
 
-        if (await IsForDomainAsync(resource.Username, cancellationToken).ConfigureAwait(false))
+        if (resource.Account == DomainAccount)
         {
             return await LoginToDomainAsync(resource, returnUrl, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrEmpty(resource.Account) && resource.Account != LocalAccount)
+        {
+            return FailedRedirect(returnUrl, null);
         }
 
         // The form is read by now; only the hash is capped, so a slow body holds no permit.
@@ -194,16 +226,17 @@ public sealed partial class AuthenticationController : Controller
             return new LoginBusyResult();
         }
 
-        if (!await _credentials.VerifyAsync(resource.Username, resource.Password, cancellationToken).ConfigureAwait(false))
+        if (await _accounts.VerifyAsync(resource.Username, resource.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
-            return Redirect($"{urlBase}/login?returnUrl={Uri.EscapeDataString(returnUrl ?? string.Empty)}&loginFailed=true");
+            // The page asks again for the same kind of account, or the next try would go to the domain.
+            return FailedRedirect(returnUrl, null, account: await HasDomainAsync(cancellationToken).ConfigureAwait(false) ? LocalAccount : null);
         }
 
-        return await SignInAndRedirectAsync(resource.Username, resource.RememberMe, returnUrl, cancellationToken).ConfigureAwait(false);
+        return await SignInAndRedirectAsync(account, resource.RememberMe, returnUrl).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Creates the first login from the login page. Only for <c>auth: forms</c>, only from a local
+    /// Creates the first login, which is an Admin, from the login page. Only for <c>auth: forms</c>, only from a local
     /// address, and only while no login exists. Like <c>POST /login</c> it carries no antiforgery
     /// token.
     /// </summary>
@@ -232,7 +265,7 @@ public sealed partial class AuthenticationController : Controller
         var remoteAddress = HttpContext.GetRemoteIp();
 
         // First, so a remote POST on a configured instance gets the ordinary "a login exists" answer.
-        if (await _credentials.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
+        if (await _accounts.IsConfiguredAsync(cancellationToken).ConfigureAwait(false))
         {
             return LoginExistsRedirect(options.UrlBase, safeReturnUrl);
         }
@@ -267,14 +300,81 @@ public sealed partial class AuthenticationController : Controller
             return new LoginBusyResult();
         }
 
-        if (!await _credentials.TrySetInitialAsync(username!, password!, cancellationToken).ConfigureAwait(false))
+        Account? account;
+
+        try
+        {
+            account = await _accounts.TryCreateFirstAsync(username!, password!, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountException exception)
+        {
+            return Page(
+                StatusCodes.Status400BadRequest,
+                LoginPage.Render(options.UrlBase, false, LoginPage.Variant.Create, safeReturnUrl, exception.Message, username));
+        }
+
+        if (account is null)
         {
             return LoginExistsRedirect(options.UrlBase, safeReturnUrl);
         }
 
         LogSetupCompleted(_logger, remoteAddress);
 
-        return await SignInAndRedirectAsync(username!, resource!.RememberMe, returnUrl, cancellationToken).ConfigureAwait(false);
+        return await SignInAndRedirectAsync(account, resource!.RememberMe, returnUrl).ConfigureAwait(false);
+    }
+
+    /// <summary>The page behind a link an Admin made: choose a password, once.</summary>
+    [HttpGet("login/password")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> PasswordForm([FromQuery] string? token, CancellationToken cancellationToken) =>
+        await FindByLinkAsync(token, cancellationToken).ConfigureAwait(false) is { } account
+            ? PasswordPage(StatusCodes.Status200OK, account.Username!, token!, null)
+            : DeadLink();
+
+    /// <summary>
+    /// Sets the password somebody chose through a link and signs them in. The link, and every session they had, ends
+    /// with it. It takes no https, because without a domain Wondarr itself does not either.
+    /// </summary>
+    [HttpPost("login/password")]
+    [LoginFormSizeLimit(MaxFormBytes)]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> ChoosePassword([FromForm] ChoosePasswordResource resource, CancellationToken cancellationToken)
+    {
+        if (!IsSameOrigin())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (await FindByLinkAsync(resource?.Token, cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return DeadLink();
+        }
+
+        if (Validate(account.Username, resource!.Password, resource.PasswordAgain) is { } error)
+        {
+            return PasswordPage(StatusCodes.Status400BadRequest, account.Username!, resource.Token!, error);
+        }
+
+        using var lease = _hashLimiter.TryAcquire();
+
+        if (lease is null)
+        {
+            return new LoginBusyResult();
+        }
+
+        // The stamp is compared again inside the write, so of two uses at once one finds the link dead.
+        var changed = await _accounts
+            .SetPasswordWithLinkAsync(account.Id, account.SessionStamp, resource.Password!, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (changed is null)
+        {
+            return DeadLink();
+        }
+
+        LogPasswordChosen(_logger, account.Id);
+
+        return await SignInAndRedirectAsync(changed, rememberMe: null, returnUrl: null).ConfigureAwait(false);
     }
 
     /// <summary>Ends the Forms session. The proxy does not start the next one by itself.</summary>
@@ -305,6 +405,38 @@ public sealed partial class AuthenticationController : Controller
             : "The two passwords do not match.";
     }
 
+    private async Task<Account?> FindByLinkAsync(string? token, CancellationToken cancellationToken) =>
+        _links.Read(token) is { } link &&
+        await _accounts.FindAsync(link.Id, cancellationToken).ConfigureAwait(false) is { Enabled: true, Username: not null } account &&
+        string.Equals(account.SessionStamp, link.Stamp, StringComparison.Ordinal)
+            ? account
+            : null;
+
+    private ContentResult PasswordPage(int statusCode, string username, string token, string? error)
+    {
+        KeepToSelf();
+
+        return Page(
+            statusCode,
+            LoginPage.Render(_serverOptions.CurrentValue.UrlBase, false, LoginPage.Variant.ChoosePassword, error: error, username: username, token: token));
+    }
+
+    private ContentResult DeadLink()
+    {
+        KeepToSelf();
+
+        return Page(
+            StatusCodes.Status410Gone,
+            LoginPage.Render(_serverOptions.CurrentValue.UrlBase, false, LoginPage.Variant.Message, error: LoginPage.DeadLink));
+    }
+
+    /// <summary>The address of the page is a way in, so it is neither stored nor told to another site.</summary>
+    private void KeepToSelf()
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["Referrer-Policy"] = "same-origin";
+    }
+
     private static ContentResult Page(int statusCode, string html) =>
         new() { StatusCode = statusCode, Content = html, ContentType = "text/html; charset=utf-8" };
 
@@ -317,16 +449,11 @@ public sealed partial class AuthenticationController : Controller
     [LoggerMessage(Level = LogLevel.Information, Message = "The first login was created from {RemoteAddress}")]
     private static partial void LogSetupCompleted(ILogger logger, IPAddress? remoteAddress);
 
-    /// <summary>
-    /// Whether a typed name goes to the domain. The stored login's own name never does, so its password is never
-    /// tried there; a domain account of the same name has to be typed as <c>DOMAIN\name</c>.
-    /// </summary>
-    private async Task<bool> IsForDomainAsync(string username, CancellationToken cancellationToken) =>
-        _domain.IsOn(await _domain.GetAsync(cancellationToken).ConfigureAwait(false)) &&
-        !string.Equals(
-            (await _credentials.GetUsernameAsync(cancellationToken).ConfigureAwait(false))?.Trim(),
-            username.Trim(),
-            StringComparison.OrdinalIgnoreCase);
+    [LoggerMessage(Level = LogLevel.Information, Message = "User {Id} chose a password through a link")]
+    private static partial void LogPasswordChosen(ILogger logger, long id);
+
+    /// <summary>Whether the form lets people say which kind of account they have.</summary>
+    private Task<bool> HasDomainAsync(CancellationToken cancellationToken) => LoginPage.HasDomainAsync(HttpContext, cancellationToken);
 
     private async Task<IActionResult> LoginToDomainAsync(LoginResource resource, string? returnUrl, CancellationToken cancellationToken)
     {
@@ -350,7 +477,7 @@ public sealed partial class AuthenticationController : Controller
 
         BrowserMark.SignedOut.Clear(HttpContext);
         await DomainSession
-            .SignInAsync(HttpContext, result.User!, result.Settings!, resource.RememberMe == "on")
+            .SignInAsync(HttpContext, result, resource.RememberMe == "on")
             .ConfigureAwait(false);
 
         return RedirectInto(IsSignInPath(returnUrl) ? null : returnUrl);
@@ -365,7 +492,7 @@ public sealed partial class AuthenticationController : Controller
         _ => null,
     };
 
-    private RedirectResult FailedRedirect(string? returnUrl, LoginProblem? problem, TimeSpan? wait = null)
+    private RedirectResult FailedRedirect(string? returnUrl, LoginProblem? problem, TimeSpan? wait = null, string? account = null)
     {
         var query = $"returnUrl={Uri.EscapeDataString(returnUrl ?? string.Empty)}&loginFailed=true";
 
@@ -377,6 +504,11 @@ public sealed partial class AuthenticationController : Controller
         if (wait is { } time)
         {
             query += string.Create(CultureInfo.InvariantCulture, $"&minutes={Math.Ceiling(time.TotalMinutes)}");
+        }
+
+        if (account is not null)
+        {
+            query += $"&account={account}";
         }
 
         return Redirect($"{_serverOptions.CurrentValue.UrlBase}/login?{query}");
@@ -468,30 +600,30 @@ public sealed partial class AuthenticationController : Controller
         _ => LoginPage.Variant.CreateFromLocalNetwork,
     };
 
-    private async Task<IActionResult> SignInAndRedirectAsync(
-        string username,
-        string? rememberMe,
-        string? returnUrl,
-        CancellationToken cancellationToken)
+    private async Task<IActionResult> SignInAndRedirectAsync(Account account, string? rememberMe, string? returnUrl)
     {
-        var properties = new AuthenticationProperties
-        {
-            IsPersistent = rememberMe == "on",
-        };
-
         BrowserMark.SignedOut.Clear(HttpContext);
-        await HttpContext.SignInAsync(
-            nameof(AuthenticationMethod.Forms),
-            await FormsSession.CreatePrincipalAsync(username, _credentials, cancellationToken).ConfigureAwait(false),
-            properties).ConfigureAwait(false);
+        await FormsSession.SignInAsync(HttpContext, account, rememberMe == "on").ConfigureAwait(false);
 
         return RedirectInto(returnUrl);
     }
 
-    private async Task<IActionResult> SignInFromProxyAsync(string user, ProxySignInState state, string? returnUrl)
+    /// <summary>Signs in the person the proxy named, or gives <see langword="null"/> when they are disabled here.</summary>
+    private async Task<IActionResult?> SignInFromProxyAsync(
+        string user,
+        ProxySignInState state,
+        string? returnUrl,
+        CancellationToken cancellationToken)
     {
+        var listed = ProxySignInService.ListedAccess(state.Settings, user) ?? AccessLevel.Read;
+
+        if (await _accounts.SignInProxyAsync(user, listed, cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return null;
+        }
+
         BrowserMark.SignedOut.Clear(HttpContext);
-        await ProxySession.SignInAsync(HttpContext, user, state).ConfigureAwait(false);
+        await ProxySession.SignInAsync(HttpContext, account, state).ConfigureAwait(false);
         LogProxySignIn(_logger, user);
 
         return RedirectInto(IsSignInPath(returnUrl) ? null : returnUrl);

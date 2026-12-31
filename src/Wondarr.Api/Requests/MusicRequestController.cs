@@ -1,4 +1,6 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Requests;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +9,7 @@ namespace Wondarr.Api.Requests;
 
 /// <summary>The owner's side of the request page: the queue of requests, the people and the settings.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1")]
 public sealed class MusicRequestController : ControllerBase
 {
@@ -86,6 +89,7 @@ public sealed class MusicRequestController : ControllerBase
     /// <summary>Reads the settings.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("request/settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Produces("application/json")]
     public async Task<ActionResult<RequestSettingsResource>> GetRequestSettings(CancellationToken cancellationToken) =>
         Ok(RequestSettingsResource.From(await _settings.GetAsync(cancellationToken).ConfigureAwait(false)));
@@ -94,6 +98,7 @@ public sealed class MusicRequestController : ControllerBase
     /// <param name="resource">The new values.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     [HttpPut("request/settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Consumes("application/json")]
     [Produces("application/json")]
     public async Task<ActionResult<RequestSettingsResource>> UpdateRequestSettings(

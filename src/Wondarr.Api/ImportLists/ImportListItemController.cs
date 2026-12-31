@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Domain;
 using Wondarr.Core.ImportLists;
@@ -11,6 +12,7 @@ namespace Wondarr.Api.ImportLists;
 /// unresolved line — pick one of its candidates, or skip it.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/importlistitem")]
 public sealed class ImportListItemController : ControllerBase
 {

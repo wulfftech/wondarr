@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,7 +7,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Wondarr.ActiveDirectory;
 using Wondarr.Api.Authentication.ProxySignIn;
+using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Logging;
 using Wondarr.Core.Persistence;
 
@@ -38,11 +41,13 @@ public enum DomainLoginOutcome
 /// <param name="Outcome">How it ended.</param>
 /// <param name="User">The person, on success.</param>
 /// <param name="Settings">The settings it was judged by, on success.</param>
+/// <param name="Account">The user they are here, on success.</param>
 /// <param name="RetryAfter">How long to wait, after too many wrong passwords.</param>
 public sealed record DomainLoginResult(
     DomainLoginOutcome Outcome,
     DomainUser? User = null,
     DomainSignInSettings? Settings = null,
+    Account? Account = null,
     TimeSpan? RetryAfter = null);
 
 /// <summary>The settings with the password readable; <see cref="Account"/> is <see langword="null"/> while not connected, or when it cannot be decrypted.</summary>
@@ -296,13 +301,16 @@ public sealed partial class DomainSignInService : IDisposable
         }
     }
 
-    /// <summary>Saves who may come in and whether browsers may sign in by themselves.</summary>
-    /// <param name="allowed">Names of people and groups; one that is saved already may come as its identifier.</param>
+    /// <summary>
+    /// Saves who may come in, at what level, and whether browsers may sign in by themselves. A new level counts from
+    /// the next request and signs nobody out.
+    /// </summary>
+    /// <param name="allowed">People and groups by identifier or name, with their levels.</param>
     /// <param name="windowsSignIn">The switch.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <exception cref="DomainSignInException">A name is not exactly one user or security group.</exception>
     /// <exception cref="DomainException">The domain did not answer.</exception>
-    public async Task<DomainSignInState> UpdateAsync(IReadOnlyList<string>? allowed, bool windowsSignIn, CancellationToken cancellationToken)
+    public async Task<DomainSignInState> UpdateAsync(IReadOnlyList<(string? Sid, AccessLevel Access)>? allowed, bool windowsSignIn, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -310,16 +318,26 @@ public sealed partial class DomainSignInService : IDisposable
         {
             var current = await WithIdentityAsync(await RequireConnectedAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             var before = current.Settings.Allowed;
-            var after = new List<DomainPrincipal>();
+            var after = new List<AllowedPrincipal>();
 
-            foreach (var name in (allowed ?? []).Select(value => value?.Trim() ?? string.Empty).Where(value => value.Length > 0))
+            foreach (var (sid, access) in allowed ?? [])
             {
+                if (sid?.Trim() is not { Length: > 0 } name)
+                {
+                    continue;
+                }
+
+                if (!Enum.IsDefined(access))
+                {
+                    throw new DomainSignInException("allowed", $"{name} needs a level: read, manage or admin.");
+                }
+
                 var principal = before.FirstOrDefault(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || entry.Sid == name)
                     ?? await ResolveAsync(current, name, cancellationToken).ConfigureAwait(false);
 
                 if (after.TrueForAll(entry => entry.Sid != principal.Sid))
                 {
-                    after.Add(principal);
+                    after.Add(principal with { Access = access });
                 }
             }
 
@@ -331,7 +349,7 @@ public sealed partial class DomainSignInService : IDisposable
             // A person or group that leaves the list ends every session: whoever may stay signs in again.
             var keepsSessions = before.All(entry => after.Exists(kept => kept.Sid == entry.Sid)) && (windowsSignIn || !current.Settings.WindowsSignIn);
 
-            return await StoreAsync(
+            var saved = await StoreAsync(
                 current.Settings with
                 {
                     Allowed = after,
@@ -340,6 +358,9 @@ public sealed partial class DomainSignInService : IDisposable
                 },
                 current.Account,
                 cancellationToken).ConfigureAwait(false);
+            await NoteLevelsAsync(saved, cancellationToken).ConfigureAwait(false);
+
+            return saved;
         }
         finally
         {
@@ -379,11 +400,20 @@ public sealed partial class DomainSignInService : IDisposable
 
     /// <summary>
     /// Forgets the domain, and with an admin's login deletes the account there too. Every session it started ends.
+    /// Its users become Wondarr users with the level they had, except the ones to delete. A login the domain refuses
+    /// changes nothing.
     /// </summary>
     /// <param name="adminName">The admin's name, or nothing to leave the account behind.</param>
     /// <param name="adminPassword">The admin's password.</param>
+    /// <param name="remove">The domain users to delete.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task LeaveAsync(string? adminName, string? adminPassword, CancellationToken cancellationToken)
+    /// <returns>The users that were converted.</returns>
+    /// <exception cref="AccountException">One is not a domain user, or the last Admin would be gone.</exception>
+    public async Task<IReadOnlyList<Account>> LeaveAsync(
+        string? adminName,
+        string? adminPassword,
+        IReadOnlyCollection<long> remove,
+        CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -393,8 +423,15 @@ public sealed partial class DomainSignInService : IDisposable
 
             if (current.Settings.Domain is null)
             {
-                return;
+                return [];
             }
+
+            await using var scope = _scopes.CreateAsyncScope();
+            var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+            var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
+
+            // Before the domain is told: what it deletes does not come back.
+            await accounts.CheckLeaveDomainAsync(remove, cancellationToken).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(adminName) || !string.IsNullOrEmpty(adminPassword))
             {
@@ -404,15 +441,130 @@ public sealed partial class DomainSignInService : IDisposable
                     .ConfigureAwait(false);
             }
 
-            await StoreAsync(new DomainSignInSettings { Stamp = NewStamp() }, account: null, cancellationToken).ConfigureAwait(false);
+            var after = new DomainSignInSettings { Stamp = NewStamp() };
+            var converted = await accounts
+                .LeaveDomainAsync(remove, () => settings.SetAsync(SettingKey, after, CancellationToken.None), CancellationToken.None)
+                .ConfigureAwait(false);
+            Remember(after, account: null);
             _known.Clear();
             LogLeft(_logger, current.Settings.Domain);
+
+            return converted;
         }
         finally
         {
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// Links a user to a domain account, so either sign-in is the same person. An account that is not on the allowed
+    /// list goes on it, at the user's level.
+    /// </summary>
+    /// <param name="id">The user.</param>
+    /// <param name="sid">The domain account.</param>
+    /// <param name="keepPassword">Whether the Wondarr password keeps working.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The user, or <see langword="null"/> when there is none.</returns>
+    /// <exception cref="AccountException">It cannot be done.</exception>
+    /// <exception cref="DomainException">The domain did not answer.</exception>
+    public async Task<Account?> MergeAsync(long id, string? sid, bool keepPassword, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var current = _state ?? await LoadAsync(cancellationToken).ConfigureAwait(false);
+
+            if (current.Account is null)
+            {
+                throw new AccountException(null, "Connect to a domain first.");
+            }
+
+            if (!ProxySignInService.IsAvailable(_serverOptions.CurrentValue))
+            {
+                throw new AccountException(null, "Require the login everywhere first.");
+            }
+
+            current = await WithIdentityAsync(current, cancellationToken).ConfigureAwait(false);
+
+            await using var scope = _scopes.CreateAsyncScope();
+            var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+            var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
+
+            if (await accounts.FindAsync(id, cancellationToken).ConfigureAwait(false) is not { } account)
+            {
+                return null;
+            }
+
+            // The domain is asked by identifier only, so what was sent has to be one of its own.
+            var user = sid is not null && Sid.TryToBytes(sid) is not null && Sid.IsIn(sid, current.Settings.DomainSid)
+                ? await _client.GetUserAsync(current.Target, current.Account!, sid, cancellationToken).ConfigureAwait(false)
+                : null;
+
+            if (user is null)
+            {
+                throw new AccountException("sid", $"This is not a user of {current.Target.Domain}.");
+            }
+
+            var after = current.Settings;
+            var listed = ListedAccess(after, user);
+
+            if (listed is null)
+            {
+                if (after.Allowed.Count >= MaxAllowed)
+                {
+                    throw new AccountException(null, $"The allowed list is full: it holds {MaxAllowed} groups and users.");
+                }
+
+                listed = account.EffectiveAccess;
+                after = after with { Allowed = [.. after.Allowed, new AllowedPrincipal(user.Sid, user.Name, DomainPrincipalKind.User, listed.Value)] };
+            }
+
+            var merged = await accounts
+                .MergeDomainAsync(
+                    id,
+                    user.Sid,
+                    $"{after.ShortDomainName}\\{user.Name}",
+                    listed.Value,
+                    keepPassword,
+                    () => settings.SetAsync(SettingKey, after, cancellationToken),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (merged is not null)
+            {
+                Remember(after, current.Account);
+                _known[user.Sid] = new Known(_time.GetUtcNow(), user);
+            }
+
+            return merged;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Makes one user two again: this one keeps the Wondarr password and the level. The domain account comes off the
+    /// allowed list where it is there by itself, or a wrong merge would leave a stranger with the user's level.
+    /// </summary>
+    /// <param name="account">The user.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <exception cref="AccountException">It cannot be done.</exception>
+    public Task<Account?> SeparateAsync(Account account, CancellationToken cancellationToken) =>
+        WithoutEntryAsync(account, (accounts, alsoSave) => accounts.SeparateDomainAsync(account.Id, alsoSave, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Deletes a domain user, and takes them off the allowed list where they are there by themselves: they would be
+    /// back at their next sign-in otherwise. Somebody a group lets in can still come back, as a new user.
+    /// </summary>
+    /// <param name="account">The user.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <exception cref="AccountException">The last Admin would be gone.</exception>
+    public Task<bool> DeleteUserAsync(Account account, CancellationToken cancellationToken) =>
+        WithoutEntryAsync(account, (accounts, alsoSave) => accounts.DeleteAsync(account.Id, alsoSave, cancellationToken), cancellationToken);
 
     /// <summary>The groups and users an admin can pick from: groups first, and names that begin with the text first.</summary>
     /// <param name="typed">Part of a name, or nothing for all of them.</param>
@@ -655,48 +807,64 @@ public sealed partial class DomainSignInService : IDisposable
             return false;
         }
 
-        var known = _known.GetValueOrDefault(sid);
-
-        if (_time.GetUtcNow() - (known?.At ?? started) >= CheckEvery)
-        {
-            var check = StartCheck(state, sid);
-
-            try
-            {
-                await check.WaitAsync(MaxWait, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                // The check goes on by itself; the grace below decides about this request.
-            }
-
-            known = _known.GetValueOrDefault(sid);
-        }
+        var known = await LastAnswerAsync(state, sid, cancellationToken).ConfigureAwait(false);
 
         if (_time.GetUtcNow() - (known?.At ?? started) >= Grace)
         {
             return false;
         }
 
-        // Nothing heard since the sign-in, which was the domain's word itself.
+        // Nothing heard since the start of the process, and the sign-in was the domain's word itself.
         return known is null ||
-            (known.User is { IsActive: true } user && user.PasswordSet == passwordSet && IsAllowed(state.Settings, user));
+            (known.User is { } user && user.PasswordSet == passwordSet && LevelOf(state.Settings, known) is not null);
     }
 
-    /// <summary>Whether <paramref name="user"/> is on the list, in person or through a group.</summary>
+    /// <summary>
+    /// The level the list gives a domain user now, by what the domain said last about their groups; what it gave them
+    /// the last time that was known, while the domain has not said anything since the start.
+    /// </summary>
+    /// <param name="account">The user.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>The level, or <see langword="null"/> when they are not on the list any more.</returns>
+    public async Task<AccessLevel?> ListedAccessAsync(Account account, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        var state = await GetAsync(cancellationToken).ConfigureAwait(false);
+
+        if (account.DomainSid is not { } sid || !IsOn(state))
+        {
+            return account.ListedAccess;
+        }
+
+        return await LastAnswerAsync(state, sid, cancellationToken).ConfigureAwait(false) is { } known
+            ? LevelOf(state.Settings, known)
+            : account.ListedAccess;
+    }
+
+    /// <summary>
+    /// The highest level of the entries that name <paramref name="user"/>, in person or through a group, or
+    /// <see langword="null"/> when none does.
+    /// </summary>
     /// <param name="settings">The settings.</param>
     /// <param name="user">What the directory says about the person.</param>
-    public static bool IsAllowed(DomainSignInSettings settings, DomainUser user)
+    public static AccessLevel? ListedAccess(DomainSignInSettings settings, DomainUser user)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(user);
 
-        return Sid.IsIn(user.Sid, settings.DomainSid) &&
-            settings.Allowed.Any(entry => entry.Sid == user.Sid || user.GroupSids.Contains(entry.Sid));
+        return Sid.IsIn(user.Sid, settings.DomainSid)
+            ? settings.Allowed
+                .Where(entry => entry.Sid == user.Sid || user.GroupSids.Contains(entry.Sid))
+                .Max(entry => (AccessLevel?)(Enum.IsDefined(entry.Access) ? entry.Access : AccessLevel.Read))
+            : null;
     }
 
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
+
+    private static AccessLevel? LevelOf(DomainSignInSettings settings, Known known) =>
+        known.User is { IsActive: true } user ? ListedAccess(settings, user) : null;
 
     private static string NewStamp() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
@@ -803,7 +971,7 @@ public sealed partial class DomainSignInService : IDisposable
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<DomainPrincipal> ResolveAsync(DomainSignInState state, string typed, CancellationToken cancellationToken)
+    private async Task<AllowedPrincipal> ResolveAsync(DomainSignInState state, string typed, CancellationToken cancellationToken)
     {
         var name = DomainLoginName.InDomain(typed, state.Settings.ShortDomainName, state.Target.Domain);
         var found = name is null
@@ -815,7 +983,7 @@ public sealed partial class DomainSignInService : IDisposable
 
         return usable.Count switch
         {
-            1 => usable[0],
+            1 => new AllowedPrincipal(usable[0].Sid, usable[0].Name, usable[0].Kind),
             0 => throw new DomainSignInException("allowed", $"{typed} is not a user or security group of {state.Target.Domain}."),
             _ => throw new DomainSignInException("allowed", $"{typed} fits more than one: {string.Join(", ", usable.Select(principal => principal.Name))}."),
         };
@@ -878,7 +1046,19 @@ public sealed partial class DomainSignInService : IDisposable
             return new DomainLoginResult(DomainLoginOutcome.Refused);
         }
 
-        if (!IsAllowed(state.Settings, user))
+        Account? account = null;
+
+        // The list comes first: somebody who is not on it does not become a user.
+        if (ListedAccess(state.Settings, user) is { } listed)
+        {
+            await using var scope = _scopes.CreateAsyncScope();
+            account = await scope.ServiceProvider
+                .GetRequiredService<IAccountService>()
+                .SignInDomainAsync(sid, $"{state.Settings.ShortDomainName}\\{user.Name}", listed, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (account is null)
         {
             LogNotAllowed(_logger, user.Name);
 
@@ -888,7 +1068,27 @@ public sealed partial class DomainSignInService : IDisposable
         _known[sid] = new Known(_time.GetUtcNow(), user);
         LogSignedIn(_logger, state.Settings.ShortDomainName, user.Name);
 
-        return new DomainLoginResult(DomainLoginOutcome.Success, user, state.Settings);
+        return new DomainLoginResult(DomainLoginOutcome.Success, user, state.Settings, account);
+    }
+
+    /// <summary>What the domain said last about a person, asked again when that is old. Nothing when it has not said anything.</summary>
+    private async Task<Known?> LastAnswerAsync(DomainSignInState state, string sid, CancellationToken cancellationToken)
+    {
+        if (_known.GetValueOrDefault(sid) is { } known && _time.GetUtcNow() - known.At < CheckEvery)
+        {
+            return known;
+        }
+
+        try
+        {
+            await StartCheck(state, sid).WaitAsync(MaxWait, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // The check goes on by itself; whoever asked decides with what is known.
+        }
+
+        return _known.GetValueOrDefault(sid);
     }
 
     /// <summary>Asks the domain about a person, once for all the requests that want to know.</summary>
@@ -903,6 +1103,7 @@ public sealed partial class DomainSignInService : IDisposable
         {
             var user = await _client.GetUserAsync(state.Target, state.Account!, sid, CancellationToken.None).ConfigureAwait(false);
             _known[sid] = new Known(_time.GetUtcNow(), user);
+            await NoteLevelAsync(sid).ConfigureAwait(false);
         }
         catch (DomainException exception)
         {
@@ -918,6 +1119,101 @@ public sealed partial class DomainSignInService : IDisposable
         else
         {
             _ = Task.Delay(pause, _time).ContinueWith(_ => _checks.TryRemove(sid, out Lazy<Task>? _), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Keeps the level that counts when the domain is away, or gone, in step with what it says.</summary>
+    private async Task NoteLevelAsync(string sid)
+    {
+        try
+        {
+            await using var scope = _scopes.CreateAsyncScope();
+            var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+            var account = (await accounts.ListAsync(CancellationToken.None).ConfigureAwait(false)).FirstOrDefault(row => row.DomainSid == sid);
+
+            if (account is not null && _state is { } state && _known.GetValueOrDefault(sid) is { } known)
+            {
+                await accounts.SetListedAccessAsync(account.Id, LevelOf(state.Settings, known), CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (DbException exception)
+        {
+            // The answer itself is in memory and counts; the next check writes it down.
+            LogNotNoted(_logger, exception);
+        }
+    }
+
+    /// <summary>
+    /// Works out every domain user's level again after the list has changed. Somebody the domain cannot be asked about
+    /// is left with none, which is Read, rather than with one the new list may not give them.
+    /// </summary>
+    private async Task NoteLevelsAsync(DomainSignInState state, CancellationToken cancellationToken)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+        var answers = true;
+
+        foreach (var account in await accounts.ListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (account.DomainSid is not { } sid)
+            {
+                continue;
+            }
+
+            if (answers && !_known.ContainsKey(sid))
+            {
+                try
+                {
+                    var user = await _client.GetUserAsync(state.Target, state.Account!, sid, cancellationToken).ConfigureAwait(false);
+                    _known[sid] = new Known(_time.GetUtcNow(), user);
+                }
+                catch (DomainException exception)
+                {
+                    answers = false;
+                    LogUnavailable(_logger, exception);
+                }
+            }
+
+            var level = _known.GetValueOrDefault(sid) is { } known ? LevelOf(state.Settings, known) : null;
+            await accounts.SetListedAccessAsync(account.Id, level, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Changes a user and takes their own entry off the allowed list, both or neither.</summary>
+    private async Task<T> WithoutEntryAsync<T>(Account account, Func<IAccountService, Func<Task>, Task<T>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var current = _state ?? await LoadAsync(cancellationToken).ConfigureAwait(false);
+            var after = current.Settings with { Allowed = [.. current.Settings.Allowed.Where(entry => entry.Sid != account.DomainSid)] };
+            var saved = false;
+
+            await using var scope = _scopes.CreateAsyncScope();
+            var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
+            var result = await change(
+                scope.ServiceProvider.GetRequiredService<IAccountService>(),
+                () =>
+                {
+                    saved = true;
+
+                    return settings.SetAsync(SettingKey, after, cancellationToken);
+                }).ConfigureAwait(false);
+
+            // A refused change has thrown by now, and one that found nobody has written nothing.
+            if (saved)
+            {
+                Remember(after, current.Account);
+            }
+
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -1042,6 +1338,9 @@ public sealed partial class DomainSignInService : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The domain could not be asked")]
     private static partial void LogUnavailable(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The level of a domain user could not be written down")]
+    private static partial void LogNotNoted(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The domain test failed")]
     private static partial void LogTestFailed(ILogger logger, Exception exception);

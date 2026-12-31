@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.FileSystem;
 
 namespace Wondarr.Api.FileSystem;
@@ -44,6 +46,7 @@ public sealed record CreateFolderResource(string Parent, string Name);
 /// and make a new folder there. All the rules live in <see cref="IFileSystemBrowser"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/filesystem")]
 public sealed class FileSystemController : ControllerBase
 {

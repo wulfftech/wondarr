@@ -1,4 +1,5 @@
 using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,8 @@ public static class FrontendApplicationExtensions
         // and the page is only ever served here, with its placeholder replaced. Server-owned paths
         // are rejected inside HandleAsync.
         app.MapFallback("{*path:nonfile}", context => HandleAsync(context, indexHtml))
-            .RequireAuthorization(UiAuthorizationPolicyProvider.PolicyName);
+            .RequireAuthorization(UiAuthorizationPolicyProvider.PolicyName)
+            .WithMetadata(new RequiresAccessAttribute(AccessLevel.Read));
 
         return app;
     }

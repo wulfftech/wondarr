@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wondarr.ActiveDirectory;
 using Wondarr.Api.Authentication;
 using Wondarr.Api.Authentication.DomainSignIn;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Persistence;
 using Xunit;
 
@@ -27,6 +28,8 @@ public sealed class DomainSignInTests : IDisposable
 
     private static readonly string[] OwnHost = [Host];
     private static readonly string[] TypedHosts = ["https://Wondarr.lab.test/", "music.lab.test"];
+
+    private static readonly JsonSerializerOptions StoredJson = new(JsonSerializerDefaults.Web);
 
     private readonly FakeDomain _domain = new();
     private readonly ShiftedClock _clock = new();
@@ -212,21 +215,66 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
-    public async Task Wondarrs_own_name_never_goes_to_the_domain_unless_it_is_typed_with_it()
+    public async Task A_password_is_only_tried_where_the_form_says_it_belongs()
     {
         // The stored login and a domain account are both called alice.
         await ConnectAsync("Wondarr Users");
         using var browser = Browser();
 
-        (await FailureAsync(browser, "Alice", "alice's password")).Should().Be("Incorrect username or password.");
-        _domain.Tried.Should().BeEmpty();
-        (await LoginAsync(browser, "Alice", OwnPassword)).Should().Be("/");
-        (await ManagesAccessAsync(browser)).Should().BeTrue();
+        foreach (var typed in new[] { "Alice", " alice ", "LAB\\alice", "alice@lab.test" })
+        {
+            (await FailureAsync(browser, typed, "alice's password", "local")).Should().Be("Incorrect username or password.");
+        }
 
-        using var other = Browser();
-        (await LoginAsync(other, "LAB\\alice", "alice's password")).Should().Be("/");
-        (await ManagesAccessAsync(other)).Should().BeFalse();
-        (await FailureAsync(other, "LAB\\alice", OwnPassword)).Should().Be("Incorrect username or password.");
+        _domain.Tried.Should().BeEmpty();
+        (await LoginAsync(browser, "Alice", OwnPassword, account: "local")).Should().Be("/");
+        (await WhoAsync(browser)).Should().Be("alice admin local");
+
+        using var other = Browser("8.8.4.4");
+        (await FailureAsync(other, "alice", OwnPassword)).Should().Be("Incorrect username or password.", "the domain does not know it");
+        (await LoginAsync(other, "alice", "alice's password")).Should().Be("/");
+        (await WhoAsync(other)).Should().Be("LAB\\alice read domain");
+
+        // A form without a choice is one from before there was one, and Wondarr's own; anything else is nobody's.
+        using var old = Browser("8.8.4.5");
+        (await LoginAsync(old, "alice", OwnPassword, account: string.Empty)).Should().Be("/");
+        (await LoginAsync(old, "alice", OwnPassword, account: "both")).Should().Contain("loginFailed=true");
+    }
+
+    [Fact]
+    public async Task The_login_page_offers_the_choice_while_a_domain_is_connected()
+    {
+        const string domain = "value=\"domain\" checked>";
+        const string local = "value=\"local\" checked>";
+        using var browser = Browser();
+        (await PageAsync(browser, "/login")).Should().NotContain("type=\"radio\"");
+        await ConnectAsync("Wondarr Users");
+
+        (await PageAsync(browser, "/login")).Should().Contain(domain).And.Contain("<fieldset>").And.NotContain(local);
+        (await PageAsync(browser, await LoginAsync(browser, "bob", "wrong"))).Should().Contain(domain);
+        (await PageAsync(browser, await LoginAsync(browser, "alice", "wrong", account: "local"))).Should().Contain(local).And.NotContain(domain);
+
+        using var http = Browser(https: false);
+        (await PageAsync(http, "/login")).Should().NotContain("type=\"radio\"");
+        (await LoginAsync(http, "alice", "wrong", account: "local")).Should().NotContain("account=");
+
+        // The page that comes with the question for a ticket, the one after a refused ticket, and the one after too many tries.
+        await AllowAsync(windows: true, "Wondarr Users");
+        using (var asked = await browser.GetAsync(Uri("/login/windows")))
+        {
+            (await asked.Content.ReadAsStringAsync()).Should().Contain(domain);
+        }
+
+        (await PageAsync(browser, (await TicketAsync(browser, FakeDomain.Ticket("mallory", Host)))!)).Should().Contain(domain);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            using var tried = await PostLoginAsync(browser, "alice", "wrong", string.Empty, "local");
+        }
+
+        using var refused = await PostLoginAsync(browser, "alice", "wrong", string.Empty, "local");
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain(domain);
     }
 
     [Fact]
@@ -338,14 +386,14 @@ public sealed class DomainSignInTests : IDisposable
         using (var left = await admin.PostAsJsonAsync(Uri(Settings + "/leave"), new { }))
         {
             left.StatusCode.Should().Be(HttpStatusCode.OK);
-            (await left.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("connected").GetBoolean().Should().BeFalse();
+            (await left.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetProperty("connected").GetBoolean().Should().BeFalse();
         }
 
         (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task A_domain_session_may_not_change_who_gets_in()
+    public async Task Somebody_from_the_domain_may_not_change_who_gets_in_without_the_level()
     {
         await ConnectAsync("Wondarr Users");
         using var browser = Browser();
@@ -355,7 +403,7 @@ public sealed class DomainSignInTests : IDisposable
         {
             (HttpMethod.Get, Settings), (HttpMethod.Put, Settings), (HttpMethod.Post, Settings + "/join"), (HttpMethod.Post, Settings + "/command"),
             (HttpMethod.Post, Settings + "/connect"), (HttpMethod.Post, Settings + "/hosts"), (HttpMethod.Post, Settings + "/test"),
-            (HttpMethod.Get, Settings + "/directory"), (HttpMethod.Post, Settings + "/leave"), (HttpMethod.Put, "/api/v1/auth/user"), (HttpMethod.Get, "/api/v1/config/proxy-sign-in"),
+            (HttpMethod.Get, Settings + "/directory"), (HttpMethod.Post, Settings + "/leave"), (HttpMethod.Get, "/api/v1/config/proxy-sign-in"),
         })
         {
             using var request = Web(method, path);
@@ -366,6 +414,226 @@ public sealed class DomainSignInTests : IDisposable
 
         using var bootstrap = await browser.GetAsync(Uri("/initialize.json"));
         (await bootstrap.Content.ReadAsStringAsync()).Should().NotContain(_factory.ApiKey);
+    }
+
+    [Fact]
+    public async Task The_highest_level_of_the_groups_counts_and_a_change_of_it_signs_nobody_out()
+    {
+        _domain.AddGroup("Editors");
+        var bob = _domain.AddPerson("rob", "rob's password", "Wondarr Users", "Editors");
+        await ConnectAsync("Wondarr Users");
+        await AllowLevelsAsync(("Wondarr Users", "read"), ("Editors", "manage"));
+        using var browser = Browser();
+        (await LoginAsync(browser, "rob", "rob's password")).Should().Be("/");
+        (await WhoAsync(browser)).Should().Be("LAB\\rob manage domain");
+        (await ApiAsync(browser, "/api/v1/queue")).Should().Be(HttpStatusCode.OK);
+
+        await AllowLevelsAsync(("Wondarr Users", "read"), ("Editors", "read"));
+        (await ApiAsync(browser, "/api/v1/queue")).Should().Be(HttpStatusCode.Forbidden);
+        (await ApiAsync(browser)).Should().Be(HttpStatusCode.OK);
+
+        await AllowLevelsAsync(("Wondarr Users", "read"), ("Editors", "admin"));
+        (await WhoAsync(browser)).Should().Be("LAB\\rob admin domain");
+
+        // Out of the group: what the domain said last counts until it is asked again.
+        bob.Groups.RemoveAt(1);
+        _clock.Advance(DomainSignInService.CheckEvery + TimeSpan.FromSeconds(1));
+        (await WhoAsync(browser)).Should().Be("LAB\\rob read domain");
+
+        // Their own level wins over the groups, both ways, until it is taken off again.
+        var id = (await UserAsync("LAB\\rob")).GetProperty("id").GetInt64();
+        await SendAsync(HttpMethod.Put, $"/api/v1/user/{id}", new { access = "manage" });
+        (await WhoAsync(browser)).Should().Be("LAB\\rob manage domain");
+        await SendAsync(HttpMethod.Put, $"/api/v1/user/{id}", new { inheritAccess = true });
+        (await WhoAsync(browser)).Should().Be("LAB\\rob read domain");
+        (await UserAsync("LAB\\rob")).GetProperty("access").GetString().Should().Be("read");
+        (await UserAsync("LAB\\rob")).GetProperty("ownAccess").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_stored_list_from_before_there_were_levels_reads_as_read()
+    {
+        await ConnectAsync("Wondarr Users");
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var settings = scope.ServiceProvider.GetRequiredService<ISettingsRepository>();
+        var stored = System.Text.Json.Nodes.JsonNode.Parse(
+            (await settings.GetAsync<JsonElement>(DomainSignInService.SettingKey, CancellationToken.None)).GetRawText())!;
+        stored["allowed"]![0]!.AsObject().Remove("access").Should().BeTrue();
+
+        var read = stored.Deserialize<DomainSignInSettings>(StoredJson)!;
+
+        read.Allowed.Should().ContainSingle().Which.Access.Should().Be(AccessLevel.Read);
+        read.Allowed[0].Name.Should().Be("Wondarr Users");
+        read.Allowed[0].Kind.Should().Be(DomainPrincipalKind.Group);
+    }
+
+    [Fact]
+    public async Task A_merged_user_is_one_person_by_either_way_in()
+    {
+        await ConnectAsync("Wondarr Users");
+        using var domain = Browser();
+        await LoginAsync(domain, "alice", "alice's password");
+        (await WhoAsync(domain)).Should().Be("LAB\\alice read domain");
+        using var local = Browser("8.8.4.4");
+        await LoginAsync(local, OwnName, OwnPassword, account: "local");
+        var admin = await UserAsync(OwnName);
+        var sid = await SidAsync("alice");
+
+        var (status, merged) = await SendAsync(HttpMethod.Post, $"/api/v1/user/{admin.GetProperty("id")}/domain", new { sid, keepPassword = true });
+
+        status.Should().Be(HttpStatusCode.OK, merged.ToString());
+        merged.GetProperty("name").GetString().Should().Be("LAB\\alice");
+        merged.GetProperty("username").GetString().Should().Be(OwnName);
+        merged.GetProperty("isLastAdmin").GetBoolean().Should().BeTrue();
+        (await UsersAsync()).Should().ContainSingle("the row the domain account had is folded in");
+
+        // The new way in has the user's level, the old one still works, and the session of the row that is gone has ended.
+        (await ApiAsync(domain)).Should().Be(HttpStatusCode.Unauthorized);
+        await LoginAsync(domain, "alice", "alice's password");
+        (await WhoAsync(domain)).Should().Be("LAB\\alice admin domain");
+        (await WhoAsync(local)).Should().Be("LAB\\alice admin local");
+        (await LoginAsync(local, OwnName, OwnPassword, account: "local")).Should().Be("/");
+
+        // The last Admin keeps the password, and separating makes them two again.
+        var (undone, separate) = await SendAsync(HttpMethod.Delete, $"/api/v1/user/{admin.GetProperty("id")}/domain");
+        undone.Should().Be(HttpStatusCode.OK);
+        separate.GetProperty("name").GetString().Should().Be(OwnName);
+        (await ApiAsync(domain)).Should().Be(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, $"/api/v1/user/{admin.GetProperty("id")}/domain", new { sid, keepPassword = false })).Status
+            .Should().Be(HttpStatusCode.Conflict);
+        (await UsersAsync()).Should().ContainSingle();
+        await LoginAsync(domain, "alice", "alice's password");
+        (await WhoAsync(domain)).Should().Be("LAB\\alice read domain");
+    }
+
+    [Fact]
+    public async Task Merging_puts_a_stranger_on_the_list_and_separating_takes_them_off()
+    {
+        await ConnectAsync("Wondarr Users");
+        var id = await AddUserAsync("mallory", "manage");
+        using var local = Browser("8.8.4.4");
+        await LoginAsync(local, "mallory", OwnPassword, account: "local");
+        var sid = await SidAsync("mallory");
+
+        (await SendAsync(HttpMethod.Post, $"/api/v1/user/{id}/domain", new { sid, keepPassword = false })).Status.Should().Be(HttpStatusCode.OK);
+
+        (await AllowedAsync()).Should().Equal("Wondarr Users read", "mallory manage");
+        (await ApiAsync(local)).Should().Be(HttpStatusCode.Unauthorized, "the Wondarr password is gone, and its session with it");
+        (await FailureAsync(local, "mallory", OwnPassword, "local")).Should().Be("Incorrect username or password.");
+        using var domain = Browser();
+        (await LoginAsync(domain, "mallory", "mallory's password")).Should().Be("/");
+        (await WhoAsync(domain)).Should().Be("LAB\\mallory manage domain");
+
+        // Nothing is left to sign in with, until a link gives them a password.
+        (await SendAsync(HttpMethod.Delete, $"/api/v1/user/{id}/domain")).Status.Should().Be(HttpStatusCode.Conflict);
+        var link = (await SendAsync(HttpMethod.Post, $"/api/v1/user/{id}/password-link")).Body.GetProperty("url").GetString()!;
+        (await ChooseAsync(local, link)).Should().Be(HttpStatusCode.Found);
+        (await SendAsync(HttpMethod.Delete, $"/api/v1/user/{id}/domain")).Status.Should().Be(HttpStatusCode.OK);
+        (await AllowedAsync()).Should().Equal("Wondarr Users read");
+        (await FailureAsync(domain, "mallory", "mallory's password")).Should().Be("This account may not use Wondarr.");
+    }
+
+    [Theory]
+    [InlineData("S-1-5-21-1-2-3-9999")]
+    [InlineData("S-1-5-21-9-9-9-1101")]
+    [InlineData("alice")]
+    [InlineData("*)(objectClass=*")]
+    [InlineData(null)]
+    public async Task Only_a_user_of_the_domain_can_be_merged(string? sid)
+    {
+        await ConnectAsync("Wondarr Users");
+        var id = await AddUserAsync("carol", "read");
+
+        var (status, body) = await SendAsync(HttpMethod.Post, $"/api/v1/user/{id}/domain", new { sid, keepPassword = true });
+
+        status.Should().Be(HttpStatusCode.BadRequest);
+        body.GetProperty("errors").TryGetProperty("sid", out _).Should().BeTrue();
+        (await AllowedAsync()).Should().Equal("Wondarr Users read");
+    }
+
+    [Fact]
+    public async Task A_removed_or_disabled_domain_user_stays_out()
+    {
+        await ConnectAsync("mallory", "Wondarr Users");
+        using var browser = Browser();
+        await LoginAsync(browser, "mallory", "mallory's password");
+        var id = (await UserAsync("LAB\\mallory")).GetProperty("id").GetInt64();
+
+        await SendAsync(HttpMethod.Put, $"/api/v1/user/{id}", new { enabled = false });
+        (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized);
+        (await FailureAsync(browser, "mallory", "mallory's password")).Should().Be("This account may not use Wondarr.");
+        await SendAsync(HttpMethod.Put, $"/api/v1/user/{id}", new { enabled = true });
+        (await LoginAsync(browser, "mallory", "mallory's password")).Should().Be("/");
+
+        (await SendAsync(HttpMethod.Delete, $"/api/v1/user/{id}")).Status.Should().Be(HttpStatusCode.NoContent);
+        (await AllowedAsync()).Should().Equal("Wondarr Users read");
+        (await ApiAsync(browser)).Should().Be(HttpStatusCode.Unauthorized);
+        (await FailureAsync(browser, "mallory", "mallory's password")).Should().Be("This account may not use Wondarr.");
+        (await UsersAsync()).Should().ContainSingle("trying does not make a user");
+    }
+
+    [Fact]
+    public async Task Leaving_converts_or_removes_the_users_also_while_the_domain_is_away()
+    {
+        _domain.AddGroup("Editors");
+        _domain.AddPerson("carol", "carol's password", "Editors");
+        await ConnectAsync("Wondarr Users");
+        await AllowLevelsAsync(("Wondarr Users", "read"), ("Editors", "manage"));
+        using var alice = Browser();
+        await LoginAsync(alice, "alice", "alice's password");
+        await LoginAsync(alice, "bob", "bob's password");
+        await LoginAsync(alice, "carol", "carol's password");
+        var bob = (await UserAsync("LAB\\bob")).GetProperty("id").GetInt64();
+        using var plain = Admin(https: true);
+
+        // An admin's login the domain refuses changes nothing.
+        using (var wrong = await plain.PostAsJsonAsync(
+            Uri(Settings + "/leave"),
+            new { adminUsername = "admin", adminPassword = "wrong", users = new[] { new { id = bob, action = "remove" } } }))
+        {
+            wrong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        (await UsersAsync()).Should().HaveCount(4);
+        (await ApiAsync(alice)).Should().Be(HttpStatusCode.OK);
+
+        foreach (var users in new object[]
+        {
+            new[] { new { id = 999L, action = "remove" } },
+            new[] { new { id = bob, action = "remove" }, new { id = bob, action = "convert" } },
+        })
+        {
+            (await SendAsync(HttpMethod.Post, Settings + "/leave", new { users })).Body.GetProperty("errors").TryGetProperty("users", out _).Should().BeTrue();
+        }
+
+        _domain.Failing = DomainFailure.Unreachable;
+        var (status, left) = await SendAsync(HttpMethod.Post, Settings + "/leave", new { users = new[] { new { id = bob, action = "remove" } } });
+
+        status.Should().Be(HttpStatusCode.OK, left.ToString());
+        left.GetProperty("state").GetProperty("connected").GetBoolean().Should().BeFalse();
+        left.GetProperty("links").EnumerateArray().Select(link => link.GetProperty("name").GetString()).Should().Equal("alice2", "carol");
+        (await UsersAsync()).Select(user => $"{user.GetProperty("name").GetString()} {user.GetProperty("ownAccess").GetString()} {user.GetProperty("domainName").GetString()}")
+            .Should().Equal("alice admin ", "alice2 read ", "carol manage ");
+        (await ApiAsync(alice)).Should().Be(HttpStatusCode.Unauthorized);
+        (await ChooseAsync(alice, left.GetProperty("links")[1].GetProperty("url").GetString()!)).Should().Be(HttpStatusCode.Found);
+        (await WhoAsync(alice)).Should().Be("carol manage local");
+    }
+
+    [Fact]
+    public async Task Leaving_does_not_remove_the_last_admin_and_then_tells_the_domain_nothing()
+    {
+        await ConnectAsync("Wondarr Users");
+        var admin = (await UserAsync(OwnName)).GetProperty("id").GetInt64();
+        await SendAsync(HttpMethod.Post, $"/api/v1/user/{admin}/domain", new { sid = await SidAsync("alice"), keepPassword = true });
+
+        var (status, _) = await SendAsync(
+            HttpMethod.Post,
+            Settings + "/leave",
+            new { adminUsername = "admin", adminPassword = FakeDomain.AdminPassword, users = new[] { new { id = admin, action = "remove" } } });
+
+        status.Should().Be(HttpStatusCode.Conflict);
+        using var key = Admin();
+        (await TestAsync(key)).Should().Contain("account True ", "it is still there");
     }
 
     [Fact]
@@ -381,7 +649,7 @@ public sealed class DomainSignInTests : IDisposable
             (["OTHER\\bob"], "is not a user or security group of lab.test."),
         })
         {
-            using var response = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = names, windowsSignIn = false });
+            using var response = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = names.Select(name => new { sid = name, access = "read" }), windowsSignIn = false });
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
             (await response.Content.ReadAsStringAsync()).Should().Contain(message);
         }
@@ -403,9 +671,11 @@ public sealed class DomainSignInTests : IDisposable
 
         // What was picked is saved by its identifier, which stays the same when the domain renames it.
         var family = (await BrowseAsync(admin, "fam")).Single();
-        using var saved = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = new[] { family.Sid }, windowsSignIn = false });
+        using var saved = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = new[] { new { sid = family.Sid } }, windowsSignIn = false });
         saved.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("allowed")[0].GetProperty("name").GetString().Should().Be("Family");
+        var entry = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("allowed")[0];
+        entry.GetProperty("name").GetString().Should().Be("Family");
+        entry.GetProperty("access").GetString().Should().Be("read", "somebody new may read until told otherwise");
 
         _domain.Failing = DomainFailure.Unreachable;
         using var away = await admin.GetAsync(Uri(Settings + "/directory"));
@@ -457,7 +727,7 @@ public sealed class DomainSignInTests : IDisposable
 
         (await TicketAsync(browser, FakeDomain.Ticket("bob", Host), "/songs")).Should().Be("/songs");
         (await ApiAsync(browser)).Should().Be(HttpStatusCode.OK);
-        (await ManagesAccessAsync(browser)).Should().BeFalse();
+        (await WhoAsync(browser)).Should().Be("LAB\\bob read domain");
 
         // From then on the login page goes there by itself, except after signing out.
         await AllowAsync(windows: true, "bob");
@@ -564,17 +834,6 @@ public sealed class DomainSignInTests : IDisposable
     }
 
     [Fact]
-    public async Task Spaces_around_wondarrs_own_name_do_not_send_its_password_to_the_domain()
-    {
-        await ConnectAsync("Wondarr Users");
-        using var browser = Browser();
-
-        await FailureAsync(browser, " alice ", OwnPassword);
-
-        _domain.Tried.Should().BeEmpty();
-    }
-
-    [Fact]
     public void Tries_spread_over_the_window_do_not_add_up_to_a_lockout()
     {
         // A domain forgets nothing until the whole window has passed since the last wrong password.
@@ -622,23 +881,23 @@ public sealed class DomainSignInTests : IDisposable
         hosts = new[] { Host },
     };
 
-    private static Task<HttpResponseMessage> PostLoginAsync(HttpClient browser, string name, string password, string returnUrl) =>
+    private static Task<HttpResponseMessage> PostLoginAsync(HttpClient browser, string name, string password, string returnUrl, string account = "domain") =>
         browser.PostAsync(
             Uri("/login?returnUrl=" + System.Uri.EscapeDataString(returnUrl)),
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = name, ["password"] = password }));
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = name, ["password"] = password, ["account"] = account }));
 
-    private static async Task<string> LoginAsync(HttpClient browser, string name, string password, string returnUrl = "")
+    private static async Task<string> LoginAsync(HttpClient browser, string name, string password, string returnUrl = "", string account = "domain")
     {
-        using var response = await PostLoginAsync(browser, name, password, returnUrl);
+        using var response = await PostLoginAsync(browser, name, password, returnUrl, account);
         response.StatusCode.Should().Be(HttpStatusCode.Found);
 
         return response.Headers.Location!.ToString();
     }
 
     /// <summary>The words the login page shows after a failed sign-in.</summary>
-    private static async Task<string> FailureAsync(HttpClient browser, string name, string password)
+    private static async Task<string> FailureAsync(HttpClient browser, string name, string password, string account = "domain")
     {
-        var location = await LoginAsync(browser, name, password);
+        var location = await LoginAsync(browser, name, password, account: account);
         location.Should().Contain("loginFailed=true");
         var page = await PageAsync(browser, location);
 
@@ -681,11 +940,12 @@ public sealed class DomainSignInTests : IDisposable
         return $"{entry.GetProperty("type").GetString()} {entry.GetProperty("message").GetString()}";
     }
 
-    private static async Task<bool> ManagesAccessAsync(HttpClient browser)
+    private static async Task<string> WhoAsync(HttpClient browser)
     {
         using var response = await browser.GetAsync(Uri("/initialize.json"));
+        var user = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("user");
 
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("managesAccess").GetBoolean();
+        return $"{user.GetProperty("name").GetString()} {user.GetProperty("access").GetString()} {user.GetProperty("source").GetString()}";
     }
 
     private static async Task<List<(string Name, string Sid)>> BrowseAsync(HttpClient admin, string term)
@@ -739,9 +999,58 @@ public sealed class DomainSignInTests : IDisposable
         return request;
     }
 
-    private async Task<HttpStatusCode> ApiAsync(HttpClient browser)
+    private static async Task<HttpStatusCode> ChooseAsync(HttpClient browser, string link)
     {
-        using var response = await browser.SendAsync(Web(HttpMethod.Get, "/api/v1/system/status"));
+        using var response = await browser.PostAsync(Uri("/login/password"), new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["token"] = System.Uri.UnescapeDataString(link.Split("token=")[1]),
+            ["password"] = "a password of my own",
+            ["passwordAgain"] = "a password of my own",
+        }));
+
+        return response.StatusCode;
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(HttpMethod method, string path, object? body = null)
+    {
+        using var admin = Admin(https: true);
+        using var request = new HttpRequestMessage(method, Uri(path)) { Content = body is null ? null : JsonContent.Create(body) };
+        using var response = await admin.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+
+        return (response.StatusCode, text.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(text));
+    }
+
+    private async Task<List<JsonElement>> UsersAsync() => [.. (await SendAsync(HttpMethod.Get, "/api/v1/user")).Body.EnumerateArray()];
+
+    private async Task<JsonElement> UserAsync(string name) => (await UsersAsync()).Single(user => user.GetProperty("name").GetString() == name);
+
+    private async Task<long> AddUserAsync(string name, string access)
+    {
+        var (status, made) = await SendAsync(HttpMethod.Post, "/api/v1/user", new { username = name, access, password = OwnPassword });
+        status.Should().Be(HttpStatusCode.OK);
+
+        return made.GetProperty("user").GetProperty("id").GetInt64();
+    }
+
+    private async Task<string> SidAsync(string name)
+    {
+        using var admin = Admin();
+
+        return (await BrowseAsync(admin, name)).Single(match => match.Name == name).Sid;
+    }
+
+    private async Task<List<string>> AllowedAsync() =>
+        [.. (await SendAsync(HttpMethod.Get, Settings)).Body.GetProperty("allowed").EnumerateArray()
+            .Select(entry => $"{entry.GetProperty("name").GetString()} {entry.GetProperty("access").GetString()}")];
+
+    private async Task AllowLevelsAsync(params (string Name, string Access)[] entries) =>
+        (await SendAsync(HttpMethod.Put, Settings, new { allowed = entries.Select(entry => new { sid = entry.Name, access = entry.Access }), windowsSignIn = false }))
+            .Status.Should().Be(HttpStatusCode.OK);
+
+    private async Task<HttpStatusCode> ApiAsync(HttpClient browser, string path = "/api/v1/tag")
+    {
+        using var response = await browser.SendAsync(Web(HttpMethod.Get, path));
 
         return response.StatusCode;
     }
@@ -758,7 +1067,7 @@ public sealed class DomainSignInTests : IDisposable
     private async Task AllowAsync(bool windows, params string[] names)
     {
         using var admin = Admin();
-        using var response = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = names, windowsSignIn = windows });
+        using var response = await admin.PutAsJsonAsync(Uri(Settings), new { allowed = names.Select(name => new { sid = name, access = "read" }), windowsSignIn = windows });
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 

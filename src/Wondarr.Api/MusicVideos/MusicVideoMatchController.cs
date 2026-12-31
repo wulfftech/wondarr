@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
 using Wondarr.Core.Domain;
 using Wondarr.Core.MusicVideos;
@@ -12,6 +13,7 @@ namespace Wondarr.Api.MusicVideos;
 /// never renamed, moved or rewritten. While music videos are turned off every endpoint here answers 409.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/musicvideo/match")]
 public sealed class MusicVideoMatchController : ControllerBase
 {

@@ -1,5 +1,7 @@
 using System.Globalization;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
+using Wondarr.Core.Domain;
 using Wondarr.Core.References;
 using Wondarr.Core.Songs;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +15,7 @@ namespace Wondarr.Api.References;
 /// <c>POST /api/v1/song/lookup</c> and hands the id it picks back to <c>resolve</c>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/matchqueue")]
 public sealed class MatchQueueController : ControllerBase
 {

@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Feedback;
 
 namespace Wondarr.Api.Feedback;
@@ -12,6 +14,7 @@ namespace Wondarr.Api.Feedback;
 /// the token.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/feedback")]
 public sealed class FeedbackController : ControllerBase
 {
@@ -76,6 +79,7 @@ public sealed class FeedbackController : ControllerBase
 
     /// <summary>Reports whether a token is set and whether the environment owns it. Never returns the token.</summary>
     [HttpGet("settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Produces("application/json")]
     public ActionResult<FeedbackSettingsResource> GetSettings() => Ok(FeedbackSettingsResource.From(_settings.Current()));
 
@@ -87,6 +91,7 @@ public sealed class FeedbackController : ControllerBase
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>200 with the settings as they are now stored, or 400 with the reason.</returns>
     [HttpPut("settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Consumes("application/json")]
     [Produces("application/json")]
     public async Task<ActionResult<FeedbackSettingsResource>> UpdateSettings(
@@ -118,6 +123,7 @@ public sealed class FeedbackController : ControllerBase
     /// <param name="request">The token to try, if any.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     [HttpPost("settings/test")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Consumes("application/json")]
     [Produces("application/json")]
     public async Task<ActionResult<FeedbackTokenTestResource>> TestToken(

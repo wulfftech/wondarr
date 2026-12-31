@@ -1,4 +1,6 @@
 using System.Globalization;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Sources.YouTube;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -11,6 +13,7 @@ namespace Wondarr.Api.YouTube;
 /// yt-dlp; only the video id read out of it is.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/youtube/video")]
 public sealed class YouTubeVideoController : ControllerBase
 {

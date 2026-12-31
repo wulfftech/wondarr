@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
@@ -78,15 +79,16 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
 
         if (string.IsNullOrWhiteSpace(providedApiKey) && HasValidDownloadToken())
         {
-            var tokenIdentity = new ClaimsIdentity([new Claim("DownloadToken", "true")], Options.AuthenticationType);
+            // It opens the one path it was made for, and only somebody who may read that got it.
+            var tokenIdentity = new ClaimsIdentity([new Claim("DownloadToken", "true"), AccountClaims.At(AccessLevel.Admin)], Options.AuthenticationType);
 
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(tokenIdentity), Options.Scheme)));
         }
 
-        if (Options.AcceptEventToken && _eventTokens.Validate(providedApiKey) is { } ends)
+        if (Options.AcceptEventToken && _eventTokens.Validate(providedApiKey) is { } token)
         {
-            var eventIdentity = new ClaimsIdentity([new Claim("EventToken", "true")], Options.AuthenticationType);
-            var eventProperties = new AuthenticationProperties { ExpiresUtc = ends };
+            var eventIdentity = new ClaimsIdentity([new Claim("EventToken", "true"), AccountClaims.At(token.Access)], Options.AuthenticationType);
+            var eventProperties = new AuthenticationProperties { ExpiresUtc = token.Ends };
 
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(eventIdentity), eventProperties, Options.Scheme)));
@@ -105,7 +107,7 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAu
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim("ApiKey", "true")], Options.AuthenticationType);
+        var identity = new ClaimsIdentity([new Claim("ApiKey", "true"), AccountClaims.At(AccessLevel.Admin)], Options.AuthenticationType);
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, Options.Scheme);
 

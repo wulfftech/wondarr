@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Wondarr.Api.Authentication;
 using Wondarr.Api.Authentication.ProxySignIn;
 using Wondarr.Api.Extensions;
+using Wondarr.Core.Domain;
 using Xunit;
 
 namespace Wondarr.Api.Tests;
@@ -301,7 +302,7 @@ public sealed class ProxySignInTests : IDisposable
     }
 
     [Fact]
-    public async Task Such_a_session_never_gets_what_would_let_it_back_in()
+    public async Task Somebody_who_may_read_never_gets_what_would_let_them_back_in()
     {
         using var factory = await CreateAsync("alice");
         using var alice = await SignedInAsync(factory, "alice");
@@ -315,16 +316,19 @@ public sealed class ProxySignInTests : IDisposable
             body.Should().NotContain(factory.ApiKey);
             using var json = JsonDocument.Parse(body);
             json.RootElement.GetProperty("apiKey").ValueKind.Should().Be(JsonValueKind.Null);
-            json.RootElement.GetProperty("managesAccess").GetBoolean().Should().BeFalse();
+            var user = json.RootElement.GetProperty("user");
+            user.GetProperty("name").GetString().Should().Be("alice");
+            user.GetProperty("access").GetString().Should().Be("read");
+            user.GetProperty("source").GetString().Should().Be("proxy");
+            user.GetProperty("hasPassword").GetBoolean().Should().BeFalse();
         }
 
         (HttpMethod Method, string Path, object? Body)[] refused =
         [
             (HttpMethod.Get, Settings, null),
-            (HttpMethod.Put, Settings, new { enabled = true, userHeader = UserHeader, allowedUsers = new[] { "alice", "mallory" } }),
+            (HttpMethod.Put, Settings, new { enabled = true, userHeader = UserHeader, allowedUsers = new[] { new { name = "mallory", access = "admin" } } }),
             (HttpMethod.Post, Settings + "/key", null),
             (HttpMethod.Post, "/login/proxy/check", new { userHeader = UserHeader, probe = "made-up-0123456789abcdef" }),
-            (HttpMethod.Put, "/api/v1/auth/user", new { username = "alice", password = "a password of mine" }),
             (HttpMethod.Put, "/api/v1/config/security", new { requireLocalHost = false }),
             (HttpMethod.Post, "/api/v1/config/security/require-login", null),
             (HttpMethod.Get, $"/api/v1/system/backup/{backup}/download", null),
@@ -341,11 +345,90 @@ public sealed class ProxySignInTests : IDisposable
             response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{method} {path}");
         }
 
-        // The rest of the app is theirs, a log file included.
-        using var log = Web(factory, HttpMethod.Post, "/api/v1/system/download-token");
-        log.Content = JsonContent.Create(new { path = "/api/v1/log/file/wondarr-1.json" });
-        using var allowed = await alice.SendAsync(log);
-        allowed.StatusCode.Should().Be(HttpStatusCode.OK);
+        // They have no Wondarr password to change, and must not be able to make themselves one.
+        using var password = Web(factory, HttpMethod.Put, "/api/v1/auth/user");
+        password.Content = JsonContent.Create(new { username = "alice", password = "a password of mine" });
+        using var conflict = await alice.SendAsync(password);
+        conflict.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task The_level_on_the_list_counts_from_the_next_request()
+    {
+        using var factory = await CreateAsync("alice");
+        using var alice = await SignedInAsync(factory, "Alice");
+        (await ApiStatusAsync(factory, alice, "alice", "/api/v1/queue")).Should().Be(HttpStatusCode.Forbidden);
+
+        await LevelAsync(factory, "manage");
+        (await ApiStatusAsync(factory, alice, "alice", "/api/v1/queue")).Should().Be(HttpStatusCode.OK);
+        await LevelAsync(factory, "admin");
+        (await ApiStatusAsync(factory, alice, "alice", "/api/v1/user")).Should().Be(HttpStatusCode.OK);
+        await LevelAsync(factory, "read");
+        (await ApiStatusAsync(factory, alice, "alice", "/api/v1/queue")).Should().Be(HttpStatusCode.Forbidden);
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.OK, "a level signs nobody out");
+
+        static async Task LevelAsync(WondarrAppFactory factory, string access)
+        {
+            using var admin = Admin(factory);
+            using var saved = await admin.PutAsJsonAsync(
+                new Uri(Settings, UriKind.Relative),
+                new { enabled = true, userHeader = UserHeader, allowedUsers = new[] { new { name = "alice", access } } });
+            saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task A_disabled_or_removed_user_sees_the_login_page_and_does_not_go_round_in_circles()
+    {
+        using var factory = await CreateAsync("alice", "bob");
+        using var alice = await SignedInAsync(factory, "alice");
+        using var admin = Admin(factory);
+        var users = await admin.GetFromJsonAsync<JsonElement>(new Uri("/api/v1/user", UriKind.Relative));
+        var id = users.EnumerateArray().Single(user => user.GetProperty("proxyName").GetString() == "alice").GetProperty("id").GetInt64();
+
+        using (var disabled = await admin.PutAsJsonAsync(new Uri($"/api/v1/user/{id}", UriKind.Relative), new { enabled = false }))
+        {
+            disabled.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        (await ApiStatusAsync(factory, alice, "alice")).Should().Be(HttpStatusCode.Unauthorized);
+        using (var page = await ThroughProxyAsync(factory, alice, "/login", "alice"))
+        {
+            page.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await page.Content.ReadAsStringAsync()).Should().Contain("This account may not use Wondarr.").And.NotContain("Continue as");
+        }
+
+        using (var click = await ThroughProxyAsync(factory, alice, "/login/proxy", "alice", method: HttpMethod.Post))
+        {
+            click.Headers.Location!.ToString().Should().Contain("problem=NotAllowed");
+        }
+
+        using (var removed = await admin.DeleteAsync(new Uri($"/api/v1/user/{id}", UriKind.Relative)))
+        {
+            removed.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        (await SettingsAsync(factory)).GetProperty("allowedUsers").EnumerateArray()
+            .Select(user => user.GetProperty("name").GetString()).Should().Equal("bob");
+        using var after = await ThroughProxyAsync(factory, alice, "/login", "alice");
+        after.StatusCode.Should().Be(HttpStatusCode.OK, "the login page is shown");
+    }
+
+    [Fact]
+    public void A_stored_list_from_before_there_were_levels_reads_as_read()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var old = JsonSerializer.Deserialize<ProxySignInSettings>("{\"enabled\":true,\"allowedUsers\":[\"alice\",{\"name\":\"bob\"},{\"name\":\"eve\",\"access\":\"9\"}]}", options)!;
+        var again = JsonSerializer.Deserialize<ProxySignInSettings>(
+            JsonSerializer.Serialize(new ProxySignInSettings { AllowedUsers = [new AllowedProxyUser("alice", AccessLevel.Manage)] }, options),
+            options)!;
+
+        old.AllowedUsers.Should().Equal(
+            new AllowedProxyUser("alice", AccessLevel.Read),
+            new AllowedProxyUser("bob", AccessLevel.Read),
+            new AllowedProxyUser("eve", AccessLevel.Read));
+        again.AllowedUsers.Should().Equal(new AllowedProxyUser("alice", AccessLevel.Manage));
     }
 
     [Fact]
@@ -402,8 +485,9 @@ public sealed class ProxySignInTests : IDisposable
 
         using var saved = await PutAsync(factory, enabled: true, " alice ", "ALICE");
         saved.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await SettingsAsync(factory)).GetProperty("allowedUsers").EnumerateArray().Select(user => user.GetString())
-            .Should().Equal("alice");
+        (await SettingsAsync(factory)).GetProperty("allowedUsers").EnumerateArray()
+            .Select(user => $"{user.GetProperty("name").GetString()} {user.GetProperty("access").GetString()}")
+            .Should().Equal("alice read");
     }
 
     [Fact]
@@ -559,9 +643,9 @@ public sealed class ProxySignInTests : IDisposable
         return browser;
     }
 
-    private static async Task<HttpStatusCode> ApiStatusAsync(WondarrAppFactory factory, HttpClient browser, string? name)
+    private static async Task<HttpStatusCode> ApiStatusAsync(WondarrAppFactory factory, HttpClient browser, string? name, string path = "/api/v1/tag")
     {
-        using var request = Web(factory, HttpMethod.Get, "/api/v1/system/status", KeyOf(factory), name);
+        using var request = Web(factory, HttpMethod.Get, path, KeyOf(factory), name);
         using var response = await browser.SendAsync(request);
 
         return response.StatusCode;
@@ -622,7 +706,7 @@ public sealed class ProxySignInTests : IDisposable
 
         return await admin.PutAsJsonAsync(
             new Uri(Settings, UriKind.Relative),
-            new { enabled, userHeader = UserHeader, allowedUsers = users });
+            new { enabled, userHeader = UserHeader, allowedUsers = users.Select(name => new { name }) });
     }
 
     private static async Task SaveAsync(WondarrAppFactory factory, bool enabled, params string[] users)

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Sources.Slskd;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -12,6 +14,7 @@ namespace Wondarr.Api.Soulseek;
 /// into an RFC 7807 validation problem.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/soulseek")]
 public sealed class SoulseekController : ControllerBase
 {
@@ -51,6 +54,7 @@ public sealed class SoulseekController : ControllerBase
 
     /// <summary>Reads the Soulseek settings.</summary>
     [HttpGet("settings")]
+    [RequiresAccess(AccessLevel.Manage)]
     [Produces("application/json")]
     public ActionResult<SoulseekSettingsResource> GetSettings() =>
         Ok(SoulseekSettingsResource.From(_settings.Get()));
@@ -227,6 +231,7 @@ public sealed class SoulseekController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>200 with the uploads, or 503 when slskd is not running or does not answer.</returns>
     [HttpGet("uploads")]
+    [RequiresAccess(AccessLevel.Manage)]
     [Produces("application/json")]
     [ProducesResponseType<SoulseekUploadsResource>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
@@ -250,6 +255,7 @@ public sealed class SoulseekController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>204, or 503 when slskd is not running or does not answer.</returns>
     [HttpDelete("uploads/{username}/{id:guid}")]
+    [RequiresAccess(AccessLevel.Manage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> CancelUpload(string username, Guid id, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using Wondarr.Api.Updates;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Messaging;
 using Wondarr.Core.Updates;
 
@@ -27,6 +28,7 @@ public sealed class UpdateEventsRelay : IHandle<UpdateCheckedEvent>
         ArgumentNullException.ThrowIfNull(message);
 
         return _broadcaster.BroadcastAsync(
+            AccessLevel.Admin,
             SignalRMessageNames.Update,
             "updated",
             UpdateResource.From(message.Status),

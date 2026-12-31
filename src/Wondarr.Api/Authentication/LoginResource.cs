@@ -7,4 +7,5 @@ namespace Wondarr.Api.Authentication;
 /// <param name="Username">The submitted username.</param>
 /// <param name="Password">The submitted password.</param>
 /// <param name="RememberMe"><c>on</c> when the "remember me" box was ticked.</param>
-public sealed record LoginResource(string? Username, string? Password, string? RememberMe);
+/// <param name="Account">Where the password belongs, <c>domain</c> or <c>local</c>; nothing means <c>local</c>.</param>
+public sealed record LoginResource(string? Username, string? Password, string? RememberMe, string? Account = null);

@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
-using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication.ProxySignIn;
 
@@ -14,25 +14,14 @@ internal static class ProxySession
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
     /// <summary>Starts a session for a person the proxy named.</summary>
-    public static async Task SignInAsync(HttpContext context, string name, ProxySignInState state)
-    {
-        var identity = new ClaimsIdentity(
-            [
-                new Claim("user", name),
-                new Claim(SessionRights.AuthTypeClaim, AuthType),
-                new Claim(FormsSession.StampClaim, state.Settings.Stamp),
-            ],
-            "Cookies",
-            "user",
-            "identifier");
-
-        await context.SignInAsync(
-            nameof(AuthenticationMethod.Forms),
-            new ClaimsPrincipal(identity),
+    public static Task SignInAsync(HttpContext context, Account account, ProxySignInState state) =>
+        FormsSession.SignInAsync(
+            context,
+            account,
+            [new Claim(FormsSession.AuthTypeClaim, AuthType), new Claim(FormsSession.ListStampClaim, state.Settings.Stamp)],
             new AuthenticationProperties
             {
                 AllowRefresh = false,
                 ExpiresUtc = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().Add(Lifetime),
-            }).ConfigureAwait(false);
-    }
+            });
 }

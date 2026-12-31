@@ -22,6 +22,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -81,6 +82,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<DownloadTokenService>();
         services.AddSingleton<EventTokenService>();
         services.AddSingleton<WebClientTokens>();
+        services.AddSingleton<PasswordLinks>();
         services.AddSingleton<ProxySignInService>();
         services.AddSingleton<IDomainClient, DomainClient>();
         services.AddSingleton<PasswordAttempts>();
@@ -131,6 +133,7 @@ public static class ServiceCollectionExtensions
                 options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             });
 
+        services.AddSingleton<IUserIdProvider, AccessLevelIdProvider>();
         services.AddSingleton<SignalRBroadcaster>();
 
         // The relays are stateless and the aggregator resolves handlers from a scope, so registering

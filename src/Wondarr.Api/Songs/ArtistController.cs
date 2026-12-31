@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Paging;
 using Wondarr.Core.Songs;
 using Wondarr.Core.Songs.ArtistImages;
@@ -12,6 +14,7 @@ namespace Wondarr.Api.Songs;
 /// controller only maps their answers onto resources.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/artist")]
 public sealed class ArtistController : ControllerBase
 {

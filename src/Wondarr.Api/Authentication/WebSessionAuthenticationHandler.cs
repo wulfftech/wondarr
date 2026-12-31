@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication;
 
@@ -60,6 +61,12 @@ public sealed class WebSessionAuthenticationHandler : AuthenticationHandler<Auth
             return AuthenticateResult.NoResult();
         }
 
+        // The key opens everything, whoever's cookie comes along with it, and two answers would have to be weighed up.
+        if ((await Context.AuthenticateAsync("API").ConfigureAwait(false)).Succeeded)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
         var policy = await _policies.GetPolicyAsync(UiAuthorizationPolicyProvider.PolicyName).ConfigureAwait(false);
 
         if (policy is null)
@@ -77,8 +84,10 @@ public sealed class WebSessionAuthenticationHandler : AuthenticationHandler<Auth
             return AuthenticateResult.NoResult();
         }
 
-        // The local-network bypass lets a caller in without a login, so the identity is this scheme's own.
-        var identity = new ClaimsIdentity(user.Claims, SchemeName, "user", "identifier");
+        // The local-network bypass lets a caller in without a login, so the identity is this scheme's own. Such a
+        // caller may do everything, as before there were users; one with a good session counts as that user.
+        var claims = session.Succeeded ? user.Claims : [AccountClaims.At(AccessLevel.Admin)];
+        var identity = new ClaimsIdentity(claims, SchemeName, "user", "identifier");
 
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }

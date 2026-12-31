@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Profiles;
 using Wondarr.Core.Searching;
@@ -14,6 +15,7 @@ namespace Wondarr.Api.Release;
 /// <see cref="ISongSearchService"/>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1/release")]
 public sealed class ReleaseController : ControllerBase
 {

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Wondarr.Api.Extensions;
 
 /// <summary>
-/// Throttles <c>POST /login</c> and <c>POST /login/setup</c> (R-037). Two limits apply, both
+/// Throttles <c>POST /login</c>, <c>POST /login/setup</c> and <c>POST /login/password</c> (R-037). Two limits apply, both
 /// answered with 429 and <c>Retry-After</c>:
 /// <list type="bullet">
 /// <item>per caller: a fixed window of <see cref="AttemptsPerMinute"/> attempts a minute, partitioned by the socket address (here, in the middleware);</item>
@@ -36,6 +36,7 @@ public static class LoginRateLimiting
     /// <summary>The message after a 429 from the concurrency cap rather than the per-address window.</summary>
     public const string BusyMessage = "Wondarr is busy checking other sign-ins. Try again in a few seconds.";
 
+    private const string PasswordPath = "/login/password";
     private const string DomainSettingsPath = "/api/v1/config/domain-sign-in";
 
     // Only the per-address window knows when it resets; the concurrency cap does not, and clears in seconds.
@@ -104,7 +105,7 @@ public static class LoginRateLimiting
     // one of these actions is limited. The settings ones try an admin's password on the domain.
     private static bool IsLoginPost(HttpRequest request) => Normalise(request.Path) switch
     {
-        "/login" or "/login/setup" => HttpMethods.IsPost(request.Method),
+        "/login" or "/login/setup" or PasswordPath => HttpMethods.IsPost(request.Method),
         DomainSettingsPath + "/join" or DomainSettingsPath + "/connect" or DomainSettingsPath + "/hosts" or DomainSettingsPath + "/leave" =>
             HttpMethods.IsPost(request.Method),
         _ => false,
@@ -175,16 +176,29 @@ public static class LoginRateLimiting
 
         // The form posts the page itself, so a bare 429 would leave the user on a blank browser error.
         var urlBase = context.RequestServices.GetRequiredService<IOptionsMonitor<ServerOptions>>().CurrentValue.UrlBase;
-        var setup = context.Request.Path.Equals("/login/setup", StringComparison.OrdinalIgnoreCase);
+        var variant = Normalise(context.Request.Path) switch
+        {
+            "/login/setup" => LoginPage.Variant.Create,
+
+            // Its form needs the token, which was in the form that was refused: going back has it.
+            PasswordPath => LoginPage.Variant.Message,
+            _ => LoginPage.Variant.SignIn,
+        };
+
+        // Only a Wondarr password waits for a password check, so that is what was chosen when they are all taken.
+        var choice = !await LoginPage.HasDomainAsync(context, cancellationToken).ConfigureAwait(false) ? LoginPage.AccountChoice.None
+            : windowRejected ? LoginPage.AccountChoice.Domain
+            : LoginPage.AccountChoice.Local;
         var returnUrl = context.Request.Query["returnUrl"].ToString();
 
         await context.Response.WriteAsync(
             LoginPage.Render(
                 urlBase,
                 false,
-                setup ? LoginPage.Variant.Create : LoginPage.Variant.SignIn,
+                variant,
                 IsLocalUrl(returnUrl) ? returnUrl : null,
-                windowRejected ? TooManyAttemptsMessage : BusyMessage),
+                windowRejected ? TooManyAttemptsMessage : BusyMessage,
+                choice: choice),
             cancellationToken).ConfigureAwait(false);
     }
 

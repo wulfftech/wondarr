@@ -1,36 +1,45 @@
 using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.Authentication;
 
-/// <summary>The local user the web UI logs in as. Authenticated with the API key, like the rest of the API.</summary>
+/// <summary>
+/// Somebody's own Wondarr login. A caller without a user, such as one with the API key, means the oldest Admin with a
+/// password, who is made when there is none.
+/// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [Route("api/v1/auth/user")]
 public sealed class AuthUserController : ControllerBase
 {
-    internal const int MaxUsernameLength = 64;
+    internal const int MaxUsernameLength = AccountService.MaxUsernameLength;
     internal const int MinPasswordLength = 8;
 
-    private readonly ICredentialStore _credentials;
+    private readonly IAccountService _accounts;
 
     /// <summary>Initialises a new instance of the <see cref="AuthUserController"/> class.</summary>
-    public AuthUserController(ICredentialStore credentials) => _credentials = credentials;
+    /// <param name="accounts">Keeps the users.</param>
+    public AuthUserController(IAccountService accounts) => _accounts = accounts;
 
     /// <summary>Reports whether credentials exist, and the username if they do.</summary>
     [HttpGet]
     public async Task<ActionResult<AuthUserResource>> Get(CancellationToken cancellationToken)
     {
-        var username = await _credentials.GetUsernameAsync(cancellationToken).ConfigureAwait(false);
+        var account = User.AccountId() is { } id
+            ? await _accounts.FindAsync(id, cancellationToken).ConfigureAwait(false)
+            : await _accounts.FindMainAdminAsync(cancellationToken).ConfigureAwait(false);
 
-        return Ok(new AuthUserResource(username is not null, username));
+        return Ok(new AuthUserResource(account is { HasPassword: true }, account is { HasPassword: true } ? account.Username : null));
     }
 
-    /// <summary>Creates or replaces the credentials.</summary>
+    /// <summary>Changes the username and password, or makes the first login. Every other session of the user ends.</summary>
+    /// <param name="resource">The new login.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
     [HttpPut]
-    [ManagesAccess]
     public async Task<IActionResult> Put([FromBody] UpdateAuthUserResource resource, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(resource.Username) || resource.Username.Length > MaxUsernameLength)
@@ -47,21 +56,23 @@ public sealed class AuthUserController : ControllerBase
                 $"password must be at least {MinPasswordLength} characters");
         }
 
-        // The browser that makes the change usually holds a Forms cookie as well as the key. Read it
+        // The browser that makes the change usually holds a cookie, also when it sends the key. Read it
         // before the change, while it is still valid, so it can be re-issued with the new stamp.
         var session = await HttpContext.AuthenticateAsync(nameof(AuthenticationMethod.Forms)).ConfigureAwait(false);
 
-        await _credentials.SetAsync(resource.Username, resource.Password, cancellationToken).ConfigureAwait(false);
-
-        if (session.Succeeded && SessionRights.ManagesAccess(session.Principal))
+        try
         {
-            await HttpContext.SignInAsync(
-                nameof(AuthenticationMethod.Forms),
-                await FormsSession.CreatePrincipalAsync(resource.Username, _credentials, cancellationToken).ConfigureAwait(false),
-                session.Properties).ConfigureAwait(false);
-        }
+            var account = User.AccountId() is { } id
+                ? await _accounts.SetOwnLoginAsync(id, resource.Username, resource.Password, cancellationToken).ConfigureAwait(false)
+                : await _accounts.SetMainLoginAsync(resource.Username, resource.Password, cancellationToken).ConfigureAwait(false);
+            await FormsSession.RenewAsync(HttpContext, session, account).ConfigureAwait(false);
 
-        return NoContent();
+            return NoContent();
+        }
+        catch (AccountException exception)
+        {
+            return this.Refused(exception);
+        }
     }
 
     private ActionResult ValidationProblem(string field, string message)

@@ -1,4 +1,6 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Middleware;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Identity;
 using Wondarr.Core.Metadata.Deezer;
 using Wondarr.Core.Songs;
@@ -14,6 +16,7 @@ namespace Wondarr.Api.Songs;
 /// marked <c>no-store</c>.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Read)]
 [MetadataUnavailableFilter]
 [Route("api/v1/preview")]
 public sealed class PreviewController : ControllerBase

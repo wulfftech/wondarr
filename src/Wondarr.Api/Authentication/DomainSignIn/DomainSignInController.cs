@@ -1,25 +1,30 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Wondarr.ActiveDirectory;
+using Wondarr.Core.Authentication;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication.DomainSignIn;
 
 /// <summary>Settings → General → Domain.</summary>
 [ApiController]
-[ManagesAccess]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/config/domain-sign-in")]
 [Produces("application/json")]
 public sealed partial class DomainSignInController : ControllerBase
 {
     private readonly DomainSignInService _domain;
+    private readonly PasswordLinks _links;
     private readonly ILogger<DomainSignInController> _logger;
 
     /// <summary>Initialises a new instance of the <see cref="DomainSignInController"/> class.</summary>
     /// <param name="domain">Connects to the domain and keeps the settings.</param>
+    /// <param name="links">Makes the links for people who need a Wondarr password now.</param>
     /// <param name="logger">Gets the detail behind a refusal.</param>
-    public DomainSignInController(DomainSignInService domain, ILogger<DomainSignInController> logger)
+    public DomainSignInController(DomainSignInService domain, PasswordLinks links, ILogger<DomainSignInController> logger)
     {
         _domain = domain;
+        _links = links;
         _logger = logger;
     }
 
@@ -83,7 +88,10 @@ public sealed partial class DomainSignInController : ControllerBase
     [Consumes("application/json")]
     public Task<ActionResult<DomainSignInResource>> UpdateDomainSignIn([FromBody] UpdateDomainSignInResource resource, CancellationToken cancellationToken) =>
         ChangeAsync(
-            () => _domain.UpdateAsync(resource.Allowed, resource.WindowsSignIn, cancellationToken),
+            () => _domain.UpdateAsync(
+                [.. (resource.Allowed ?? []).Select(entry => (entry.Sid, entry.Access ?? AccessLevel.Read))],
+                resource.WindowsSignIn,
+                cancellationToken),
             ownAccount: true,
             needsHttps: false);
 
@@ -133,20 +141,66 @@ public sealed partial class DomainSignInController : ControllerBase
         }
     }
 
-    /// <summary>Leaves the domain. With an admin's login the account is deleted there; without one it stays behind.</summary>
-    /// <param name="resource">The admin, or nothing.</param>
+    /// <summary>
+    /// Leaves the domain. With an admin's login the account is deleted there; without one it stays behind. Its users
+    /// become Wondarr users, or are removed; whoever has no Wondarr password gets a link to choose one.
+    /// </summary>
+    /// <param name="resource">The admin, or nothing, and what happens to whom.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     [HttpPost("leave")]
     [Consumes("application/json")]
-    public Task<ActionResult<DomainSignInResource>> LeaveDomain([FromBody] LeaveDomainResource resource, CancellationToken cancellationToken) =>
-        ChangeAsync(
-            async () =>
-            {
-                await _domain.LeaveAsync(resource.AdminUsername, resource.AdminPassword, cancellationToken).ConfigureAwait(false);
+    [ProducesResponseType<DomainLeftResource>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DomainLeftResource>> LeaveDomain([FromBody] LeaveDomainResource resource, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
 
-                return await _domain.GetAsync(cancellationToken).ConfigureAwait(false);
-            },
-            needsHttps: !string.IsNullOrEmpty(resource.AdminPassword));
+        if (!string.IsNullOrEmpty(resource.AdminPassword) && RefuseHttp() is { } refusal)
+        {
+            return refusal;
+        }
+
+        var users = resource.Users ?? [];
+
+        if (users.Any(user => !Enum.IsDefined(user.Action)) || users.DistinctBy(user => user.Id).Count() != users.Count)
+        {
+            return Refused("users", "Name each user once, with convert or remove.");
+        }
+
+        try
+        {
+            var converted = await _domain
+                .LeaveAsync(
+                    resource.AdminUsername,
+                    resource.AdminPassword,
+                    [.. users.Where(user => user.Action == DomainUserAction.Remove).Select(user => user.Id)],
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            // The links are ways in.
+            Response.Headers.CacheControl = "no-store";
+
+            return Ok(new DomainLeftResource(
+                Resource(await _domain.GetAsync(CancellationToken.None).ConfigureAwait(false)),
+                [.. converted.Where(account => !account.HasPassword).Select(LinkFor)]));
+        }
+        catch (AccountException exception)
+        {
+            return this.Refused(exception);
+        }
+        catch (DomainSignInException exception)
+        {
+            return Refused(exception.Field, exception.Message);
+        }
+        catch (DomainException exception)
+        {
+            LogFailed(_logger, exception);
+            var (field, message) = Describe(exception, ownAccount: false);
+
+            return Refused(field, message);
+        }
+    }
 
     /// <summary>The field and the words for a failure of the domain. An admin's login and Wondarr's own account fail differently.</summary>
     internal static (string Field, string Message) Describe(DomainException exception, bool ownAccount) => exception.Failure switch
@@ -182,6 +236,13 @@ public sealed partial class DomainSignInController : ControllerBase
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The groups and users of the domain could not be read")]
     private static partial void LogBrowseFailed(ILogger logger, Exception exception);
+
+    private UserLinkResource LinkFor(Account account)
+    {
+        var link = _links.Create(account);
+
+        return new UserLinkResource(account.Id, FormsSession.NameOf(account), link.Url, link.ExpiresAt);
+    }
 
     private DomainSignInResource Resource(DomainSignInState state) => ToResource(
         state,
@@ -246,7 +307,7 @@ public sealed record DomainSignInResource(
     string? Controller,
     string AccountName,
     IReadOnlyList<string> Hosts,
-    IReadOnlyList<DomainPrincipal> Allowed,
+    IReadOnlyList<AllowedPrincipal> Allowed,
     bool WindowsSignIn);
 
 /// <summary>What joining needs.</summary>
@@ -272,9 +333,14 @@ public sealed record MakeDomainCommandResource(string? Domain, string? Controlle
 public sealed record DomainCommandResource(string Command);
 
 /// <summary>Who may come in.</summary>
-/// <param name="Allowed">Names or identifiers of users and security groups.</param>
+/// <param name="Allowed">Users and security groups, with their levels.</param>
 /// <param name="WindowsSignIn">The Windows sign-in switch.</param>
-public sealed record UpdateDomainSignInResource(IReadOnlyList<string>? Allowed, bool WindowsSignIn);
+public sealed record UpdateDomainSignInResource(IReadOnlyList<AllowPrincipalResource>? Allowed, bool WindowsSignIn);
+
+/// <summary>A user or security group to allow.</summary>
+/// <param name="Sid">Its identifier; its name works too.</param>
+/// <param name="Access">What they may do; nothing means <c>read</c>.</param>
+public sealed record AllowPrincipalResource(string? Sid, AccessLevel? Access = null);
 
 /// <summary>New web addresses.</summary>
 /// <param name="AdminUsername">Who may change them.</param>
@@ -289,8 +355,36 @@ public sealed record SetDomainHostsResource(string? AdminUsername, string? Admin
 /// <summary>Who deletes the account, or nobody.</summary>
 /// <param name="AdminUsername">Who may delete it.</param>
 /// <param name="AdminPassword">Their password.</param>
-public sealed record LeaveDomainResource(string? AdminUsername = null, string? AdminPassword = null)
+/// <param name="Users">What happens to the domain's users; one that is not named is converted.</param>
+public sealed record LeaveDomainResource(string? AdminUsername = null, string? AdminPassword = null, IReadOnlyList<LeavingUserResource>? Users = null)
 {
     /// <summary>Without the password.</summary>
     public override string ToString() => nameof(LeaveDomainResource);
 }
+
+/// <summary>What happens to one user of the domain.</summary>
+/// <param name="Id">The user.</param>
+/// <param name="Action">What to do.</param>
+public sealed record LeavingUserResource(long Id, DomainUserAction Action);
+
+/// <summary>What happens to a domain user when the domain goes.</summary>
+public enum DomainUserAction
+{
+    /// <summary>They become a Wondarr user, with the same level and requests.</summary>
+    Convert,
+
+    /// <summary>They are deleted, with their requests.</summary>
+    Remove,
+}
+
+/// <summary>How leaving ended.</summary>
+/// <param name="State">The settings afterwards.</param>
+/// <param name="Links">The links of the converted users who have no Wondarr password. They are shown once.</param>
+public sealed record DomainLeftResource(DomainSignInResource State, IReadOnlyList<UserLinkResource> Links);
+
+/// <summary>A user's link to choose a password with.</summary>
+/// <param name="Id">The user.</param>
+/// <param name="Name">The name they sign in with from now on.</param>
+/// <param name="Url">The path, with the URL base.</param>
+/// <param name="ExpiresAt">When it ends.</param>
+public sealed record UserLinkResource(long Id, string Name, string Url, DateTimeOffset ExpiresAt);

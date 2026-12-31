@@ -1,3 +1,5 @@
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Notifications;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +11,7 @@ namespace Wondarr.Api.Notifications;
 /// and the send paths all live in <see cref="INotificationService"/> and the providers.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/notification")]
 public sealed class NotificationController : ControllerBase
 {

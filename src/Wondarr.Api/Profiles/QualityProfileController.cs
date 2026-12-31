@@ -1,3 +1,4 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Core.Domain;
 using Wondarr.Core.Profiles;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace Wondarr.Api.Profiles;
 /// 409.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/qualityprofile")]
 public sealed class QualityProfileController : ControllerBase
 {
@@ -32,6 +34,7 @@ public sealed class QualityProfileController : ControllerBase
     /// <summary>Lists every quality profile, ordered by id.</summary>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<List<QualityProfileResource>>> GetProfiles(CancellationToken cancellationToken)
     {
@@ -45,6 +48,7 @@ public sealed class QualityProfileController : ControllerBase
     /// <param name="id">The profile id.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     [HttpGet("{id:long}")]
+    [RequiresAccess(AccessLevel.Read)]
     [Produces("application/json")]
     public async Task<ActionResult<QualityProfileResource>> GetProfile(long id, CancellationToken cancellationToken)
     {

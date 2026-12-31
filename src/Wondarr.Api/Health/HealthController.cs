@@ -1,6 +1,8 @@
 // Ported from Lidarr (https://github.com/Lidarr/Lidarr), src/Lidarr.Api.V1/Health/HealthController.cs, GPL-3.0.
 // Adapted for Wondarr: no SignalR broadcast, and every result is returned rather than only the problems.
 
+using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Wondarr.Core.HealthCheck;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,6 +10,7 @@ namespace Wondarr.Api.Health;
 
 /// <summary>The health endpoint the UI and the Phase 0 gate read.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/health")]
 public sealed class HealthController : ControllerBase
 {

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Wondarr.Api.Authentication;
+using Wondarr.Core.Domain;
 using Xunit;
 
 namespace Wondarr.Api.Tests;
@@ -183,7 +184,7 @@ public sealed class WebSessionTests : IDisposable
         // Minted by a clock that runs an hour, less three seconds, behind the real one.
         var clock = new BehindTimeProvider(EventTokenService.Lifetime - TimeSpan.FromSeconds(3));
         using var factory = new WondarrAppFactory(configureServices: services => services.AddSingleton(new EventTokenService(clock)));
-        await using var connection = Connect(factory, factory.Services.GetRequiredService<EventTokenService>().Mint(EventTokenService.Lifetime));
+        await using var connection = Connect(factory, factory.Services.GetRequiredService<EventTokenService>().Mint(AccessLevel.Admin, EventTokenService.Lifetime));
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.Closed += _ =>
         {
@@ -224,10 +225,11 @@ public sealed class WebSessionTests : IDisposable
     {
         var time = new ManualTimeProvider();
         var service = new EventTokenService(time);
-        var token = service.Mint(EventTokenService.Lifetime);
+        var token = service.Mint(AccessLevel.Manage, EventTokenService.Lifetime);
         var ends = time.GetUtcNow().Add(EventTokenService.Lifetime);
 
-        service.Validate(token)!.Value.ToUnixTimeSeconds().Should().Be(ends.ToUnixTimeSeconds());
+        service.Validate(token)!.Value.Ends.ToUnixTimeSeconds().Should().Be(ends.ToUnixTimeSeconds());
+        service.Validate(token)!.Value.Access.Should().Be(AccessLevel.Manage);
         new EventTokenService(time).Validate(token).Should().BeNull("another process has another key");
 
         time.Advance(EventTokenService.Lifetime + TimeSpan.FromSeconds(1));

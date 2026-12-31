@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
+using Wondarr.Core.Domain;
 
 namespace Wondarr.Api.Authentication.ProxySignIn;
 
 /// <summary>Settings → General → Proxy sign-in.</summary>
 [ApiController]
-[ManagesAccess]
+[RequiresAccess(AccessLevel.Admin)]
 [Produces("application/json")]
 public sealed class ProxySignInController : ControllerBase
 {
@@ -34,7 +35,7 @@ public sealed class ProxySignInController : ControllerBase
         try
         {
             return Answer(await _proxy
-                .UpdateAsync(resource.Enabled, resource.UserHeader, resource.AllowedUsers, cancellationToken)
+                .UpdateAsync(resource.Enabled, resource.UserHeader, [.. (resource.AllowedUsers ?? []).Select(ToEntry)], cancellationToken)
                 .ConfigureAwait(false));
         }
         catch (ProxySignInException exception)
@@ -86,8 +87,11 @@ public sealed class ProxySignInController : ControllerBase
             ProxySignInService.KeyHeader,
             state.Key,
             state.Settings.UserHeader,
-            state.Settings.AllowedUsers));
+            [.. state.Settings.AllowedUsers.Select(entry => new ProxyUserResource(entry.Name, entry.Access))]));
     }
+
+    // Somebody new may read until told otherwise.
+    private static AllowedProxyUser ToEntry(ProxyUserUpdateResource entry) => new(entry.Name ?? string.Empty, entry.Access ?? AccessLevel.Read);
 
     private ActionResult Refused(ProxySignInException exception)
     {
@@ -102,19 +106,29 @@ public sealed class ProxySignInController : ControllerBase
 /// <param name="KeyHeader">The header the proxy has to add the key in.</param>
 /// <param name="Key">The key.</param>
 /// <param name="UserHeader">The header the name comes in.</param>
-/// <param name="AllowedUsers">Who may come in, by the name the proxy sends.</param>
+/// <param name="AllowedUsers">Who may come in.</param>
 public sealed record ProxySignInResource(
     bool Enabled,
     string KeyHeader,
     string? Key,
     string UserHeader,
-    IReadOnlyList<string> AllowedUsers);
+    IReadOnlyList<ProxyUserResource> AllowedUsers);
+
+/// <summary>Somebody the proxy may name.</summary>
+/// <param name="Name">The name the proxy sends.</param>
+/// <param name="Access">What they may do.</param>
+public sealed record ProxyUserResource(string Name, AccessLevel Access);
+
+/// <summary>Somebody to allow.</summary>
+/// <param name="Name">The name the proxy sends.</param>
+/// <param name="Access">What they may do; nothing means <c>read</c>.</param>
+public sealed record ProxyUserUpdateResource(string? Name, AccessLevel? Access = null);
 
 /// <summary>A change to the proxy sign-in settings.</summary>
 /// <param name="Enabled">Whether the proxy's word is taken.</param>
 /// <param name="UserHeader">The header the name comes in.</param>
 /// <param name="AllowedUsers">Who may come in.</param>
-public sealed record ProxySignInUpdateResource(bool Enabled, string? UserHeader, IReadOnlyList<string>? AllowedUsers);
+public sealed record ProxySignInUpdateResource(bool Enabled, string? UserHeader, IReadOnlyList<ProxyUserUpdateResource>? AllowedUsers);
 
 /// <summary>A proxy check.</summary>
 /// <param name="UserHeader">The header the name is expected in.</param>

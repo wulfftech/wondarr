@@ -5,6 +5,7 @@
 
 using Wondarr.Api.Authentication;
 using Wondarr.Core.Backup;
+using Wondarr.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.SystemInfo;
@@ -16,6 +17,7 @@ namespace Wondarr.Api.SystemInfo;
 /// start, which is why every restore answers <c>restartRequired</c> and stops the app.
 /// </summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/system/backup")]
 public sealed class BackupController : ControllerBase
 {
@@ -74,7 +76,6 @@ public sealed class BackupController : ControllerBase
     /// <param name="id">The backup's id (its file name).</param>
     /// <returns>The zip, or 404 when no such backup exists.</returns>
     [HttpGet("{id}/download")]
-    [ManagesAccess]
     [Produces("application/zip")]
     [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK, "application/zip")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -92,7 +93,6 @@ public sealed class BackupController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><c>{ restartRequired: true }</c>, or 400 problem details when the archive is not a valid backup.</returns>
     [HttpPost("restore/{id}")]
-    [ManagesAccess]
     [Produces("application/json")]
     [ProducesResponseType<RestoreResource>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -104,7 +104,6 @@ public sealed class BackupController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><c>{ restartRequired: true }</c>, or 400 problem details when the archive is not a valid backup.</returns>
     [HttpPost("restore/upload")]
-    [ManagesAccess]
     [RequestSizeLimit(MaximumUploadBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaximumUploadBytes)]
     [Produces("application/json")]
