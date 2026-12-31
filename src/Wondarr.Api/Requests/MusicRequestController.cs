@@ -1,12 +1,15 @@
+using Wondarr.Api.Authentication;
 using Wondarr.Api.Paging;
+using Wondarr.Core.Domain;
 using Wondarr.Core.Jobs;
 using Wondarr.Core.Requests;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Wondarr.Api.Requests;
 
-/// <summary>The owner's side of the request page: the queue of requests, the people and the settings.</summary>
+/// <summary>The owner's side of requests: the queue of requests, the people and the settings.</summary>
 [ApiController]
+[RequiresAccess(AccessLevel.Manage)]
 [Route("api/v1")]
 public sealed class MusicRequestController : ControllerBase
 {
@@ -54,7 +57,7 @@ public sealed class MusicRequestController : ControllerBase
         return Ok(page.ToPagingResource(paging, SortKey, MusicRequestResource.From));
     }
 
-    /// <summary>Whether the page is on, and how many requests wait.</summary>
+    /// <summary>Whether anybody can request, and how many requests wait.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("request/status")]
     [Produces("application/json")]
@@ -63,8 +66,9 @@ public sealed class MusicRequestController : ControllerBase
         var settings = await _settings.GetAsync(cancellationToken).ConfigureAwait(false);
 
         return Ok(new MusicRequestStatusResource(
-            settings.Enabled,
-            await _requests.CountPendingAsync(cancellationToken).ConfigureAwait(false)));
+            settings.Enabled || settings.UsersMayRequest,
+            await _requests.CountPendingAsync(cancellationToken).ConfigureAwait(false),
+            settings.UsersMayRequest));
     }
 
     /// <summary>Approves a request, and everyone else's waiting request for the same thing.</summary>
@@ -86,6 +90,7 @@ public sealed class MusicRequestController : ControllerBase
     /// <summary>Reads the settings.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("request/settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Produces("application/json")]
     public async Task<ActionResult<RequestSettingsResource>> GetRequestSettings(CancellationToken cancellationToken) =>
         Ok(RequestSettingsResource.From(await _settings.GetAsync(cancellationToken).ConfigureAwait(false)));
@@ -94,6 +99,7 @@ public sealed class MusicRequestController : ControllerBase
     /// <param name="resource">The new values.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     [HttpPut("request/settings")]
+    [RequiresAccess(AccessLevel.Admin)]
     [Consumes("application/json")]
     [Produces("application/json")]
     public async Task<ActionResult<RequestSettingsResource>> UpdateRequestSettings(
@@ -119,7 +125,7 @@ public sealed class MusicRequestController : ControllerBase
         }
     }
 
-    /// <summary>Lists everyone who has signed in to the request page.</summary>
+    /// <summary>Lists everyone who has signed in to the request page or used requests in the app.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     [HttpGet("requester")]
     [Produces("application/json")]

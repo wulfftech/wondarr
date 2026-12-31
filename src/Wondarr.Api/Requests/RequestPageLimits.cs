@@ -7,7 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Wondarr.Api.Requests;
 
 /// <summary>
-/// How often the request page may be used. A sign-in is counted per address, everything else per requester.
+/// How often requests may be used, on the request page and in the app. A sign-in is counted per address,
+/// everything else per requester.
 /// Searches and requests reach MusicBrainz and Deezer through the same gates as the app's own work, so one
 /// person must not fill them.
 /// </summary>
@@ -46,22 +47,22 @@ public sealed class RequestPageLimits : IDisposable
     internal ObjectResult? SignInCheck(HttpContext context) => Take(_signInChecks, AddressOf(context), context);
 
     /// <summary>Counts a new request.</summary>
-    internal ObjectResult? Request(HttpContext context) => Take(_requests, RequesterOf(context), context);
+    internal ObjectResult? Request(HttpContext context, long requesterId) => Take(_requests, Key(requesterId), context);
 
     /// <summary>Counts a preview.</summary>
-    internal ObjectResult? Preview(HttpContext context) => Take(_previews, RequesterOf(context), context);
+    internal ObjectResult? Preview(HttpContext context, long requesterId) => Take(_previews, Key(requesterId), context);
 
     /// <summary>Counts a search and takes the requester's only search place; dispose the lease when it is done.</summary>
-    internal ObjectResult? Search(HttpContext context, out RateLimitLease? lease)
+    internal ObjectResult? Search(HttpContext context, long requesterId, out RateLimitLease? lease)
     {
         lease = null;
 
-        if (Take(_searches, RequesterOf(context), context) is { } refused)
+        if (Take(_searches, Key(requesterId), context) is { } refused)
         {
             return refused;
         }
 
-        var place = _searching.AttemptAcquire(RequesterOf(context));
+        var place = _searching.AttemptAcquire(Key(requesterId));
 
         if (!place.IsAcquired)
         {
@@ -125,6 +126,5 @@ public sealed class RequestPageLimits : IDisposable
 
     private static string AddressOf(HttpContext context) => LoginRateLimiting.PartitionKey(context.GetRemoteIp());
 
-    private static string RequesterOf(HttpContext context) =>
-        context.User.RequesterId().ToString(CultureInfo.InvariantCulture);
+    private static string Key(long requesterId) => requesterId.ToString(CultureInfo.InvariantCulture);
 }

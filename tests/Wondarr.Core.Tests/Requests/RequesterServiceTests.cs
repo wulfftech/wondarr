@@ -267,6 +267,60 @@ public sealed class RequesterServiceTests : IDisposable
         (await new RequestPageAccessHealthCheck(settings, server).CheckAsync(Token)).Type.Should().Be(expected);
     }
 
+    [Fact]
+    public async Task A_user_of_the_app_gets_one_requester_with_the_defaults_whose_name_follows_theirs()
+    {
+        await using var context = await OpenAsync();
+        await new SettingsRepository(context).SetAsync(
+            RequestSettingsService.SettingKey,
+            new RequestSettings { NewRequesterWeeklySongLimit = 7, NewRequesterApproval = RequestApproval.Auto },
+            Token);
+        await AddRequesterAsync(context, "1");
+        var service = Service(context);
+
+        var first = await service.ForAccountAsync(1, "alex", Token);
+        await service.UpdateAsync(first.Id, null, 3, null, Token);
+        var again = await service.ForAccountAsync(1, "sam", Token);
+        await service.ForAccountAsync(1, string.Empty, Token);
+
+        again.Id.Should().Be(first.Id);
+        var saved = await context.Requesters.AsNoTracking().SingleAsync(row => row.Provider == Requester.AccountProvider);
+        (saved.ExternalId, saved.Name, saved.Approval, saved.WeeklySongLimit)
+            .Should().Be(("1", "sam", RequestApproval.Auto, 3));
+        (await context.Requesters.CountAsync()).Should().Be(2, "the Plex requester with the same number is somebody else");
+    }
+
+    [Fact]
+    public async Task Two_tabs_making_a_users_first_requester_end_up_with_one()
+    {
+        await using var context = await OpenAsync();
+        await using var other = _database.CreateContext(_time);
+        var settings = Substitute.For<IRequestSettingsService>();
+
+        // The other tab stores its row between this one's look and its insert.
+        settings.GetAsync(Token).ReturnsForAnyArgs(async _ =>
+        {
+            await Service(other).ForAccountAsync(5, "alex", Token);
+
+            return new RequestSettings();
+        });
+
+        var requester = await new RequesterService(context, _tv, _plex, _server, settings, _secrets, _time)
+            .ForAccountAsync(5, "alex", Token);
+
+        requester.Id.Should().Be((await context.Requesters.AsNoTracking().SingleAsync()).Id);
+    }
+
+    [Fact]
+    public async Task Settings_saved_before_users_could_request_let_them()
+    {
+        await using var context = await OpenAsync();
+        context.Settings.Add(new Setting { Key = RequestSettingsService.SettingKey, Value = """{"enabled":false}""" });
+        await context.SaveChangesAsync();
+
+        (await Settings(context).GetAsync(Token)).UsersMayRequest.Should().BeTrue();
+    }
+
     private static async Task RefusedAsync(WondarrDbContext context, RequestSettings settings, string field)
     {
         var act = () => Settings(context).UpdateAsync(settings, Token);
