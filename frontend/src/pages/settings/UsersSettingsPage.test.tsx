@@ -156,7 +156,13 @@ describe('Settings → Users', () => {
     await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
     await user.click(dialog.getByRole('combobox', { name: 'Domain account' }));
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await user.tab();
+    await user.click(document.querySelector('[role="dialog"] .mantine-Pill-remove') as HTMLElement);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
 
+    // Without a pick it opens again.
+    await user.click(dialog.getByRole('combobox', { name: 'Domain account' }));
+    await user.click(await screen.findByRole('option', { name: 'bob' }));
     await user.click(dialog.getByRole('button', { name: 'Merge' }));
 
     await waitFor(() => expect(writes.at(-1)?.body).toEqual({ sid: 'S-1-5-21-9', keepPassword: true }));

@@ -80,7 +80,8 @@ export function DirectoryPicker({
       }}
       onSearchChange={(text) => setTerm(full ? '' : text)}
       onDropdownOpen={() => {
-        setOpened(true);
+        // Not kept while full, or the list would come up by itself once the pick is taken away.
+        setOpened(!full);
       }}
       onDropdownClose={() => {
         setOpened(false);

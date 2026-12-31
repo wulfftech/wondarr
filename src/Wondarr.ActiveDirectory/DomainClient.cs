@@ -548,13 +548,13 @@ public sealed class DomainClient : IDomainClient, IDisposable
 
     /// <summary>
     /// Tells a refused web address apart. Somebody who may only add computers may set the addresses that belong to the
-    /// computer's own name, and no other: Active Directory answers 200B then, and Samba says so.
+    /// computer's own name, and no other: Active Directory answers 0000200B then, and Samba says so.
     /// </summary>
     private static void ExpectAddress(LdapResult result, string operation)
     {
         if (result.Code == LdapResult.ConstraintViolation)
         {
-            if (result.Message.Contains("200B", StringComparison.OrdinalIgnoreCase) || result.Message.Contains("spn validation", StringComparison.OrdinalIgnoreCase))
+            if (result.Message.Contains("0000200B", StringComparison.OrdinalIgnoreCase) || result.Message.Contains("spn validation", StringComparison.OrdinalIgnoreCase))
             {
                 throw new DomainException(DomainFailure.NotAllowed, $"The directory refused the {operation}: {result.Message}");
             }
