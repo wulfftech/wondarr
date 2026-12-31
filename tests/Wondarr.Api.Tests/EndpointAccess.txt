@@ -165,7 +165,7 @@ GET    /api/v1/referencelibrary/{id:long}/ownedsongs         admin
 POST   /api/v1/referencelibrary/{id:long}/scan               admin
 GET    /api/v1/release                                       manage
 POST   /api/v1/release                                       manage
-POST   /api/v1/release/push                                  manage
+POST   /api/v1/release/push                                  admin
 GET    /api/v1/request                                       manage
 GET    /api/v1/request/settings                              admin
 PUT    /api/v1/request/settings                              admin

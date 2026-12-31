@@ -1,7 +1,6 @@
 import { isAccessLevel, type AccessLevel } from './access';
 import { ApiError } from './errors';
 
-// from the contract, replace with schema.d.ts
 /** Who `initialize.json` says is signed in. */
 export interface CurrentUser {
   /** `null` for a caller without an account. */

@@ -15,15 +15,10 @@ import { problemError } from './songs';
 
 export type MusicRequestResource = components['schemas']['MusicRequestResource'];
 export type MusicRequestPage = components['schemas']['PagingResourceOfMusicRequestResource'];
-// from the contract, replace with schema.d.ts
-export type MusicRequestStatusResource = components['schemas']['MusicRequestStatusResource'] & {
-  usersMayRequest: boolean;
-};
-// from the contract, replace with schema.d.ts
-export type RequesterResource = components['schemas']['RequesterResource'] & { provider: string };
+export type MusicRequestStatusResource = components['schemas']['MusicRequestStatusResource'];
+export type RequesterResource = components['schemas']['RequesterResource'];
 export type RequesterInputResource = components['schemas']['RequesterInputResource'];
-// from the contract, replace with schema.d.ts
-export type RequestSettingsResource = components['schemas']['RequestSettingsResource'] & { usersMayRequest: boolean };
+export type RequestSettingsResource = components['schemas']['RequestSettingsResource'];
 
 /** Everything below hangs off this key, so one `request` push refreshes the list, the badge and the counts. */
 export const REQUESTS_QUERY_KEY = ['requests'] as const;
@@ -44,7 +39,7 @@ export function useRequestStatus(enabled = true): UseQueryResult<MusicRequestSta
         throw new ApiError(response.status, 'The request status could not be read.');
       }
 
-      return data as MusicRequestStatusResource;
+      return data;
     },
   });
 }
@@ -137,7 +132,7 @@ export function useUpdateRequester(): UseMutationResult<
         throw problemError(response.status, error, 'The requester could not be saved. Try again.');
       }
 
-      return data as RequesterResource;
+      return data;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: REQUESTERS_KEY }),
   });
@@ -156,7 +151,7 @@ export function useRequestSettings(): UseQueryResult<RequestSettingsResource, Er
         throw new ApiError(response.status, 'The request settings could not be read.');
       }
 
-      return data as RequestSettingsResource;
+      return data;
     },
   });
 }
@@ -174,7 +169,7 @@ export function useSaveRequestSettings(): UseMutationResult<RequestSettingsResou
         throw problemError(response.status, error, 'The request settings could not be saved. Try again.');
       }
 
-      return data as RequestSettingsResource;
+      return data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: REQUESTS_QUERY_KEY }),
   });

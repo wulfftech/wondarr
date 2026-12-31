@@ -14,18 +14,11 @@ import type { components } from './schema';
 
 /** Sign-in with an account of a Windows or Samba domain (Settings → General → Domain). */
 
-// from the contract, replace with schema.d.ts
-export interface DomainAllowed {
-  sid: string;
-  name: string;
-  kind: DomainMatch['kind'];
-  access: AccessLevel;
-}
-
-// from the contract, replace with schema.d.ts
+/** The answer always names the level; only what is stored may lack it. */
 export type DomainSignIn = Omit<components['schemas']['DomainSignInResource'], 'allowed'> & {
-  allowed: DomainAllowed[];
+  allowed: Required<components['schemas']['AllowedPrincipal']>[];
 };
+export type DomainAllowed = Required<DomainSignIn['allowed'][number]>;
 export type DomainCheckItem = components['schemas']['DomainCheckItem'];
 export type DomainMatch = components['schemas']['DomainMatch'];
 
@@ -41,17 +34,12 @@ export interface AdminLogin {
   adminPassword: string;
 }
 
-// from the contract, replace with schema.d.ts
 export interface LeaveDomain extends AdminLogin {
   /** A domain user who is not named is converted. */
   users: { id: number; action: 'convert' | 'remove' }[];
 }
 
-// from the contract, replace with schema.d.ts
-export interface LeftDomain {
-  state: DomainSignIn;
-  links: { id: number; name: string; url: string; expiresAt: string }[];
-}
+export type LeftDomain = Omit<components['schemas']['DomainLeftResource'], 'state'> & { state: DomainSignIn };
 
 export const DOMAIN_SIGN_IN_QUERY_KEY = ['domain-sign-in'] as const;
 
@@ -149,8 +137,7 @@ export function useSaveDomainSignIn(): UseMutationResult<
   Error,
   { allowed: { sid: string; access: AccessLevel }[]; windowsSignIn: boolean }
 > {
-  // from the contract, replace with schema.d.ts: the cast goes once the schema has the levels.
-  return useDomainChange((client, body) => client.PUT('/api/v1/config/domain-sign-in', { body: body as never }));
+  return useDomainChange((client, body) => client.PUT('/api/v1/config/domain-sign-in', { body }));
 }
 
 /** Replaces the web addresses, with an admin's login. */

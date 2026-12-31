@@ -1,3 +1,4 @@
+using Wondarr.Api.Extensions;
 using Wondarr.Core.Authentication;
 using Wondarr.Core.Configuration;
 using Wondarr.Core.Domain;
@@ -20,10 +21,16 @@ public sealed class AuthUserController : ControllerBase
     internal const int MinPasswordLength = 8;
 
     private readonly IAccountService _accounts;
+    private readonly LoginHashLimiter _hashLimiter;
 
     /// <summary>Initialises a new instance of the <see cref="AuthUserController"/> class.</summary>
     /// <param name="accounts">Keeps the users.</param>
-    public AuthUserController(IAccountService accounts) => _accounts = accounts;
+    /// <param name="hashLimiter">Caps how many passwords are hashed at once.</param>
+    public AuthUserController(IAccountService accounts, LoginHashLimiter hashLimiter)
+    {
+        _accounts = accounts;
+        _hashLimiter = hashLimiter;
+    }
 
     /// <summary>Reports whether credentials exist, and the username if they do.</summary>
     [HttpGet]
@@ -54,6 +61,13 @@ public sealed class AuthUserController : ControllerBase
             return ValidationProblem(
                 "password",
                 $"password must be at least {MinPasswordLength} characters");
+        }
+
+        using var lease = _hashLimiter.TryAcquire();
+
+        if (lease is null)
+        {
+            return new LoginBusyResult();
         }
 
         // The browser that makes the change usually holds a cookie, also when it sends the key. Read it

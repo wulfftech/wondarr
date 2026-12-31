@@ -329,6 +329,27 @@ public sealed class DomainSignInTests : IDisposable
         _domain.Tried.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-origin", HttpStatusCode.Found)]
+    [InlineData(null, HttpStatusCode.Found)]
+    public async Task Another_site_cannot_sign_a_browser_in_with_a_Wondarr_password(string? site, HttpStatusCode expected)
+    {
+        await SetOwnLoginAsync();
+        using var browser = Browser();
+
+        if (site is not null)
+        {
+            browser.DefaultRequestHeaders.Add("Sec-Fetch-Site", site);
+        }
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = "nobody", ["password"] = "wrong", ["account"] = "local" });
+        using var response = await browser.PostAsync(new Uri("/login", UriKind.Relative), form);
+
+        response.StatusCode.Should().Be(expected);
+    }
+
     [Fact]
     public async Task A_session_ends_with_the_account_the_password_or_the_group()
     {

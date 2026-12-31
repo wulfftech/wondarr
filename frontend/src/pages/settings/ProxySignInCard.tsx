@@ -202,6 +202,14 @@ function ProxySignInForm({ settings }: { settings: ProxySignIn }) {
   const [enabled, setEnabled] = useState(settings.enabled);
   const [userHeader, setUserHeader] = useState(settings.userHeader);
   const [allowedUsers, setAllowedUsers] = useState(settings.allowedUsers);
+  const stored = JSON.stringify(settings.allowedUsers);
+  const [seen, setSeen] = useState(stored);
+
+  // The list also changes on the Users page. Saving an older copy would let somebody back in.
+  if (stored !== seen) {
+    setSeen(stored);
+    setAllowedUsers(settings.allowedUsers);
+  }
 
   const header = userHeader.trim();
   const fieldErrors = {

@@ -34,7 +34,7 @@ There is always an Admin with a password in Wondarr, so nobody is locked out whi
 
 ## Domain and proxy users
 
-People allowed through a [domain](/wondarr/guides/domain-sign-in/) or a [proxy](/wondarr/guides/proxy-sign-in/) appear in the list after their first sign-in. Their level is **From list**: the one on the allowed list. A level picked here wins over the list. Somebody taken off the list is out either way.
+People allowed through a [domain](/wondarr/guides/domain-sign-in/) or a [proxy](/wondarr/guides/proxy-sign-in/) appear in the list after their first sign-in. Their level is **From list**: the one on the allowed list. A level picked here wins over the list. Somebody taken off the list can no longer come in through the domain or proxy; one who also has a Wondarr password can still use that, until you switch **Enabled** off.
 
 ## Merge with a domain account
 

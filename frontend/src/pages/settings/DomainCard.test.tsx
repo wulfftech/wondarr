@@ -83,6 +83,14 @@ function install(start: DomainSignIn, answers: Record<string, () => Response> = 
       return answers[`${method} ${action}`]?.() ?? jsonResponse(start);
     }
 
+    if (path.startsWith('/api/v1/user/')) {
+      const answer = answers[`${method} user/${path.split('/')[4] ?? ''}`];
+
+      if (answer !== undefined) {
+        return answer();
+      }
+    }
+
     if (path === '/api/v1/user') {
       return jsonResponse(users);
     }
@@ -390,5 +398,39 @@ describe('DomainCard', () => {
 
     await user.click(dialog.getByRole('button', { name: 'Done' }));
     expect(await screen.findByLabelText('Domain name')).toBeInTheDocument();
+  });
+
+  it('never saves back a list that the Users page has changed since', async () => {
+    const user = userEvent.setup();
+    let now = CONNECTED;
+    users = [domainUser(2, 'alice', { username: 'alice', hasPassword: true, access: 'read', ownAccess: 'read', enabled: true })];
+    install(CONNECTED, {
+      'GET ': () => jsonResponse(now),
+      'PUT ': () => jsonResponse(now),
+      'DELETE user/2': () => {
+        now = { ...CONNECTED, allowed: CONNECTED.allowed.slice(0, 1) };
+
+        return jsonResponse(domainUser(2, 'alice'));
+      },
+    });
+    renderApp();
+
+    expect(await screen.findByRole('button', { name: 'Remove alice' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Users' }));
+    await user.click(await screen.findByRole('button', { name: 'Actions for alice' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Separate' }));
+    await user.click(screen.getByRole('radio', { name: 'General' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove alice' })).not.toBeInTheDocument());
+    await user.click(await screen.findByRole('switch', { name: 'Windows sign-in' }));
+    const card = screen.getByRole('switch', { name: 'Windows sign-in' }).closest('form') as HTMLElement;
+    await user.click(within(card).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent('')).toEqual({
+        allowed: [{ sid: 'S-1-5-21-1-2-3-1105', access: 'manage' }],
+        windowsSignIn: true,
+      }),
+    );
   });
 });

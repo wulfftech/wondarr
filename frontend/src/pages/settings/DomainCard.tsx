@@ -231,6 +231,16 @@ function ConnectedForm({ settings, onLeave }: { settings: DomainSignIn; onLeave:
   const test = useTestDomain();
   const [allowed, setAllowed] = useState<DomainAllowed[]>(settings.allowed);
   const [windowsSignIn, setWindowsSignIn] = useState(settings.windowsSignIn);
+  const stored = JSON.stringify([settings.allowed, settings.windowsSignIn]);
+  const [seen, setSeen] = useState(stored);
+
+  // The list also changes on the Users page. Saving an older copy would let somebody back in.
+  if (stored !== seen) {
+    setSeen(stored);
+    setAllowed(settings.allowed);
+    setWindowsSignIn(settings.windowsSignIn);
+  }
+
   const [dialog, setDialog] = useState<'hosts' | null>(null);
   const errors = fieldErrorsOf(save.error);
 

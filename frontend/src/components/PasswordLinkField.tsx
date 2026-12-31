@@ -1,14 +1,12 @@
 import { Button, CopyButton, Group, TextInput } from '@mantine/core';
 import { useEffect } from 'react';
-import { apiOrigin } from '../api/client';
-import { useAppConfig } from '../api/context';
 import { keepPage } from '../api/session';
 import type { PasswordLink } from '../api/users';
 
 /** A password link with its copy button. The server shows it once, so the page stays while this does. */
 export function PasswordLinkField({ label, link }: { label: string; link: PasswordLink }) {
-  const config = useAppConfig();
-  const url = `${apiOrigin(config)}${link.url}`;
+  // The path already holds the URL base.
+  const url = new URL(link.url, window.location.origin).toString();
 
   useEffect(() => keepPage(), []);
 

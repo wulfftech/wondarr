@@ -9,8 +9,13 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 - **Domain sign-in.** People can sign in with an account of your Windows or Samba domain, and on a domain PC without typing. Under **Settings → General**, off by default: join the domain with an admin's login or a ready-made command, and choose the groups and users that may come in. Needs https. See [Sign in with a domain account](https://wulfftech.github.io/wondarr/guides/domain-sign-in/).
 - **Proxy sign-in.** Authelia, Authentik or another sign-in proxy can sign people in, so nobody signs in twice. Under **Settings → General**, off by default: copy a key into the proxy and list who may come in. See [Sign in through a proxy](https://wulfftech.github.io/wondarr/guides/proxy-sign-in/).
 
+- **Users with three levels.** Read browses the library and requests music, Manage also adds and edits songs, and Admin does everything. Your login becomes the first Admin. Add people under **Settings → Users**, or give domain groups and users a level. See [Users and access levels](https://wulfftech.github.io/wondarr/guides/users/).
+- **Requests by signed-in users.** They request inside Wondarr, with the same limits and approval as the request page and without Plex. On by default; a switch under **Settings → Requests** turns it off.
+
 ### Changed
 
+- The menu ends with Settings and System, and Updates, Tasks, Backup and Logs are under System. The logo is beside the name.
+- Going back to 0.1.29 needs the backup from before the upgrade: the login has moved to the new list of users.
 - The web UI works on your login session and no longer sends the API key. The API key works as before for other tools.
 
 ### Fixed

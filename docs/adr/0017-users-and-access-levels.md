@@ -22,7 +22,7 @@
 
 - **The server decides.** Every API action names its level. One that names none needs Admin, and a test lists them all.
 - The API key, `auth: none`, `auth: external` and a caller let in without a login count as Admin, as before.
-- Domain groups and users, and proxy users, are each allowed at a level; new ones start at Read. With several groups the highest counts. A level set on the user itself wins over the groups. Whoever leaves the list is out either way.
+- Domain groups and users, and proxy users, are each allowed at a level; new ones start at Read. With several groups the highest counts. A level set on the user itself wins over the groups. Whoever leaves the list can no longer come in that way; a Wondarr password they also have goes on working until they are disabled.
 - **There is always an Admin with a password in Wondarr**, so nobody is locked out while the domain is away. The last one cannot be removed, disabled, lowered or lose the password.
 - More than one user needs `auth: forms` and `auth_required: enabled`, like ADR-0016.
 

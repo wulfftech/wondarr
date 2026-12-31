@@ -7,40 +7,25 @@ import {
 } from '@tanstack/react-query';
 import type { AccessLevel } from './access';
 import { useAppConfig } from './context';
+import { DOMAIN_SIGN_IN_QUERY_KEY } from './domainSignIn';
 import { apiJson } from './json';
+import { PROXY_SIGN_IN_QUERY_KEY } from './proxySignIn';
+import type { components } from './schema';
 
 /** The people who may sign in (Settings → Users). */
 
-// from the contract, replace with schema.d.ts
-export interface User {
-  id: number;
-  name: string;
-  username: string | null;
-  domainName: string | null;
-  proxyName: string | null;
-  access: AccessLevel;
-  ownAccess: AccessLevel | null;
-  enabled: boolean;
-  hasPassword: boolean;
-  lastSignInAt: string | null;
-  isLastAdmin: boolean;
-}
+/** The document writes every whole number as `number | string`; this one is always a number. */
+export type User = components['schemas']['UserResource'] & { id: number };
 
-// from the contract, replace with schema.d.ts
-export interface PasswordLink {
-  /** A path under the URL base. */
-  url: string;
-  expiresAt: string;
-}
+/** The address is a path from the host's root, URL base included. */
+export type PasswordLink = components['schemas']['PasswordLinkResource'];
 
-// from the contract, replace with schema.d.ts
 export interface NewUser {
   username: string;
   access: AccessLevel;
   password?: string;
 }
 
-// from the contract, replace with schema.d.ts
 export interface UserChange {
   username?: string;
   access?: AccessLevel;
@@ -70,13 +55,19 @@ function useUserMutation<TChange, TResult>(
     // A typed password or a password link must not stay in the mutation cache.
     gcTime: 0,
     mutationFn: (change: TChange) => send(config, change),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY }),
+    // Merging, separating and removing change the allowed lists too.
+    onSettled: () =>
+      Promise.all(
+        [USERS_QUERY_KEY, DOMAIN_SIGN_IN_QUERY_KEY, PROXY_SIGN_IN_QUERY_KEY].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 }
 
 export function useAddUser() {
   return useUserMutation((config, body: NewUser) =>
-    apiJson<{ user: User; passwordLink: PasswordLink | null }>(
+    apiJson<components['schemas']['UserCreatedResource']>(
       config,
       '/api/v1/user',
       'The user could not be added.',

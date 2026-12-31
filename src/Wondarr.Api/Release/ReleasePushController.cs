@@ -14,7 +14,7 @@ namespace Wondarr.Api.Release;
 /// the push but its title, protocol and outcome is logged (download URLs can carry tracker passkeys).
 /// </summary>
 [ApiController]
-[RequiresAccess(AccessLevel.Manage)]
+[RequiresAccess(AccessLevel.Admin)]
 [Route("api/v1/release/push")]
 public sealed class ReleasePushController : ControllerBase
 {

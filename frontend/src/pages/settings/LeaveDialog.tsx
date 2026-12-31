@@ -164,7 +164,7 @@ export function LeaveDialog({
               <Button variant="default" disabled={leave.isPending} onClick={() => onClose()}>
                 Cancel
               </Button>
-              <Button type="submit" color="red" loading={leave.isPending} disabled={users.isPending}>
+              <Button type="submit" color="red" loading={leave.isPending} disabled={users.data === undefined}>
                 Leave domain
               </Button>
             </Group>

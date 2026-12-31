@@ -218,6 +218,13 @@ public sealed partial class AuthenticationController : Controller
             return FailedRedirect(returnUrl, null);
         }
 
+        // Another site must not be able to sign its visitors in as somebody else. Only what the browser itself says
+        // counts here: behind a proxy that changes the host, the Origin header differs on Wondarr's own page too.
+        if (Request.Headers["Sec-Fetch-Site"].ToString() is not ("" or "same-origin" or "none"))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         // The form is read by now; only the hash is capped, so a slow body holds no permit.
         using var lease = _hashLimiter.TryAcquire();
 
