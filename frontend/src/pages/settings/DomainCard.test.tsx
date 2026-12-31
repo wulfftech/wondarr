@@ -403,7 +403,15 @@ describe('DomainCard', () => {
   it('never saves back a list that the Users page has changed since', async () => {
     const user = userEvent.setup();
     let now = CONNECTED;
-    users = [domainUser(2, 'alice', { username: 'alice', hasPassword: true, access: 'read', ownAccess: 'read', enabled: true })];
+    users = [
+      domainUser(2, 'alice', {
+        username: 'alice',
+        hasPassword: true,
+        access: 'read',
+        ownAccess: 'read',
+        enabled: true,
+      }),
+    ];
     install(CONNECTED, {
       'GET ': () => jsonResponse(now),
       'PUT ': () => jsonResponse(now),
