@@ -20,6 +20,7 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ### Fixed
 
+- A grab you confirm in interactive search is filed even when the fingerprint later names another recording. History keeps the disagreement and marks the file for review, and the song's page does not show it as verified. A file that does not play is still refused, and so is a wrong file nobody picked: an automatic grab, or the next candidate Wondarr takes when the file you picked fails to download.
 - A download is no longer refused as a different recording when MusicBrainz has no length for the recording its fingerprint matched. The title and artist must match, and the file must be as long as the song you added. A file refused for this before stays blocklisted until you remove its entries under **Activity → Blocklist**.
 - A Soulseek file whose name is the song plus a "from" credit, such as "Mangal Rang (From Ramayana)", is tried when the length matches, even if the path names the composer rather than the singer. Another bracket, such as "(Official Audio)", is not one. The sound check still decides. A compilation miss does not refuse it.
 

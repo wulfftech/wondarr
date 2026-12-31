@@ -7,6 +7,7 @@ using Wondarr.Core.Media;
 using Wondarr.Core.Organizer;
 using Wondarr.Core.Profiles;
 using Wondarr.Core.Sources;
+using Wondarr.Core.Tests.Searching;
 using Wondarr.Core.Verification;
 using Wondarr.Testing;
 using Xunit;
@@ -214,7 +215,7 @@ public sealed class ImportServiceTests
         {
             options.CurrentFilePath = host.LibraryRoot + "/Daft Punk/Random Access Memories/08 - Get Lucky.mp3";
             options.CurrentFileQualityId = 29;
-            options.Trigger = SearchTrigger.Manual;
+            options.UserPicked = true;
         });
         host.Verifier.Result = FakeDownloadVerifier.Passed() with { AcoustId = null, FingerprintScore = null, FingerprintVerified = false };
 
@@ -231,13 +232,18 @@ public sealed class ImportServiceTests
         {
             options.CurrentFilePath = held;
             options.CurrentFileQualityId = 36;
-            options.Trigger = SearchTrigger.Manual;
+            options.UserPicked = true;
         });
 
         var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
 
         outcome.Should().Be(ImportOutcome.Upgraded);
         (await host.Context.Blocklist.CountAsync()).Should().Be(0);
+
+        // The fingerprint confirmed this one, so the pick alone does not mark it for review.
+        (await host.Context.SongFiles.SingleAsync()).FingerprintVerified.Should().BeTrue();
+        using var data = JsonDocument.Parse((await LastEventAsync(host, seed.SongId, HistoryEventType.Upgraded)).Data);
+        data.RootElement.TryGetProperty("needsReview", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -339,6 +345,116 @@ public sealed class ImportServiceTests
         data.RootElement.GetProperty("reason").GetString()
             .Should().Be("Fingerprint matches a different recording");
         data.RootElement.GetProperty("nextQueueItemId").GetString().Should().Be("77");
+    }
+
+    [Fact]
+    public async Task A_manual_grab_is_filed_when_the_fingerprint_names_another_recording()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        const string reason =
+            "Fingerprint belongs to a different recording: Get Lucky (live) "
+            + "(0f5c8b1e-6a3f-4c0a-8d8e-2b6f1a9c7d33), score 0.95";
+        host.Verifier.Result = new VerificationResult(
+            VerificationOutcome.Failed,
+            reason,
+            FakeDownloadVerifier.Flac(),
+            36,
+            "acoustid-other",
+            0.95,
+            "0f5c8b1e-6a3f-4c0a-8d8e-2b6f1a9c7d33",
+            null,
+            false,
+            DifferentRecording: true,
+            OtherRecordingTitle: "Get Lucky (live)");
+        host.Search.Next = 77;
+
+        var seed = await host.SeedAsync(options => options.UserPicked = true);
+
+        var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        outcome.Should().Be(ImportOutcome.Imported);
+        (await host.Context.Blocklist.CountAsync()).Should().Be(0, "a file the user grabbed is not banned");
+        (await host.Context.SongFiles.SingleAsync()).FingerprintVerified.Should().BeFalse();
+        host.Search.Grabs.Should().BeEmpty("nothing else is fetched in its place");
+
+        var item = await host.Context.QueueItems.SingleAsync(entry => entry.Id == seed.QueueItemId);
+        item.State.Should().Be(QueueItemState.Imported);
+
+        var history = await LastEventAsync(host, seed.SongId, HistoryEventType.Imported);
+        using var data = JsonDocument.Parse(history.Data);
+        data.RootElement.GetProperty("verification").GetString().Should().Be(reason);
+        data.RootElement.TryGetProperty("needsReview", out var needsReview).Should().BeTrue("a refused file is not a verified one");
+        needsReview.GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_next_candidate_after_a_picked_download_failed_is_refused_and_leaves_the_song_its_file()
+    {
+        var source = new FakeSourceProvider();
+        source.Candidates.Add(SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac", provider: "picked"));
+        source.Candidates.Add(SearchTestHost.Candidate("Music\\Aphex Twin\\Alpha.flac", provider: "next"));
+        await using var host = await ImportTestHost.CreateAsync(source: source);
+        host.Verifier.Result = NotOurRecording();
+
+        // A song that has a file, and no download on its way.
+        var held = host.LibraryRoot + "/Aphex Twin/Selected Ambient Works/01 - Alpha.mp3";
+        var seed = await host.SeedAsync(options =>
+        {
+            options.Title = "Alpha";
+            options.ArtistName = "Aphex Twin";
+            options.DurationMs = 200_000;
+            options.CurrentFilePath = held;
+            options.CurrentFileQualityId = 29;
+            options.State = QueueItemState.Imported;
+        });
+
+        var search = await host.SearchInUse.SearchAsync(seed.SongId, SearchTrigger.Manual, grab: false, CancellationToken.None);
+        var picked = await host.Context.Candidates.SingleAsync(entry => entry.SearchRunId == search.SearchRunId && entry.Provider == "picked");
+        await host.SearchInUse.GrabCandidateAsync(picked.Id, 1, CancellationToken.None);
+
+        // The picked download fails, and the poll has the search take the next candidate of the same run.
+        var tracker = host.NextProcess();
+        source.Status = new DownloadStatus(DownloadState.Failed, 0, 0);
+        await tracker.RunCycleAsync(CancellationToken.None);
+
+        source.Status = new DownloadStatus(DownloadState.Completed, 1, 64, CompletedPath: seed.DownloadPath);
+        await tracker.RunCycleAsync(CancellationToken.None);
+
+        source.Grabs.Select(grab => grab.Candidate.Provider).Should().Equal("picked", "next");
+        (await host.Context.SongFiles.SingleAsync()).Path.Should().Be(held, "nobody picked the second file");
+        host.Placer.Requests.Should().BeEmpty();
+
+        var items = await host.Context.QueueItems.AsNoTracking()
+            .Where(entry => entry.SearchRunId == search.SearchRunId)
+            .OrderBy(entry => entry.Id)
+            .ToListAsync();
+        items.Select(entry => (entry.UserPicked, entry.State)).Should().Equal(
+            (true, QueueItemState.Failed),
+            (false, QueueItemState.Failed));
+        items[1].Message.Should().Contain("Fingerprint matches a different recording");
+    }
+
+    [Fact]
+    public async Task A_manual_grab_of_a_file_that_does_not_decode_is_still_refused()
+    {
+        await using var host = await ImportTestHost.CreateAsync();
+        host.Verifier.Result = new VerificationResult(
+            VerificationOutcome.Failed,
+            "Not decodable: Invalid data found",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false);
+
+        var seed = await host.SeedAsync(options => options.UserPicked = true);
+
+        var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);
+
+        outcome.Should().Be(ImportOutcome.Rejected);
+        (await host.Context.SongFiles.CountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -795,7 +911,7 @@ public sealed class ImportServiceTests
             options.CurrentFilePath = "/reference/music/Daft Punk/08 - Get Lucky.mp3";
             options.CurrentFileQualityId = 36;
             options.CurrentFileSourceType = SourceTypes.Reference;
-            options.Trigger = SearchTrigger.Manual;
+            options.UserPicked = true;
         });
 
         var outcome = await host.Import.ImportAsync(seed.QueueItemId, CancellationToken.None);

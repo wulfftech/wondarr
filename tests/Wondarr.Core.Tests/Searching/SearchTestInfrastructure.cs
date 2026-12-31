@@ -656,9 +656,12 @@ internal sealed class FakeSourceProvider : ISourceProvider
         return new GrabHandle(SourceType, "{\"username\":\"peer\"}");
     }
 
+    /// <summary>What every status call returns.</summary>
+    public DownloadStatus Status { get; set; } = new(DownloadState.Queued, 0, 0);
+
     /// <inheritdoc />
     public Task<DownloadStatus> GetStatusAsync(GrabHandle handle, CancellationToken cancellationToken) =>
-        Task.FromResult(new DownloadStatus(DownloadState.Queued, 0, 0));
+        Task.FromResult(Status);
 
     /// <inheritdoc />
     public Task CancelAsync(GrabHandle handle, CancellationToken cancellationToken) => Task.CompletedTask;

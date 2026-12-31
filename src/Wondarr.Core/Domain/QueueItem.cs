@@ -88,6 +88,9 @@ public sealed class QueueItem : EntityBase
     /// <summary>Gets or sets which automatic attempt of the search this grab is, 1-based.</summary>
     public int Attempt { get; set; } = 1;
 
+    /// <summary>Gets or sets whether the user picked this candidate; a search that moves on to another one did not.</summary>
+    public bool UserPicked { get; set; }
+
     /// <summary>Gets or sets the UTC instant the state last changed.</summary>
     public DateTime StateChangedAt { get; set; }
 
