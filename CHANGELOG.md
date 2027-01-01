@@ -4,25 +4,30 @@ All notable changes are recorded here (Keep a Changelog format; Semantic Version
 
 ## [Unreleased]
 
+## [0.1.30] — 2027-01-01
+
+Everyone can have their own sign-in and access level, and people can sign in with a Windows or Samba domain account, or through Authelia and similar proxies. Update by pulling `:0.1` (or `:0.1.30`), from `ghcr.io/wulfftech/wondarr` or `docker.io/wulfftech/wondarr`.
+
+**Upgrading from 0.1.29:** two database migrations, applied at start. Your login becomes the first Admin and keeps its password. Browsers that were signed in have to sign in once more; the API key stays the same. Going back to 0.1.29 needs the backup Wondarr makes just before it upgrades (`wondarr_pre-0.1.29_…` under **System → Backup**), because the login has moved.
+
 ### Added
 
-- **Domain sign-in.** People can sign in with an account of your Windows or Samba domain, and on a domain PC without typing. Under **Settings → General**, off by default: join the domain with the login of a domain admin or of an account that can manage computer accounts, or with a ready-made command, and choose the groups and users that may come in. Needs https. See [Sign in with a domain account](https://wulfftech.github.io/wondarr/guides/domain-sign-in/).
-- **Proxy sign-in.** Authelia, Authentik or another sign-in proxy can sign people in, so nobody signs in twice. Under **Settings → General**, off by default: copy a key into the proxy and list who may come in. See [Sign in through a proxy](https://wulfftech.github.io/wondarr/guides/proxy-sign-in/).
-
-- **Users with three levels.** Read browses the library and requests music, Manage also adds and edits songs, and Admin does everything. Your login becomes the first Admin. Add people under **Settings → Users**, or give domain groups and users a level. See [Users and access levels](https://wulfftech.github.io/wondarr/guides/users/).
-- **Requests by signed-in users.** They request inside Wondarr, with the same limits and approval as the request page and without Plex. On by default; a switch under **Settings → Requests** turns it off.
+- **Users with three levels.** Read browses the library and requests music, Manage also adds and edits songs, and Admin does everything. Add people under **Settings → Users**, or give domain groups and users a level. More than one user needs the login required everywhere. See [Users and access](https://wulfftech.github.io/wondarr/guides/users/).
+- **Domain sign-in.** People can sign in with their Windows or Samba domain account, and on a domain PC without typing. Off by default: under **Settings → General**, connect with the login of a domain admin or of an account that can manage computer accounts, then choose the groups and users that may come in. Needs https. See [Sign in with a domain account](https://wulfftech.github.io/wondarr/guides/domain-sign-in/).
+- **Proxy sign-in.** Authelia, Authentik or another sign-in proxy can sign people in, so nobody signs in twice. Off by default: under **Settings → General**, copy a key into the proxy and list who may come in. See [Sign in through a proxy](https://wulfftech.github.io/wondarr/guides/proxy-sign-in/).
+- **Requests by signed-in users.** They can ask for music inside Wondarr, without Plex, with the same limits and approval as the request page. On by default; a switch under **Settings → Requests** turns it off.
 
 ### Changed
 
 - The menu ends with Settings and System, and Updates, Tasks, Backup and Logs are under System. The logo is beside the name.
-- Going back to 0.1.29 needs the backup from before the upgrade: the login has moved to the new list of users.
-- The web UI works on your login session and no longer sends the API key. The API key works as before for other tools.
+- The web UI works on your login session and no longer sends the API key. Other tools use the key as before.
+- Updated ws, js-yaml and minimatch to versions with security fixes.
 
 ### Fixed
 
-- A grab you confirm in interactive search is filed even when the fingerprint later names another recording. History keeps the disagreement and marks the file for review, and the song's page does not show it as verified. A file that does not play is still refused, and so is a wrong file nobody picked: an automatic grab, or the next candidate Wondarr takes when the file you picked fails to download.
+- A file you pick in interactive search is kept even when its fingerprint names another recording. History marks it for review, and the song's page does not show it as verified. A file that does not play is still refused, and the usual checks still apply to anything Wondarr picks by itself.
 - A download is no longer refused as a different recording when MusicBrainz has no length for the recording its fingerprint matched. The title and artist must match, and the file must be as long as the song you added. A file refused for this before stays blocklisted until you remove its entries under **Activity → Blocklist**.
-- A Soulseek file whose name is the song plus a "from" credit, such as "Mangal Rang (From Ramayana)", is tried when the length matches, even if the path names the composer rather than the singer. Another bracket, such as "(Official Audio)", is not one. The sound check still decides. A compilation miss does not refuse it.
+- A Soulseek file named after the song plus a "from" credit, such as "Mangal Rang (From Ramayana)", is tried when the length matches, even if its folders name the composer and not the singer. The fingerprint check still decides.
 
 ## [0.1.29] — 2026-12-30
 
